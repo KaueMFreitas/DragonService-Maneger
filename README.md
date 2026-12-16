@@ -1,4 +1,4 @@
-# DragonServiceManeger — versão 1.0.1 (dados externos)
+# DragonServiceManeger — versão 1.0.0 (dados externos)
 
 Esta edição separa o **código do sistema** dos **dados da empresa**. O código pode ser atualizado pelo GitHub sem colocar o banco SQLite, as fotos, os documentos ou os backups no repositório.
 
