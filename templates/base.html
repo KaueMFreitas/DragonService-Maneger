@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#17191d">
+    <title>{% block title %}DragonServiceManeger{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+{% if current_user.is_authenticated %}
+<div class="app-shell">
+    <aside class="sidebar">
+        <a class="brand" href="{{ url_for('dashboard.index') }}">
+            <img src="{{ url_for('static', filename='img/dragonservice-logo.png') }}" alt="DragonService" class="brand-logo">
+            <span><strong>DragonService</strong><small>MANEGER</small></span>
+        </a>
+        <nav class="navigation" aria-label="Menu principal">
+            <a href="{{ url_for('dashboard.index') }}">Painel</a>
+            <a href="{{ url_for('customers.list_customers') }}">Clientes</a>
+            <a href="{{ url_for('sales.list_sales') }}">Vendas</a>
+            <a href="{{ url_for('finance.index') }}">Financeiro</a>
+            {% if current_user.is_admin %}
+            <a href="{{ url_for('admin.settings') }}">Configurações</a>
+            <a href="{{ url_for('admin.users') }}">Usuários</a>
+            {% endif %}
+        </nav>
+        <div class="sidebar-bottom">
+            <a class="profile-mini" href="{{ url_for('profile.account') }}">
+                {% if current_user.profile_photo %}
+                    <img src="{{ url_for('static', filename='uploads/profiles/' + current_user.profile_photo) }}" alt="Foto de perfil">
+                {% else %}<span class="avatar-placeholder">{{ current_user.username[:1]|upper }}</span>{% endif %}
+                <span><strong>{{ current_user.username }}</strong><small>{{ 'Administrador' if current_user.is_admin else 'Vendedor' }}</small></span>
+            </a>
+            <form action="{{ url_for('auth.logout') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="button button-quiet full-width" type="submit">Sair do sistema</button>
+            </form>
+        </div>
+    </aside>
+    <main class="main-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}{% for category, message in messages %}
+                <div class="flash flash-{{ category }}">{{ message }}</div>
+            {% endfor %}{% endif %}
+        {% endwith %}
+        {% block content %}{% endblock %}
+    </main>
+</div>
+{% else %}
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}{% for category, message in messages %}
+            <div class="flash flash-{{ category }} public-flash">{{ message }}</div>
+        {% endfor %}{% endif %}
+    {% endwith %}
+    {% block public_content %}{% endblock %}
+{% endif %}
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

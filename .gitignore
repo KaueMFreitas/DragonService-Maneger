@@ -1,0 +1,41 @@
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.env
+instance/*.db
+instance/documents/*
+static/uploads/profiles/*
+!static/uploads/profiles/.gitkeep
+
+# Ambientes virtuais
+venv/
+.venv/
+
+# Configurações privadas
+.env
+.env.*
+
+# Banco de dados
+instance/
+*.db
+*.sqlite
+*.sqlite3
+
+# Arquivos Python temporários
+__pycache__/
+*.py[cod]
+
+# Fotos e documentos enviados
+static/uploads/
+uploads/
+documents/
+generated/
+
+# PDFs e relatórios gerados
+*.pdf
+*.xlsx
+
+# Cache
+.pytest_cache/
+.mypy_cache/

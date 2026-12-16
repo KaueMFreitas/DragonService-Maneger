@@ -1,0 +1,168 @@
+import re
+import uuid
+from flask import Blueprint, render_template, request, redirect, url_for, flash
+from flask_login import login_required
+from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
+from models import db, Customer, Vehicle
+from utils import normalize_document, normalize_identifier
+
+bp = Blueprint("customers", __name__, url_prefix="/clientes")
+
+
+def validate_customer(form, customer_id=None):
+    data = {
+        "full_name": form.get("full_name", "").strip(),
+        "document": normalize_document(form.get("document", "")),
+        "phone": form.get("phone", "").strip(),
+        "email": form.get("email", "").strip().lower() or None,
+    }
+    if not data["full_name"]:
+        return None, "O nome do cliente é obrigatório."
+    if not data["phone"]:
+        return None, "O telefone do cliente é obrigatório."
+    if data["document"] and len(data["document"]) not in (11, 14):
+        return None, "CPF precisa ter 11 dígitos ou CNPJ 14 dígitos. Deixe vazio se não for informado."
+    if data["document"]:
+        existing = Customer.query.filter_by(document=data["document"]).first()
+        if existing and existing.id != customer_id:
+            return None, "Já existe um cliente com esse CPF/CNPJ."
+    # Compatibilidade com a coluna NOT NULL da primeira versão instalada.
+    if not data["document"]:
+        data["document"] = f"SEM-DOC-{uuid.uuid4().hex[:16].upper()}"
+    return data, None
+
+
+def validate_vehicle(form, vehicle_id=None):
+    data = {
+        "model": form.get("model", "").strip(),
+        "color": form.get("color", "").strip(),
+        "plate": normalize_identifier(form.get("plate", "")) or None,
+        "chassis": normalize_identifier(form.get("chassis", "")) or None,
+    }
+    if not data["model"] or not data["color"]:
+        return None, "Modelo e cor do veículo são obrigatórios."
+    if not data["plate"] and not data["chassis"]:
+        return None, "Informe pelo menos a placa ou o chassi."
+    if data["plate"]:
+        found = Vehicle.query.filter_by(plate=data["plate"]).first()
+        if found and found.id != vehicle_id:
+            return None, "Essa placa já está cadastrada."
+    if data["chassis"]:
+        found = Vehicle.query.filter_by(chassis=data["chassis"]).first()
+        if found and found.id != vehicle_id:
+            return None, "Esse chassi já está cadastrado."
+    return data, None
+
+
+@bp.route("/")
+@login_required
+def list_customers():
+    search = request.args.get("q", "").strip()
+    query = Customer.query
+    if search:
+        clean = normalize_document(search)
+        term = f"%{search}%"
+        query = query.filter(or_(
+            Customer.full_name.ilike(term), Customer.phone.ilike(term),
+            Customer.email.ilike(term), Customer.document.ilike(f"%{clean}%")
+        ))
+    customers = query.order_by(Customer.full_name.asc()).all()
+    return render_template("customers.html", customers=customers, search=search)
+
+
+@bp.route("/novo", methods=["GET", "POST"])
+@login_required
+def new_customer():
+    if request.method == "POST":
+        data, error = validate_customer(request.form)
+        vehicle_fields = ("model", "color", "plate", "chassis")
+        has_vehicle = any(request.form.get(key, "").strip() for key in vehicle_fields)
+        vehicle_data = None
+        if not error and has_vehicle:
+            vehicle_data, error = validate_vehicle(request.form)
+        if error:
+            flash(error, "danger")
+            return render_template("customer_form.html", customer=None, form_data=request.form)
+        customer = Customer(**data)
+        if vehicle_data:
+            customer.vehicles.append(Vehicle(**vehicle_data))
+        db.session.add(customer)
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            flash("Não foi possível salvar. Verifique documento, placa e chassi.", "danger")
+            return render_template("customer_form.html", customer=None, form_data=request.form)
+        flash("Cliente cadastrado com sucesso.", "success")
+        return redirect(url_for("customers.detail", customer_id=customer.id))
+    return render_template("customer_form.html", customer=None, form_data={})
+
+
+@bp.route("/<int:customer_id>")
+@login_required
+def detail(customer_id):
+    customer = db.get_or_404(Customer, customer_id)
+    return render_template("customer_detail.html", customer=customer)
+
+
+@bp.route("/<int:customer_id>/editar", methods=["GET", "POST"])
+@login_required
+def edit_customer(customer_id):
+    customer = db.get_or_404(Customer, customer_id)
+    if request.method == "POST":
+        data, error = validate_customer(request.form, customer_id)
+        if error:
+            flash(error, "danger")
+            return render_template("customer_form.html", customer=customer, form_data=request.form)
+        for key, value in data.items():
+            setattr(customer, key, value)
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            flash("Não foi possível atualizar os dados. Confira CPF/CNPJ.", "danger")
+            return render_template("customer_form.html", customer=customer, form_data=request.form)
+        flash("Cadastro atualizado.", "success")
+        return redirect(url_for("customers.detail", customer_id=customer.id))
+    return render_template("customer_form.html", customer=customer, form_data={})
+
+
+@bp.route("/<int:customer_id>/veiculos/novo", methods=["POST"])
+@login_required
+def new_vehicle(customer_id):
+    customer = db.get_or_404(Customer, customer_id)
+    data, error = validate_vehicle(request.form)
+    if error:
+        flash(error, "danger")
+    else:
+        customer.vehicles.append(Vehicle(**data))
+        try:
+            db.session.commit()
+            flash("Veículo adicionado ao cliente.", "success")
+        except IntegrityError:
+            db.session.rollback()
+            flash("Placa ou chassi já cadastrado.", "danger")
+    return redirect(url_for("customers.detail", customer_id=customer.id))
+
+
+@bp.route("/veiculos/<int:vehicle_id>/editar", methods=["GET", "POST"])
+@login_required
+def edit_vehicle(vehicle_id):
+    vehicle = db.get_or_404(Vehicle, vehicle_id)
+    if request.method == "POST":
+        data, error = validate_vehicle(request.form, vehicle_id)
+        if error:
+            flash(error, "danger")
+        else:
+            for key, value in data.items():
+                setattr(vehicle, key, value)
+            try:
+                db.session.commit()
+                flash("Veículo atualizado.", "success")
+                return redirect(url_for("customers.detail", customer_id=vehicle.customer_id))
+            except IntegrityError:
+                db.session.rollback()
+                flash("Placa ou chassi já cadastrado.", "danger")
+        return render_template("vehicle_form.html", vehicle=vehicle, form_data=request.form)
+    return render_template("vehicle_form.html", vehicle=vehicle, form_data={})

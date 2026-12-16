@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Vendas | DragonServiceManeger{% endblock %}
+{% block content %}
+<header class="page-header page-header-wrap"><div><p class="eyebrow">COMERCIAL</p><h1>Vendas</h1><p class="muted">Consulte as contratações e acompanhe cada atendimento.</p></div><a class="button button-primary" href="{{ url_for('sales.new_sale') }}">+ Nova venda</a></header>
+<section class="panel"><form method="GET" class="search-form"><input type="search" name="q" value="{{ search }}" placeholder="Buscar por cliente ou número da venda"><button class="button button-secondary">Buscar</button></form><div class="table-wrap"><table class="data-table"><thead><tr><th>Venda</th><th>Cliente</th><th>Veículo</th><th>Data</th><th>Total</th><th>Pagamento</th><th>Entrega</th><th></th></tr></thead><tbody>
+{% for sale in sales %}<tr><td>#{{ sale.id }}</td><td><strong>{{ sale.customer.full_name }}</strong><small class="table-sub">{{ sale.seller.username }}</small></td><td>{{ sale.vehicle.model }}</td><td>{{ sale.purchase_date|date_br }}</td><td>{{ sale.total|brl }}</td><td><span class="status {{ 'status-active' if sale.payment_status == 'paid' else 'status-pending' }}">{{ 'Pago' if sale.payment_status == 'paid' else 'Pendente' }}</span></td><td>{{ sale.delivery_date|date_br }}</td><td><a class="table-action" href="{{ url_for('sales.detail', sale_id=sale.id) }}">Abrir</a></td></tr>
+{% else %}<tr><td colspan="8" class="empty-cell">Nenhuma venda encontrada.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

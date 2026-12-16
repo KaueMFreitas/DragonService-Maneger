@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Entrar | DragonServiceManeger{% endblock %}
+{% block public_content %}
+<div class="login-page">
+  <section class="login-card">
+    <img class="login-logo" src="{{ url_for('static', filename='img/dragonservice-logo.png') }}" alt="Logo DragonService">
+    <div class="login-brand">DragonService<span>Maneger</span></div>
+    <p class="eyebrow centered">GESTÃO AUTOMOTIVA</p>
+    <h1>Bem-vindo de volta</h1>
+    <p class="muted centered">Entre com seu usuário e senha para continuar.</p>
+    <form method="POST" class="form-stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="username">Usuário</label>
+      <input id="username" name="username" required autocomplete="username" autofocus>
+      <label for="password">Senha</label>
+      <input id="password" name="password" type="password" required autocomplete="current-password">
+      <button class="button button-primary full-width" type="submit">Entrar no sistema</button>
+    </form>
+    <p class="login-footnote">Acesso restrito à equipe DragonService.</p>
+  </section>
+</div>
+{% endblock %}

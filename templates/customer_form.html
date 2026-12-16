@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% set editing = customer is not none %}
+{% block title %}{{ 'Editar cliente' if editing else 'Novo cliente' }} | DragonServiceManeger{% endblock %}
+{% block content %}
+<header class="page-header"><p class="eyebrow">CLIENTES</p><h1>{{ 'Editar cliente' if editing else 'Cadastrar cliente' }}</h1><p class="muted">Nome e telefone são os únicos dados obrigatórios.</p></header>
+<form method="POST" class="form-layout">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <section class="panel form-panel"><h2>Informações do cliente</h2><div class="form-grid">
+    <div class="field span-2"><label>Nome completo / Razão social *</label><input name="full_name" required value="{{ form_data.get('full_name', customer.full_name if customer else '') }}"></div>
+    <div class="field"><label>Telefone *</label><input name="phone" required inputmode="tel" placeholder="(00) 00000-0000" value="{{ form_data.get('phone', customer.phone if customer else '') }}"></div>
+    <div class="field"><label>CPF/CNPJ</label><input name="document" inputmode="numeric" placeholder="Opcional" value="{{ form_data.get('document', (customer.document if customer and customer.document and not customer.document.startswith('SEM-DOC-') else '')) }}"></div>
+    <div class="field span-2"><label>E-mail</label><input name="email" type="email" value="{{ form_data.get('email', customer.email if customer and customer.email else '') }}"></div>
+  </div></section>
+  {% if not editing %}
+  <section class="panel form-panel"><h2>Primeiro veículo <span class="optional-tag">Opcional neste cadastro</span></h2><p class="muted">Para cadastrar um veículo, informe modelo, cor e pelo menos placa ou chassi. Também poderá adicioná-lo depois.</p><div class="form-grid">
+    <div class="field"><label>Modelo</label><input name="model" value="{{ form_data.get('model','') }}" placeholder="Ex.: Fiat Argo"></div>
+    <div class="field"><label>Cor</label><input name="color" value="{{ form_data.get('color','') }}" placeholder="Ex.: Branco"></div>
+    <div class="field"><label>Placa</label><input name="plate" value="{{ form_data.get('plate','') }}" placeholder="ABC1D23"></div>
+    <div class="field"><label>Chassi</label><input name="chassis" value="{{ form_data.get('chassis','') }}"></div>
+  </div></section>
+  {% endif %}
+  <div class="form-actions"><a class="button button-quiet" href="{{ url_for('customers.detail', customer_id=customer.id) if editing else url_for('customers.list_customers') }}">Cancelar</a><button class="button button-primary" type="submit">{{ 'Salvar alterações' if editing else 'Cadastrar cliente' }}</button></div>
+</form>
+{% endblock %}

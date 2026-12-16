@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Painel | DragonServiceManeger{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div><p class="eyebrow">PAINEL DE CONTROLE</p><h1>Olá, {{ current_user.username }}.</h1><p class="muted">Resumo da operação neste mês.</p></div>
+  <a class="button button-primary" href="{{ url_for('sales.new_sale') }}">+ Nova venda</a>
+</header>
+<section class="welcome-panel">
+  <div><span class="welcome-kicker">PRECISÃO • CUIDADO • CONFIANÇA</span><h2>DragonServiceManeger</h2><p>Acompanhe clientes, vendas, pagamentos, comissões e entregas em um só lugar.</p></div>
+  <img src="{{ url_for('static', filename='img/dragonservice-logo.png') }}" alt="DragonService" class="welcome-logo">
+</section>
+<section class="metric-grid">
+  <article class="metric-card"><span>Vendido no mês</span><strong>{{ sales_total_month|brl }}</strong><small>{{ sale_count }} venda(s) no mês</small></article>
+  <article class="metric-card"><span>Já recebido</span><strong>{{ received_month|brl }}</strong><small>Vendas marcadas como pagas</small></article>
+  <article class="metric-card"><span>A receber</span><strong>{{ receivable|brl }}</strong><small>Vendas ainda pendentes</small></article>
+  <article class="metric-card"><span>{{ 'Comissões a pagar' if current_user.is_admin else 'Minha comissão pendente' }}</span><strong>{{ commission_due|brl }}</strong><small>{{ 'Comissão dos vendedores' if current_user.is_admin else 'Comissão ainda não baixada' }}</small></article>
+</section>
+<div class="content-grid dashboard-lower">
+  <section class="panel">
+    <div class="section-heading"><div><p class="eyebrow">AGENDA</p><h2>Próximas entregas</h2></div><a class="text-link" href="{{ url_for('finance.index') }}">Ver financeiro</a></div>
+    {% if deliveries %}
+      <div class="stack-list">
+      {% for sale in deliveries %}
+        <a class="list-row" href="{{ url_for('sales.detail', sale_id=sale.id) }}">
+          <span class="date-chip">{{ sale.delivery_date.strftime('%d/%m') }}</span>
+          <span class="list-main"><strong>{{ sale.customer.full_name }}</strong><small>{{ sale.vehicle.model }} · Venda #{{ sale.id }}</small></span>
+          <span class="row-arrow">›</span>
+        </a>
+      {% endfor %}
+      </div>
+    {% else %}<p class="empty-note">Nenhuma entrega futura cadastrada.</p>{% endif %}
+  </section>
+  {% if current_user.is_admin %}
+  <section class="panel">
+    <div class="section-heading"><div><p class="eyebrow">EQUIPE</p><h2>Quem mais vendeu</h2></div></div>
+    {% if top_sellers %}
+      <div class="stack-list">
+      {% for seller in top_sellers %}
+        <div class="list-row"><span class="rank-number">{{ loop.index }}</span><span class="list-main"><strong>{{ seller.username }}</strong><small>Vendas no mês</small></span><strong class="row-value">{{ seller.total|brl }}</strong></div>
+      {% endfor %}
+      </div>
+    {% else %}<p class="empty-note">Ainda não há vendas neste mês.</p>{% endif %}
+  </section>
+  {% else %}
+  <section class="panel quick-links"><p class="eyebrow">ACESSO RÁPIDO</p><h2>O que deseja fazer?</h2><a class="button button-secondary full-width" href="{{ url_for('customers.new_customer') }}">Cadastrar cliente</a><a class="button button-secondary full-width" href="{{ url_for('sales.list_sales') }}">Consultar minhas vendas</a><a class="button button-secondary full-width" href="{{ url_for('profile.account') }}">Minha conta</a></section>
+  {% endif %}
+</div>
+{% endblock %}

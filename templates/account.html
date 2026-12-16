@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Minha conta | DragonServiceManeger{% endblock %}
+{% block content %}
+<header class="page-header"><p class="eyebrow">PERFIL</p><h1>Minha conta</h1><p class="muted">Atualize sua foto de perfil e seus dados de acesso.</p></header>
+<section class="panel narrow-panel"><div class="account-profile">{% if current_user.profile_photo %}<img src="{{ url_for('static', filename='uploads/profiles/' + current_user.profile_photo) }}" alt="Foto de perfil" class="profile-large">{% else %}<span class="profile-large avatar-placeholder">{{ current_user.username[:1]|upper }}</span>{% endif %}<div><h2>{{ current_user.username }}</h2><p class="muted">{{ 'Administrador' if current_user.is_admin else 'Vendedor' }}</p></div></div><form method="POST" enctype="multipart/form-data" class="form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Foto de perfil (PNG, JPG ou WEBP; até 3 MB)</label><input type="file" name="profile_photo" accept="image/png,image/jpeg,image/webp" required><button class="button button-primary">Atualizar foto</button></form><div class="account-separator"></div><a class="button button-secondary full-width" href="{{ url_for('profile.change_password') }}">Alterar minha senha</a></section>
+{% endblock %}

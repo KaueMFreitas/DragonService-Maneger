@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Editar veículo | DragonServiceManeger{% endblock %}
+{% block content %}
+<header class="page-header"><p class="eyebrow">VEÍCULO DE {{ vehicle.customer.full_name|upper }}</p><h1>Editar veículo</h1></header>
+<section class="panel narrow-panel"><form method="POST" class="form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Modelo *</label><input name="model" required value="{{ form_data.get('model', vehicle.model) }}"><label>Cor *</label><input name="color" required value="{{ form_data.get('color', vehicle.color) }}"><label>Placa</label><input name="plate" value="{{ form_data.get('plate', vehicle.plate or '') }}"><label>Chassi</label><input name="chassis" value="{{ form_data.get('chassis', vehicle.chassis or '') }}"><div class="form-actions"><a class="button button-quiet" href="{{ url_for('customers.detail', customer_id=vehicle.customer_id) }}">Cancelar</a><button class="button button-primary">Salvar</button></div></form></section>
+{% endblock %}
