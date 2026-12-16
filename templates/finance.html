@@ -5,18 +5,21 @@
 <section class="metric-grid">
   <article class="metric-card"><span>Vendido no mês</span><strong>{{ sales_total_month|brl }}</strong><small>Pedidos confirmados neste mês</small></article>
   <article class="metric-card"><span>Total vendido</span><strong>{{ total_sold|brl }}</strong><small>Histórico de pedidos vendidos</small></article>
-  <article class="metric-card"><span>Já recebido</span><strong>{{ total_paid|brl }}</strong><small>Pagamento marcado como realizado</small></article>
+  <article class="metric-card"><span>Recebido no mês</span><strong>{{ received_month|brl }}</strong><small>Pagamentos menos estornos deste mês</small></article>
+  <article class="metric-card"><span>Recebido líquido total</span><strong>{{ total_paid|brl }}</strong><small>Histórico de todas as movimentações</small></article>
+  <article class="metric-card"><span>Estornado total</span><strong>{{ total_refunded|brl }}</strong><small>Devoluções registradas</small></article>
   <article class="metric-card"><span>A receber</span><strong>{{ total_receivable|brl }}</strong><small>Vendas ainda pendentes</small></article>
   {% if current_user.is_admin %}
     <article class="metric-card"><span>Comissões pendentes</span><strong>{{ commission_due|brl }}</strong><small>Selecione os pedidos abaixo para baixar</small></article>
   {% else %}
-    <article class="metric-card"><span>Minha comissão a receber no mês</span><strong>{{ commission_total_month|brl }}</strong><small>Comissões pendentes dos seus pedidos vendidos neste mês</small></article>
+    <article class="metric-card"><span>Minha comissão pendente</span><strong>{{ commission_total_month|brl }}</strong><small>Inclui comissões adquiridas em pedidos depois cancelados</small></article>
   {% endif %}
 </section>
+{% include "_financial_chart.html" %}
 <div class="content-grid two-col section-gap">
   <section class="panel"><div class="section-heading"><div><p class="eyebrow">DESEMPENHO</p><h2>Serviços mais vendidos</h2></div></div><div class="stack-list">{% for service in top_services %}<div class="list-row"><span class="rank-number">{{ loop.index }}</span><span class="list-main"><strong>{{ service.service_name }}</strong><small>{{ service.quantity }} unidade(s)</small></span><strong class="row-value">{{ service.total|brl }}</strong></div>{% else %}<p class="empty-note">Ainda não há pedidos vendidos.</p>{% endfor %}</div></section>
   {% if current_user.is_admin %}
-  <section class="panel"><div class="section-heading"><div><p class="eyebrow">EQUIPE</p><h2>Comissões pendentes por vendedor</h2></div></div><div class="stack-list">{% for seller in seller_commissions %}<div class="list-row"><span class="avatar-placeholder">{{ (seller.full_name or seller.username)[:1]|upper }}</span><span class="list-main"><strong>{{ seller.full_name or seller.username }}</strong><small>Pedidos vendidos ainda não baixados</small></span><strong class="row-value">{{ seller.commission_total|brl }}</strong></div>{% else %}<p class="empty-note">Nenhuma comissão pendente.</p>{% endfor %}</div></section>
+  <section class="panel"><div class="section-heading"><div><p class="eyebrow">EQUIPE</p><h2>Comissões pendentes por vendedor</h2></div></div><div class="stack-list">{% for seller in seller_commissions %}<div class="list-row"><span class="avatar-placeholder">{{ (seller.full_name or seller.username)[:1]|upper }}</span><span class="list-main"><strong>{{ seller.full_name or seller.username }}</strong><small>Pedidos quitados ainda não baixados</small></span><strong class="row-value">{{ seller.commission_total|brl }}</strong></div>{% else %}<p class="empty-note">Nenhuma comissão pendente.</p>{% endfor %}</div></section>
   {% else %}
   <section class="panel"><p class="eyebrow">SUA COMISSÃO</p><h2>{{ commission_total_month|brl }} no mês</h2><p class="muted">Este é o total de comissão gerado pelos seus pedidos vendidos neste mês. Você não tem acesso às comissões individuais de outros vendedores.</p></section>
   {% endif %}
@@ -28,21 +31,21 @@
   <form method="POST" action="{{ url_for('finance.mark_commissions_paid') }}" id="commission-payment-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="commission-selection-summary"><div><small>Pedidos selecionados</small><strong id="selected-commission-count">0</strong></div><div><small>Total de comissão selecionado</small><strong id="selected-commission-total">R$ 0,00</strong></div><button class="button button-primary" type="submit" onclick="return confirm('Marcar as comissões dos pedidos selecionados como pagas?')">Marcar selecionadas como pagas</button></div>
-    <div class="table-wrap"><table class="data-table"><thead><tr><th>Selecionar</th><th>Pedido</th><th>Vendedor</th><th>Cliente</th><th>Data</th><th>Valor do pedido</th><th>Comissão</th></tr></thead><tbody>
-    {% for order in commission_orders %}<tr><td><input type="checkbox" name="sale_ids[]" value="{{ order.id }}" data-amount="{{ order.commission_amount }}" aria-label="Selecionar comissão do pedido {{ order.id }}"></td><td><a class="table-action" href="{{ url_for('sales.detail', sale_id=order.id) }}">#{{ order.id }}</a></td><td>{{ order.seller.display_name }}</td><td>{{ order.customer.full_name }}</td><td>{{ order.purchase_date|date_br }}</td><td>{{ order.total|brl }}</td><td><strong>{{ order.commission_amount|brl }}</strong></td></tr>
-    {% else %}<tr><td colspan="7" class="empty-cell">Nenhum pedido vendido com comissão pendente.</td></tr>{% endfor %}
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>Selecionar</th><th>Pedido</th><th>Situação</th><th>Vendedor</th><th>Cliente</th><th>Data</th><th>Valor do pedido</th><th>Comissão</th></tr></thead><tbody>
+    {% for order in commission_orders %}<tr><td><input type="checkbox" name="sale_ids[]" value="{{ order.id }}" data-amount="{{ order.commission_amount }}" aria-label="Selecionar comissão do pedido {{ order.id }}"></td><td><a class="table-action" href="{{ url_for('sales.detail', sale_id=order.id) }}">#{{ order.id }}</a></td><td><span class="status {{ 'status-cancelled' if order.status == 'cancelled' else 'status-sold' }}">{{ 'Cancelado' if order.status == 'cancelled' else 'Vendido' }}</span></td><td>{{ order.seller.display_name }}</td><td>{{ order.customer.full_name }}</td><td>{{ order.purchase_date|date_br }}</td><td>{{ order.total|brl }}</td><td><strong>{{ order.commission_amount|brl }}</strong></td></tr>
+    {% else %}<tr><td colspan="8" class="empty-cell">Nenhuma comissão pendente.</td></tr>{% endfor %}
     </tbody></table></div>
   </form>
 </section>
 {% endif %}
 
-<section class="panel section-gap"><div class="section-heading"><div><p class="eyebrow">MOVIMENTAÇÕES</p><h2>Pedidos vendidos recentes</h2></div></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Responsável</th><th>Total</th><th>Pagamento</th><th>Forma</th>{% if current_user.is_admin %}<th>Comissão</th>{% endif %}<th></th></tr></thead><tbody>
+<section class="panel section-gap"><div class="section-heading"><div><p class="eyebrow">MOVIMENTAÇÕES</p><h2>Pedidos vendidos recentes</h2></div></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Categoria</th><th>Responsável</th><th>Total</th><th>Recebido líquido</th><th>Saldo</th><th>Pagamento</th><th>Forma</th>{% if current_user.is_admin %}<th>Comissão</th>{% endif %}<th></th></tr></thead><tbody>
 {% for sale in sales %}<tr>
-<td>#{{ sale.id }}</td><td>{{ sale.customer.full_name }}</td><td>{{ sale.seller.display_name }}</td><td>{{ sale.total|brl }}</td>
-<td><span class="status {{ 'status-active' if sale.payment_status == 'paid' else 'status-pending' }}">{{ 'Pago' if sale.payment_status == 'paid' else 'A receber' }}</span></td>
+<td>#{{ sale.id }}</td><td>{{ sale.customer.full_name }}</td><td>{{ sale.customer_type }}</td><td>{{ sale.seller.display_name }}</td><td>{{ sale.total|brl }}</td><td>{{ sale_financials[sale.id].net_received|brl }}</td><td>{{ sale_financials[sale.id].balance|brl }}</td>
+<td><span class="status {{ 'status-active' if sale_financials[sale.id].balance == 0 and sale.total > 0 else 'status-pending' }}">{{ 'Quitado' if sale_financials[sale.id].balance == 0 and sale.total > 0 else ('Parcial' if sale_financials[sale.id].net_received > 0 else 'A receber') }}</span></td>
 <td>{% if sale.payment_method == 'cash' %}À vista{% elif sale.payment_method == 'pix' %}Pix{% elif sale.payment_method == 'credit' %}Crédito {{ sale.credit_installments or '' }}x{% elif sale.payment_method == 'debit' %}Débito{% else %}—{% endif %}</td>
 {% if current_user.is_admin %}<td>{{ sale.commission_amount|brl }}<small class="table-sub">{{ 'Baixada' if sale.commission_paid else 'Pendente' }}</small></td>{% endif %}
 <td><a class="table-action" href="{{ url_for('sales.detail', sale_id=sale.id) }}">Visualizar pedido</a></td>
-</tr>{% else %}<tr><td colspan="8" class="empty-cell">Nenhum pedido vendido registrado.</td></tr>{% endfor %}
+</tr>{% else %}<tr><td colspan="{{ 11 if current_user.is_admin else 10 }}" class="empty-cell">Nenhum pedido vendido registrado.</td></tr>{% endfor %}
 </tbody></table></div></section>
 {% endblock %}

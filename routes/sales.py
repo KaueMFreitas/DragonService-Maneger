@@ -10,7 +10,8 @@ from flask import (
 from flask_login import login_required, current_user
 from sqlalchemy import or_
 
-from models import db, Sale, SaleItem, Customer, Vehicle, Service, User
+from models import db, Sale, SaleItem, SalePayment, SaleRefund, Customer, Vehicle, Service, User
+from services.financials import sale_amounts, refresh_sale_financial_state
 from utils import money, admin_required
 from services.settings import get_setting
 from services.pdf_generator import create_sale_pdf
@@ -86,7 +87,7 @@ def _initial_form_context(order=None, form_data=None):
         initial_items = []
 
     defaults = {
-        "customer_type": order.customer_type if order else "street",
+        "customer_type": order.customer_type if order else "ETR",
         "purchase_date": order.purchase_date.isoformat() if order else date.today().isoformat(),
         "delivery_date": order.delivery_date.isoformat() if order and order.delivery_date else "",
         "global_discount": str(order.global_discount if order else "0"),
@@ -207,15 +208,13 @@ def _save_order_from_form(order=None):
     if not customer or not vehicle or vehicle.customer_id != customer.id:
         raise ValueError("Selecione um veículo pertencente ao cliente escolhido.")
 
-    customer_type = request.form.get("customer_type", "street")
-    if customer_type not in ("street", "dealership"):
-        raise ValueError("Tipo de cliente inválido.")
+    customer_type = request.form.get("customer_type", "ETR")
+    if customer_type not in ("ETU", "ETO", "ETN", "ETR"):
+        raise ValueError("Selecione uma categoria válida: ETU, ETO, ETN ou ETR.")
 
     purchase_date = parse_date(request.form.get("purchase_date")) or date.today()
     delivery_date = parse_date(request.form.get("delivery_date"))
     lines, subtotal, discounts_total, global_discount, total, used_ids = _read_order_lines(request.form, order)
-    previous_total = money(order.total) if order is not None else None
-
     if order is None:
         order = Sale(customer_id=customer.id, vehicle_id=vehicle.id, seller_id=current_user.id, status="open")
         db.session.add(order)
@@ -236,27 +235,8 @@ def _save_order_from_form(order=None):
     order.total = total
     order.notes = request.form.get("notes", "").strip() or None
 
-    # Se um pedido já pago tiver seu valor alterado, volta para A receber.
-    # Como o sistema apenas registra pagamentos externos, isso evita manter o
-    # status Pago quando o novo total ainda não foi confirmado pelo cliente.
-    if (
-        previous_total is not None
-        and order.status == "sold"
-        and order.payment_status == "paid"
-        and order.total != previous_total
-    ):
-        order.payment_status = "pending"
-        order.payment_method = None
-        order.credit_installments = None
-        order.paid_at = None
-        flash(
-            "O total do pedido mudou. A situação do pagamento voltou para A receber; atualize-a quando o novo valor for pago.",
-            "warning",
-        )
-
-    # Pedido aberto ainda não gera comissão. Ao confirmar, a taxa é congelada.
-    if order.status == "sold":
-        order.commission_amount = money(order.total * money(order.commission_rate) / Decimal("100"))
+    # A comissão não é recalculada na edição do pedido.
+    # Ela só é adquirida pelo lançamento de pagamento que quita a venda.
 
     kept_objects = []
     for line in lines:
@@ -282,8 +262,13 @@ def list_sales():
     search = request.args.get("q", "").strip()
     status_filter = request.args.get("status", "active")
     seller_filter = request.args.get("seller", "")
+    category_filter = request.args.get("category", "").upper()
 
     query = Sale.query.join(Customer).join(Vehicle)
+    if category_filter in {"ETU", "ETO", "ETN", "ETR"}:
+        query = query.filter(Sale.customer_type == category_filter)
+    else:
+        category_filter = ""
     if status_filter == "active":
         query = query.filter(Sale.status != "cancelled")
     elif status_filter in {"open", "sold", "cancelled"}:
@@ -325,6 +310,13 @@ def list_sales():
         "sales.html", sales=sales, search=search,
         status_filter=status_filter, seller_filter=seller_filter,
         sellers=sellers, counts=counts,
+        category_filter=category_filter,
+        customer_categories=[
+            ("ETU", "Estética de Usados"),
+            ("ETO", "Estética da Oficina"),
+            ("ETN", "Estética de Novos"),
+            ("ETR", "Estética da Rua"),
+        ],
     )
 
 
@@ -389,8 +381,11 @@ def edit_sale(sale_id):
     if order.status == "cancelled":
         flash("Pedidos cancelados não podem ser editados.", "warning")
         return redirect(url_for("sales.detail", sale_id=order.id))
+    if order.payment_status == "paid" or order.payments or order.refunds:
+        flash("Este pedido já possui pagamento ou movimentação financeira. Para preservar o histórico, não é mais possível editar seus serviços ou valores.", "warning")
+        return redirect(url_for("sales.detail", sale_id=order.id))
     if order.commission_paid:
-        flash("Este pedido já teve a comissão baixada. Para preservar o histórico financeiro, ele não pode mais ser alterado.", "warning")
+        flash("Este pedido já teve a comissão baixada e não pode mais ser alterado.", "warning")
         return redirect(url_for("sales.detail", sale_id=order.id))
 
     if request.method == "POST":
@@ -412,7 +407,10 @@ def detail(sale_id):
     """Qualquer funcionário autenticado pode visualizar o pedido."""
     order = db.get_or_404(Sale, sale_id)
     sellers = User.query.filter_by(role="vendedor", active=True).order_by(User.full_name, User.username).all() if current_user.is_admin else []
-    return render_template("sale_detail.html", sale=order, can_edit=can_manage_order(order), sellers=sellers)
+    return render_template(
+        "sale_detail.html", sale=order, can_edit=can_manage_order(order),
+        sellers=sellers, financial=sale_amounts(order),
+    )
 
 
 @bp.route("/<int:sale_id>/confirmar", methods=["POST"])
@@ -426,9 +424,10 @@ def confirm_sale(sale_id):
     elif not order.items:
         flash("Adicione pelo menos um serviço antes de confirmar a venda.", "danger")
     else:
-        rate_key = "commission_street" if order.customer_type == "street" else "commission_dealership"
+        rate_key = f"commission_{order.customer_type.lower()}"
         order.commission_rate = money(get_setting(rate_key))
-        order.commission_amount = money(order.total * order.commission_rate / Decimal("100"))
+        # A comissão só é adquirida quando o pedido estiver integralmente pago.
+        order.commission_amount = Decimal("0.00")
         order.status = "sold"
         order.sold_at = datetime.utcnow()
         db.session.commit()
@@ -447,20 +446,32 @@ def cancel_sale(sale_id):
         flash("Este pedido já está cancelado.", "warning")
     elif order.delivered:
         flash("Um pedido já entregue não pode ser cancelado por esta tela.", "danger")
-    elif order.commission_paid:
-        flash("A comissão deste pedido já foi baixada. O administrador precisa resolver o acerto antes do cancelamento.", "danger")
     elif order.payment_status == "paid" and not current_user.is_admin:
-        flash("Este pedido já está marcado como pago. Somente o administrador pode cancelá-lo para revisar o registro financeiro.", "danger")
+        flash("Este pedido já possui pagamento integral. Somente o administrador pode cancelá-lo.", "danger")
     elif len(reason) < 5:
         flash("Informe um motivo de cancelamento com pelo menos 5 caracteres.", "danger")
     else:
-        order.status = "cancelled"
-        order.cancel_reason = reason
-        order.cancelled_at = datetime.utcnow()
-        order.delivered = False
-        order.commission_amount = Decimal("0.00")
-        db.session.commit()
-        flash("Pedido cancelado. Ele ficará disponível no filtro Cancelados e no histórico do cliente.", "success")
+        refund_amount = money(request.form.get("refund_amount", "0"))
+        refund_reason = request.form.get("refund_reason", "").strip() or reason
+        available_to_refund = sale_amounts(order)["net_received"]
+        if refund_amount < 0 or refund_amount > available_to_refund:
+            flash("O estorno não pode superar o valor líquido já recebido.", "danger")
+        elif refund_amount > 0 and len(refund_reason) < 5:
+            flash("Informe um motivo válido para o estorno.", "danger")
+        else:
+            if refund_amount > 0:
+                order.refunds.append(SaleRefund(
+                    amount=refund_amount,
+                    reason=refund_reason,
+                    created_by_id=current_user.id,
+                ))
+            order.status = "cancelled"
+            order.cancel_reason = reason
+            order.cancelled_at = datetime.utcnow()
+            order.delivered = False
+            refresh_sale_financial_state(order)
+            db.session.commit()
+            flash("Pedido cancelado. O histórico de pagamentos e eventual estorno foi preservado.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 
@@ -471,8 +482,8 @@ def transfer_sale(sale_id):
     target = db.session.get(User, request.form.get("seller_id", type=int))
     if order.status == "cancelled":
         flash("Não é possível transferir um pedido cancelado.", "danger")
-    elif order.commission_paid:
-        flash("A comissão já foi baixada. Não é possível transferir a responsabilidade depois do pagamento.", "danger")
+    elif order.payments or order.refunds or order.commission_paid:
+        flash("O pedido já possui movimentação financeira ou comissão baixada. O responsável original e a comissão precisam ser preservados.", "danger")
     elif not target or target.role != "vendedor" or not target.active:
         flash("Selecione um vendedor ativo.", "danger")
     else:
@@ -492,15 +503,19 @@ def update_payment(sale_id):
         flash("O pagamento só pode ser atualizado depois da confirmação da venda.", "warning")
         return redirect(url_for("sales.detail", sale_id=order.id))
 
-    status = request.form.get("payment_status")
+    amount = money(request.form.get("amount", "0"))
     method = request.form.get("payment_method") or None
+    notes = request.form.get("notes", "").strip() or None
     installments = None
-    if status not in ("paid", "pending"):
-        flash("Situação de pagamento inválida.", "danger")
-    elif status == "paid" and method not in PAYMENT_METHODS:
+    available = sale_amounts(order)["balance"]
+    if amount <= 0:
+        flash("Informe um valor de pagamento maior que zero.", "danger")
+    elif amount > available:
+        flash("O pagamento informado supera o saldo que falta receber.", "danger")
+    elif method not in PAYMENT_METHODS:
         flash("Selecione uma forma de pagamento válida.", "danger")
     else:
-        if status == "paid" and method == "credit":
+        if method == "credit":
             try:
                 installments = int(request.form.get("credit_installments", "1"))
             except ValueError:
@@ -508,14 +523,48 @@ def update_payment(sale_id):
             if not 1 <= installments <= 24:
                 flash("Informe de 1 a 24 parcelas no crédito.", "danger")
                 return redirect(url_for("sales.detail", sale_id=order.id))
-        order.payment_status = status
-        order.payment_method = method if status == "paid" else None
-        order.credit_installments = installments if method == "credit" and status == "paid" else None
-        order.paid_at = datetime.utcnow() if status == "paid" else None
+        order.payments.append(SalePayment(
+            amount=amount,
+            method=method,
+            credit_installments=installments if method == "credit" else None,
+            notes=notes,
+            created_by_id=current_user.id,
+        ))
+        refresh_sale_financial_state(order)
         db.session.commit()
-        flash("Registro de pagamento atualizado.", "success")
+        flash("Pagamento registrado no histórico financeiro.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
+
+
+
+@bp.route("/<int:sale_id>/estornar", methods=["POST"])
+@admin_required
+def refund_sale(sale_id):
+    order = db.get_or_404(Sale, sale_id)
+    if order.status not in ("sold", "cancelled"):
+        flash("Somente pedidos vendidos ou cancelados podem receber estornos.", "warning")
+        return redirect(url_for("sales.detail", sale_id=order.id))
+
+    amount = money(request.form.get("refund_amount", "0"))
+    reason = request.form.get("refund_reason", "").strip()
+    available = sale_amounts(order)["net_received"]
+    if amount <= 0:
+        flash("Informe um valor de estorno maior que zero.", "danger")
+    elif amount > available:
+        flash("O estorno não pode superar o valor líquido já recebido.", "danger")
+    elif len(reason) < 5:
+        flash("Informe o motivo do estorno com pelo menos 5 caracteres.", "danger")
+    else:
+        order.refunds.append(SaleRefund(
+            amount=amount,
+            reason=reason,
+            created_by_id=current_user.id,
+        ))
+        refresh_sale_financial_state(order)
+        db.session.commit()
+        flash("Estorno registrado. O pagamento original foi mantido no histórico.", "success")
+    return redirect(url_for("sales.detail", sale_id=order.id))
 
 @bp.route("/<int:sale_id>/entrega", methods=["POST"])
 @login_required

@@ -54,6 +54,14 @@ def create_sale_pdf(sale, logo_path=None):
     pdf.setFont("Helvetica", 9)
     pdf.drawString(left, y, f"Nome: {sale.customer.full_name}")
     y -= 15
+    category_labels = {
+        "ETU": "ETU - Estetica de Usados",
+        "ETO": "ETO - Estetica da Oficina",
+        "ETN": "ETN - Estetica de Novos",
+        "ETR": "ETR - Estetica da Rua",
+    }
+    pdf.drawString(left, y, f"Categoria: {category_labels.get(sale.customer_type, sale.customer_type)}")
+    y -= 15
     doc = sale.customer.document or "Nao informado"
     if doc.startswith("SEM-DOC-"):
         doc = "Nao informado"
@@ -122,11 +130,17 @@ def create_sale_pdf(sale, logo_path=None):
     pdf.drawString(left, y, "PAGAMENTO E ENTREGA")
     y -= 17
     pdf.setFont("Helvetica", 9)
-    status = "PAGO" if sale.payment_status == "paid" else "PENDENTE"
-    method = PAYMENT_LABELS.get(sale.payment_method, "Nao informado")
+    gross_received = sum((float(payment.amount or 0) for payment in sale.payments), 0.0)
+    refunded = sum((float(refund.amount or 0) for refund in sale.refunds), 0.0)
+    net_received = max(gross_received - refunded, 0.0)
+    balance = max(float(sale.total or 0) - net_received, 0.0)
+    status = "QUITADO" if balance == 0 and float(sale.total or 0) > 0 else ("PARCIAL" if net_received else "PENDENTE")
+    method = PAYMENT_LABELS.get(sale.payment_method, "Registro anterior" if sale.payments else "Nao informado")
     if sale.payment_method == "credit" and sale.credit_installments:
         method += f" em {sale.credit_installments}x"
-    pdf.drawString(left, y, f"Situacao do pagamento: {status}    Forma: {method}")
+    pdf.drawString(left, y, f"Situacao: {status}    Ultima forma: {method}")
+    y -= 15
+    pdf.drawString(left, y, f"Recebido liquido: {brl(net_received)}    Estornado: {brl(refunded)}    A receber: {brl(balance)}")
     y -= 15
     delivery = sale.delivery_date.strftime("%d/%m/%Y") if sale.delivery_date else "A combinar"
     pdf.drawString(left, y, f"Previsao de entrega: {delivery}")

@@ -18,6 +18,7 @@
       <option value="cancelled" {% if status_filter == 'cancelled' %}selected{% endif %}>Cancelados</option>
       <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Todos</option>
     </select></div>
+    <div class="field"><label for="category-filter">Categoria</label><select id="category-filter" name="category"><option value="">Todas as categorias</option>{% for code, label in customer_categories %}<option value="{{ code }}" {% if category_filter == code %}selected{% endif %}>{{ code }} — {{ label }}</option>{% endfor %}</select></div>
     <div class="field seller-filter-field"><label for="seller-filter">Vendedor responsável</label><select id="seller-filter" name="seller"><option value="">Todos os vendedores</option>{% for seller in sellers %}<option value="{{ seller.id }}" {% if seller_filter == seller.id|string %}selected{% endif %}>{{ seller.display_name }}</option>{% endfor %}</select></div>
     <div class="filter-actions">
       <button class="button button-secondary filter-submit" type="submit">Filtrar</button>
@@ -25,13 +26,14 @@
     </div>
   </form>
   <div class="order-counts"><span>Em aberto: <strong>{{ counts.open }}</strong></span><span>Vendidos: <strong>{{ counts.sold }}</strong></span><span>Cancelados: <strong>{{ counts.cancelled }}</strong></span></div>
-  <div class="table-wrap"><table class="data-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Veículo</th><th>Data</th><th>Serviços</th><th>Total</th><th>Situação</th><th></th></tr></thead><tbody>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Veículo</th><th>Data</th><th>Categoria</th><th>Serviços</th><th>Total</th><th>Situação</th><th></th></tr></thead><tbody>
   {% for sale in sales %}
     <tr>
       <td><strong>#{{ sale.id }}</strong></td>
       <td><strong>{{ sale.customer.full_name }}</strong><small class="table-sub">Resp.: {{ sale.seller.display_name }}</small></td>
       <td>{{ sale.vehicle.model }}<small class="table-sub">{{ sale.vehicle.plate or sale.vehicle.chassis or 'Sem identificação' }}</small></td>
       <td>{{ sale.purchase_date|date_br }}</td>
+      <td>{{ sale.customer_type }}</td>
       <td>{{ sale.items|map(attribute='service_name')|join(', ') }}</td>
       <td>{{ sale.total|brl }}</td>
       <td>
@@ -42,7 +44,7 @@
       </td>
       <td class="order-actions"><a class="table-action" href="{{ url_for('sales.detail', sale_id=sale.id) }}">Visualizar pedido</a>{% if current_user.is_admin or sale.seller_id == current_user.id %}{% if sale.status != 'cancelled' and not sale.commission_paid %}<a class="table-action" href="{{ url_for('sales.edit_sale', sale_id=sale.id) }}">Editar</a>{% endif %}{% endif %}</td>
     </tr>
-  {% else %}<tr><td colspan="8" class="empty-cell">Nenhum pedido encontrado para esse filtro.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="9" class="empty-cell">Nenhum pedido encontrado para esse filtro.</td></tr>{% endfor %}
   </tbody></table></div>
   <p class="field-help">Pedidos cancelados ficam fora da visualização padrão, mas podem ser encontrados pelo filtro “Cancelados” e continuam no histórico do cliente.</p>
 </section>

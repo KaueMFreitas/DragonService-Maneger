@@ -8,7 +8,7 @@ from extensions import db
 from .user import User
 from .customer import Customer, Vehicle
 from .service import Service, AppSetting
-from .sale import Sale, SaleItem
+from .sale import Sale, SaleItem, SalePayment, SaleRefund
 
 __all__ = [
     "db",
@@ -19,4 +19,6 @@ __all__ = [
     "AppSetting",
     "Sale",
     "SaleItem",
+    "SalePayment",
+    "SaleRefund",
 ]

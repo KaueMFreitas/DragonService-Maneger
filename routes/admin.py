@@ -147,14 +147,18 @@ def settings():
         action = request.form.get("action")
         if action == "save_commissions":
             try:
-                street = Decimal(request.form.get("commission_street", "10"))
-                dealership = Decimal(request.form.get("commission_dealership", "5"))
-                if not (0 <= street <= 100 and 0 <= dealership <= 100):
+                rates = {
+                    "ETU": Decimal(request.form.get("commission_etu", "0")),
+                    "ETO": Decimal(request.form.get("commission_eto", "0")),
+                    "ETN": Decimal(request.form.get("commission_etn", "5")),
+                    "ETR": Decimal(request.form.get("commission_etr", "10")),
+                }
+                if any(not (0 <= rate <= 100) for rate in rates.values()):
                     raise ValueError
-                set_setting("commission_street", street.quantize(Decimal("0.01")))
-                set_setting("commission_dealership", dealership.quantize(Decimal("0.01")))
+                for category, rate in rates.items():
+                    set_setting(f"commission_{category.lower()}", rate.quantize(Decimal("0.01")))
                 db.session.commit()
-                flash("Comissões padrão atualizadas. A nova taxa vale para novos pedidos confirmados.", "success")
+                flash("Comissões das quatro categorias atualizadas para novos pedidos.", "success")
             except (InvalidOperation, ValueError):
                 db.session.rollback()
                 flash("Informe percentuais entre 0 e 100.", "danger")
@@ -193,8 +197,12 @@ def settings():
 
     return render_template(
         "settings.html", services=Service.query.order_by(Service.name).all(),
-        commission_street=get_setting("commission_street"),
-        commission_dealership=get_setting("commission_dealership")
+        commission_rates={
+            "ETU": get_setting("commission_etu"),
+            "ETO": get_setting("commission_eto"),
+            "ETN": get_setting("commission_etn"),
+            "ETR": get_setting("commission_etr"),
+        }
     )
 
 
