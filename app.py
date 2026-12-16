@@ -1,5 +1,7 @@
 """Ponto de entrada e configuração principal do DragonServiceManeger."""
 import os
+import shutil
+import sqlite3
 from pathlib import Path
 from dotenv import load_dotenv
 from flask import Flask, render_template, redirect, url_for, abort, request
@@ -17,6 +19,112 @@ from routes.finance import bp as finance_bp
 from routes.admin import bp as admin_bp
 
 BASE_DIR = Path(__file__).resolve().parent
+
+
+def resolve_data_dir():
+    """Resolve a pasta de dados para um local FORA da pasta do código.
+
+    Por padrão, cria uma pasta irmã do projeto: ../DragonServiceManeger-Dados.
+    DATA_DIR no .env pode apontar para outro caminho absoluto ou relativo ao projeto.
+    """
+    configured_path = os.getenv("DATA_DIR", "../DragonServiceManeger-Dados").strip()
+    if not configured_path:
+        raise RuntimeError("DATA_DIR está vazia. Configure a pasta externa de dados no .env.")
+
+    data_dir = Path(configured_path).expanduser()
+    if not data_dir.is_absolute():
+        data_dir = (BASE_DIR / data_dir).resolve()
+    else:
+        data_dir = data_dir.resolve()
+
+    # Impede que alguém configure, sem perceber, o banco dentro do repositório.
+    if data_dir == BASE_DIR or BASE_DIR in data_dir.parents:
+        raise RuntimeError(
+            "DATA_DIR precisa ficar fora da pasta do projeto/Git. "
+            "Use, por exemplo, ../DragonServiceManeger-Dados."
+        )
+    return data_dir
+
+
+def copy_missing_files(source_dir, destination_dir):
+    """Copia arquivos de uma pasta antiga, sem sobrescrever dados externos."""
+    source_dir = Path(source_dir)
+    destination_dir = Path(destination_dir)
+    if not source_dir.exists():
+        return 0
+
+    copied = 0
+    for source_file in source_dir.rglob("*"):
+        if not source_file.is_file():
+            continue
+        relative_path = source_file.relative_to(source_dir)
+        destination_file = destination_dir / relative_path
+        if destination_file.exists():
+            continue
+        destination_file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source_file, destination_file)
+        copied += 1
+    return copied
+
+
+def migrate_legacy_data(data_dir):
+    """Move a instalação antiga para a pasta externa na primeira inicialização.
+
+    O banco é copiado com a API de backup do SQLite, que lida melhor com arquivos
+    em uso/WAL do que copiar apenas o arquivo .db. O banco antigo não é apagado.
+    """
+    data_dir = Path(data_dir)
+    data_dir.mkdir(parents=True, exist_ok=True)
+    external_database = data_dir / "autoservice.db"
+    legacy_database = BASE_DIR / "instance" / "autoservice.db"
+
+    if not external_database.exists() and legacy_database.exists():
+        # Usa um nome temporário exclusivo por processo para evitar colisão caso
+        # duas janelas tentem iniciar o sistema ao mesmo tempo.
+        temporary_database = data_dir / f"autoservice.migration-{os.getpid()}.tmp"
+        try:
+            # ATENÇÃO: `with sqlite3.connect(...)` faz commit/rollback, mas não
+            # fecha automaticamente a conexão. No Windows, isso mantém o arquivo
+            # bloqueado e impede Path.replace(). Por isso fechamos explicitamente
+            # as duas conexões ANTES de renomear o arquivo temporário.
+            source_connection = sqlite3.connect(str(legacy_database))
+            try:
+                destination_connection = sqlite3.connect(str(temporary_database))
+                try:
+                    source_connection.backup(destination_connection)
+                    destination_connection.commit()
+                finally:
+                    destination_connection.close()
+            finally:
+                source_connection.close()
+
+            # Só substitui/move o arquivo depois que SQLite liberou os handles.
+            temporary_database.replace(external_database)
+            print(f"Banco antigo copiado com segurança para: {external_database}")
+        except Exception:
+            # Não apaga o banco antigo. Tenta remover somente o temporário criado
+            # por esta execução; se o Windows ainda o mantiver bloqueado, informa.
+            if temporary_database.exists():
+                try:
+                    temporary_database.unlink()
+                except OSError as cleanup_error:
+                    print(
+                        "Aviso: não foi possível remover o arquivo temporário "
+                        f"{temporary_database}: {cleanup_error}"
+                    )
+            raise
+
+    # Preserva também fotos de perfil e documentos que ainda estejam no projeto antigo.
+    copied_photos = copy_missing_files(
+        BASE_DIR / "static" / "uploads" / "profiles",
+        data_dir / "uploads" / "profiles",
+    )
+    copied_documents = copy_missing_files(
+        BASE_DIR / "instance" / "documents",
+        data_dir / "documents",
+    )
+    if copied_photos or copied_documents:
+        print(f"Arquivos antigos migrados: {copied_photos} foto(s), {copied_documents} documento(s).")
 
 
 def migrate_legacy_database():
@@ -40,18 +148,47 @@ def migrate_legacy_database():
 def create_app():
     load_dotenv(BASE_DIR / ".env")
     app = Flask(__name__)
-    database_path = (BASE_DIR / "instance" / "autoservice.db").resolve().as_posix()
+
+    # A chave secreta precisa estar configurada. Não existe mais uma chave padrão
+    # conhecida, pois isso deixaria as sessões vulneráveis se o .env fosse esquecido.
+    secret_key = os.getenv("SECRET_KEY", "").strip()
+    if (
+        not secret_key
+        or secret_key == "COLOQUE_AQUI_UMA_CHAVE_LONGA_E_ALEATORIA"
+        or len(secret_key) < 32
+    ):
+        raise RuntimeError(
+            "SECRET_KEY não configurada. Copie .env.example para .env e gere uma chave "
+            "com o comando: python -c 'import secrets; print(secrets.token_hex(32))'"
+        )
+
+    data_dir = resolve_data_dir()
+    database_path = data_dir / "autoservice.db"
+    profile_upload_dir = data_dir / "uploads" / "profiles"
+    documents_dir = data_dir / "documents"
+    backups_dir = data_dir / "backups"
+
+    # Na primeira inicialização, migra banco/fotos/documentos da estrutura antiga.
+    migrate_legacy_data(data_dir)
+
+    # Pastas privadas fora do diretório sincronizado pelo GitHub.
+    for folder in (data_dir, profile_upload_dir, documents_dir, backups_dir):
+        folder.mkdir(parents=True, exist_ok=True)
+
     app.config.update(
-        SECRET_KEY=os.getenv("SECRET_KEY", "chave-temporaria-apenas-para-desenvolvimento"),
-        SQLALCHEMY_DATABASE_URI="sqlite:///" + database_path,
+        SECRET_KEY=secret_key,
+        DATA_DIR=str(data_dir),
+        DATABASE_PATH=str(database_path),
+        PROFILE_UPLOAD_DIR=str(profile_upload_dir),
+        DOCUMENTS_DIR=str(documents_dir),
+        BACKUPS_DIR=str(backups_dir),
+        SQLALCHEMY_DATABASE_URI="sqlite:///" + database_path.resolve().as_posix(),
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
-        SESSION_COOKIE_SECURE=os.getenv("FLASK_ENV") == "production",
+        SESSION_COOKIE_SECURE=os.getenv("FLASK_ENV", "development").lower() == "production",
         MAX_CONTENT_LENGTH=3 * 1024 * 1024,
     )
-    (BASE_DIR / "instance" / "documents").mkdir(parents=True, exist_ok=True)
-    (BASE_DIR / "static" / "uploads" / "profiles").mkdir(parents=True, exist_ok=True)
 
     db.init_app(app)
     login_manager.init_app(app)
@@ -72,6 +209,11 @@ def create_app():
     app.register_blueprint(finance_bp)
     app.register_blueprint(admin_bp)
 
+    print(f"Pasta externa de dados: {data_dir}")
+    print(f"Banco de dados: {database_path}")
+    print(f"Fotos de perfil: {profile_upload_dir}")
+    print(f"Backups: {backups_dir}")
+
     @app.before_request
     def force_first_password_change():
         """Usuário criado/resetado com senha temporária só acessa troca de senha."""
@@ -79,7 +221,7 @@ def create_app():
             logout_user()
             return redirect(url_for("auth.login"))
         if current_user.is_authenticated and current_user.must_change_password:
-            allowed = {"profile.change_password", "auth.logout", "static"}
+            allowed = {"profile.change_password", "profile.profile_photo", "auth.logout", "static"}
             if request.endpoint not in allowed:
                 return redirect(url_for("profile.change_password"))
 

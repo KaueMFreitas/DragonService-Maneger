@@ -1,41 +1,35 @@
-venv/
-.venv/
-__pycache__/
-*.py[cod]
+# Segredos e configurações locais
 .env
-instance/*.db
-instance/documents/*
-static/uploads/profiles/*
-!static/uploads/profiles/.gitkeep
+.env.*
+!.env.example
 
 # Ambientes virtuais
 venv/
 .venv/
 
-# Configurações privadas
-.env
-.env.*
-
-# Banco de dados
+# Dados locais e banco de dados
 instance/
 *.db
 *.sqlite
 *.sqlite3
 
-# Arquivos Python temporários
-__pycache__/
-*.py[cod]
+# Diretórios de dados/backups caso sejam criados dentro do projeto por engano
+DragonServiceManeger-Dados/
+data/
+backups/
 
-# Fotos e documentos enviados
-static/uploads/
+# Uploads e documentos gerados
+static/uploads/*
+!static/uploads/.gitkeep
 uploads/
 documents/
 generated/
-
-# PDFs e relatórios gerados
 *.pdf
 *.xlsx
+*.bak
 
-# Cache
+# Arquivos temporários Python e ferramentas
+__pycache__/
+*.py[cod]
 .pytest_cache/
 .mypy_cache/

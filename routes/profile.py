@@ -2,7 +2,7 @@ from pathlib import Path
 from uuid import uuid4
 from io import BytesIO
 from PIL import Image
-from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app
+from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app, send_from_directory, abort
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 from models import db
@@ -36,7 +36,8 @@ def account():
                 flash("O arquivo selecionado não parece ser uma imagem válida.", "danger")
                 return redirect(url_for("profile.account"))
             filename = f"user_{current_user.id}_{uuid4().hex}.{ext}"
-            folder = Path(current_app.root_path) / "static" / "uploads" / "profiles"
+            # As fotos ficam na pasta externa de dados, fora do repositório Git.
+            folder = Path(current_app.config["PROFILE_UPLOAD_DIR"])
             folder.mkdir(parents=True, exist_ok=True)
             image.save(folder / filename)
             current_user.profile_photo = filename
@@ -45,6 +46,19 @@ def account():
             return redirect(url_for("profile.account"))
         flash("Selecione uma imagem para atualizar a foto.", "warning")
     return render_template("account.html")
+
+
+@bp.route("/minha-foto")
+@login_required
+def profile_photo():
+    """Entrega somente a foto do usuário autenticado, armazenada fora do código."""
+    if not current_user.profile_photo:
+        abort(404)
+    return send_from_directory(
+        current_app.config["PROFILE_UPLOAD_DIR"],
+        current_user.profile_photo,
+        max_age=3600,
+    )
 
 
 @bp.route("/alterar-senha", methods=["GET", "POST"])

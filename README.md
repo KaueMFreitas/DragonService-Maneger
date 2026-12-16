@@ -1,54 +1,37 @@
-# DragonServiceManeger — versão 1.0
+# DragonServiceManeger — versão 1.0.1 (dados externos)
 
-Primeira versão integrada de gestão de clientes, veículos, vendas, pagamentos registrados, comissões, entregas, usuários, PDFs e relatórios Excel.
+Esta edição separa o **código do sistema** dos **dados da empresa**. O código pode ser atualizado pelo GitHub sem colocar o banco SQLite, as fotos, os documentos ou os backups no repositório.
 
-> O pagamento é registrado apenas para controle interno. O sistema não cobra, recebe, processa cartão ou integra com bancos/maquininhas.
+## Regra principal
 
-## Funcionalidades desta versão
+- Código: fica na pasta do projeto e pode ser enviado ao GitHub.
+- Dados: ficam por padrão em uma pasta irmã chamada `DragonServiceManeger-Dados`, fora da pasta do projeto.
+- O `.env` é local e privado; nunca deve ser enviado ao GitHub.
+- Os backups ficam dentro da pasta externa de dados, em `backups/`.
 
-### Acesso e usuários
-- Perfis Administrador e Vendedor.
-- Primeiro administrador criado por `create_user.py`.
-- Novos usuários criados pelo administrador com senha temporária `123456`.
-- Troca obrigatória da senha temporária no primeiro login.
-- Administrador pode alterar perfis, desativar/reativar usuários e redefinir senha.
-- Foto de perfil e troca de senha na área Minha conta.
+Exemplo no Windows:
 
-### Clientes e veículos
-- Nome e telefone são obrigatórios.
-- CPF/CNPJ e e-mail são opcionais.
-- Um cliente pode ter vários veículos.
-- Para cadastrar um veículo: modelo, cor e pelo menos placa ou chassi.
-- Pesquisa, edição e histórico de vendas/serviços por cliente.
+```text
+C:\Projetos\
+├── DragonServiceManeger_V1\       # Código / repositório Git
+│   ├── app.py
+│   ├── models\
+│   ├── routes\
+│   ├── templates\
+│   ├── static\
+│   ├── .env                       # Privado; não enviar ao GitHub
+│   └── requirements.txt
+│
+└── DragonServiceManeger-Dados\    # Dados privados; fora do Git
+    ├── autoservice.db
+    ├── uploads\profiles\
+    ├── documents\
+    └── backups\
+```
 
-### Serviços e vendas
-- Catálogo de serviços administrado em Configurações.
-- O catálogo começa vazio, sem serviços fictícios pré-cadastrados.
-- Cadastro, alteração de preço e ativação/desativação de serviços.
-- Venda vinculada a cliente e veículo.
-- Data da venda e previsão de entrega.
-- Desconto em reais por linha de serviço e desconto geral em reais.
-- A venda grava o nome e o preço praticados, preservando o histórico mesmo se o catálogo for alterado depois.
-- Geração de PDF da contratação.
+## 1. Instalação no Windows
 
-### Pagamentos e financeiro
-- Registro teórico: A pagar ou Pago.
-- Formas registráveis: À vista/Dinheiro, Pix, Crédito (1 a 24 parcelas) e Débito.
-- Não existe integração com adquirente, Pix ou banco; o pagamento acontece fora do site.
-- Indicadores de total vendido, recebido e a receber.
-- Comissões padrão configuráveis pelo administrador: cliente de rua (10%) e concessionária (5%).
-- A comissão é calculada sobre o total líquido da venda e a taxa usada fica gravada na própria venda.
-- Administrador acompanha ranking de vendedores e comissão pendente; pode marcar comissão como paga.
-- Vendedor consulta seus números e suas comissões.
-- Controle de previsão e confirmação da entrega.
-
-### Relatórios
-- Exportação de vendas para Excel (.xlsx), somente para administradores.
-- PDF da venda disponível para o responsável pela venda e para administradores.
-
-## Instalação no Windows
-
-Abra a pasta do projeto no VS Code. O terminal deve estar na mesma pasta de `app.py`.
+Abra a pasta do projeto no VS Code. No terminal:
 
 ```powershell
 python -m venv venv
@@ -56,87 +39,119 @@ python -m venv venv
 pip install -r requirements.txt
 ```
 
-Copie `.env.example` para `.env`. Gere uma chave secreta:
+Copie `.env.example` para `.env`:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Gere uma chave secreta:
 
 ```powershell
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-Cole o valor no campo `SECRET_KEY` do arquivo `.env`.
+Abra `.env` e substitua `SECRET_KEY` pelo resultado. Não compartilhe esse arquivo. A aplicação agora **não inicia** se a chave estiver ausente ou continuar com o texto de exemplo.
 
-Crie o primeiro administrador (somente uma vez, em uma instalação vazia):
+O caminho padrão dos dados já está definido em `.env.example`:
+
+```env
+DATA_DIR=../DragonServiceManeger-Dados
+```
+
+Isso cria a pasta de dados como irmã da pasta do código. Você pode informar um caminho absoluto, por exemplo `C:/DragonServiceManeger-Dados`.
+
+Crie o primeiro administrador, somente em uma instalação nova:
 
 ```powershell
 python create_user.py
 ```
 
-O primeiro administrador recebe a senha temporária `123456` e deverá alterá-la no primeiro login.
-
-Inicie o site:
+Inicie o sistema:
 
 ```powershell
 python app.py
 ```
 
-No próprio computador, abra `http://127.0.0.1:5000`.
+O terminal informa o caminho efetivo do banco, das fotos e dos backups.
 
-### Acessar pelo celular ou tablet na mesma rede Wi-Fi
+## 2. Migração automática da instalação anterior
 
-1. Deixe o programa `python app.py` aberto no computador que será o servidor.
-2. No Windows, abra o Prompt de Comando e execute `ipconfig`.
-3. Localize o **Endereço IPv4** da conexão Wi-Fi/Ethernet (por exemplo, `192.168.0.25`).
-4. No celular/tablet conectado ao mesmo Wi-Fi, abra `http://192.168.0.25:5000`, substituindo pelo IPv4 real do computador.
-5. Se o Firewall do Windows perguntar, permita o acesso somente em redes privadas/confiáveis.
+Se a aplicação encontrar `instance/autoservice.db` na pasta antiga e ainda não existir `autoservice.db` na pasta externa configurada, ela faz uma cópia consistente usando a API de backup do SQLite. Também copia fotos antigas de `static/uploads/profiles/` e documentos de `instance/documents/` que ainda não existam na pasta externa.
 
-Não feche o terminal nem desligue o computador servidor enquanto a equipe estiver usando o site. Esta configuração é para rede local; não encaminhe a porta 5000 para a internet.
+A aplicação **não apaga** o banco ou os arquivos antigos. Depois de iniciar, confira no terminal a linha `Banco de dados:` e valide clientes/vendas antes de remover qualquer cópia antiga. Recomendamos fazer uma cópia manual da pasta antiga antes da primeira inicialização desta versão.
 
-## Uso inicial sugerido
+Se o banco já existir na pasta externa, ele será preservado; a migração não o sobrescreve.
 
-1. Entre como administrador e altere a senha temporária.
-2. Acesse Configurações e cadastre os serviços e preços reais.
-3. Confira as comissões padrão de cliente de rua e concessionária.
-4. Acesse Usuários e crie vendedores. A senha inicial de cada novo usuário será `123456` e deverá ser trocada no primeiro login.
-5. Cadastre clientes e seus veículos.
-6. Registre vendas, serviços, descontos, forma de pagamento registrada e previsão de entrega.
-7. Baixe o PDF da contratação e acompanhe os indicadores no Painel/Financeiro.
+## 3. Backup dos dados
 
-## Atualização a partir da etapa 4
+Com as dependências instaladas, execute:
 
-1. Faça uma cópia de segurança da pasta `instance` (principalmente `autoservice.db`) e do arquivo `.env`.
-2. Extraia esta versão em uma pasta nova ou substitua o código anterior, sem apagar a pasta `instance`.
-3. Se usar uma pasta nova, copie a pasta `instance` antiga para dentro dela.
-4. Instale as dependências desta versão com `pip install -r requirements.txt`.
-5. Inicie com `python app.py`. A aplicação adiciona as novas colunas de usuário e cria as novas tabelas automaticamente.
-6. Não execute `create_user.py` se já existir administrador no banco.
+```powershell
+python backup_data.py
+```
 
-A coluna CPF/CNPJ era obrigatória na versão anterior. Para manter compatibilidade com esse banco, novos cadastros sem documento recebem um identificador interno invisível na tela. Isso permite que o campo seja opcional sem apagar nem reconstruir os registros antigos.
+O script cria um ZIP em `DragonServiceManeger-Dados/backups/` contendo:
+- snapshot consistente do banco SQLite;
+- fotos de perfil;
+- documentos guardados na pasta externa.
 
-## Estrutura do projeto
+O `.env` **não** entra no ZIP porque contém segredos. Guarde-o separadamente em um local privado, como um cofre de senhas ou mídia protegida. Mantenha pelo menos uma cópia dos backups em outro dispositivo/local; backup no mesmo disco não protege contra falha ou roubo do computador.
+
+## 4. Uso em casa e no trabalho
+
+O computador da empresa deve ser o único servidor com o banco oficial em uso. Configure nele:
+
+```env
+DATA_DIR=../DragonServiceManeger-Dados
+```
+
+No computador de casa, use uma cópia de desenvolvimento do código e um banco separado, por exemplo:
+
+```env
+DATA_DIR=../DragonServiceManeger-Dados-DEV
+```
+
+Não copie o banco oficial para o GitHub nem mantenha o mesmo arquivo SQLite sincronizado pelo OneDrive/Google Drive. Para testar em casa, use dados fictícios. O banco oficial permanece no computador da empresa até uma migração planejada para hospedagem.
+
+## 5. Atualizar o código na empresa sem substituir os dados
+
+1. Pare o servidor com `CTRL+C`.
+2. Faça um backup com `python backup_data.py`.
+3. Atualize o repositório pelo GitHub Desktop (`Fetch origin` e `Pull origin`).
+4. Execute `pip install -r requirements.txt`.
+5. Confira se `.env` continua no diretório do projeto e se `DATA_DIR` aponta para a pasta externa correta.
+6. Inicie com `python app.py` ou `iniciar_sistema.bat`.
+7. Confira no terminal os caminhos de dados e teste login, clientes e vendas.
+
+Como o banco, as fotos e os documentos ficam fora do repositório, um `git pull` normal não os substitui. Entretanto, nunca use comandos como `git clean -fdx` na pasta de produção; eles podem remover arquivos ignorados. Não apague nem substitua a pasta externa de dados.
+
+Se uma versão futura alterar tabelas do banco, será necessário executar a migração de banco correspondente. Não substitua manualmente o banco por um vazio.
+
+## 6. Fotos de perfil
+
+As fotos agora são salvas fora do código em `DATA_DIR/uploads/profiles/`. O navegador as solicita por uma rota autenticada; os arquivos não ficam na pasta pública `static` do projeto.
+
+## 7. O que esta separação protege — e o que não protege
+
+Esta estrutura protege os dados de uma atualização normal do código pelo Git. Ela não criptografa automaticamente o banco, não substitui backups externos e não torna seguro expor o servidor de desenvolvimento à internet.
+
+Para uso local, mantenha o servidor em rede privada/confiável e não encaminhe a porta 5000 no roteador. Antes de publicar na internet, configure HTTPS, servidor de produção, proteção adicional de autenticação, armazenamento e backups adequados.
+
+## 8. Estrutura do código
 
 ```text
 DragonServiceManeger_V1/
-├── app.py                  # Inicialização, configurações e migração simples
-├── create_user.py          # Criação do primeiro administrador
-├── extensions.py           # Extensões Flask compartilhadas
-├── models/                 # Tabelas e relacionamentos do banco
-├── routes/                 # Rotas separadas por módulo
-├── services/               # Geração de PDF, Excel e configurações
-├── templates/              # Páginas HTML/Jinja
-├── static/
-│   ├── css/style.css       # Layout responsivo mobile-first
-│   ├── js/app.js           # Interações do formulário
-│   └── img/                # Identidade visual DragonService
-├── instance/               # Banco SQLite e documentos locais
-└── requirements.txt        # Bibliotecas do projeto
+├── app.py
+├── create_user.py
+├── backup_data.py
+├── extensions.py
+├── models/
+├── routes/
+├── services/
+├── templates/
+├── static/                 # CSS, JavaScript e imagens da marca
+├── .env.example
+├── .gitignore
+└── requirements.txt
 ```
-
-## Regras importantes e limitações conhecidas
-
-- Descontos são informados em reais (R$), tanto por serviço quanto no total da venda.
-- A comissão é calculada sobre o total após os descontos.
-- A taxa de comissão é uma fotografia da configuração no momento da venda; mudanças posteriores não recalculam vendas antigas.
-- Nesta versão, pagamento é integral (pago ou pendente), com registro da forma de pagamento. Não há controle de recebimentos parciais nem contas/parcelas a receber individualizadas. As parcelas de crédito indicam apenas quantas vezes a compra foi registrada no cartão.
-- A exportação Excel inclui o histórico de todas as vendas e campos de controle financeiro.
-- A foto de perfil aceita PNG, JPG, JPEG ou WEBP de até 3 MB.
-- O banco SQLite é local ao computador onde o servidor está rodando. Para uso simultâneo por vários dispositivos na mesma rede, execute o servidor uma única vez no computador principal e acesse pelo IPv4 dele.
-- Esta versão usa Waitress para servir a aplicação na rede local. Antes de disponibilizar o site na internet, será necessário configurar domínio, HTTPS, chave secreta forte, backups externos, armazenamento seguro de fotos/documentos e infraestrutura de produção.

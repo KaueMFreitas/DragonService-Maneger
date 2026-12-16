@@ -28,7 +28,7 @@
         <div class="sidebar-bottom">
             <a class="profile-mini" href="{{ url_for('profile.account') }}">
                 {% if current_user.profile_photo %}
-                    <img src="{{ url_for('static', filename='uploads/profiles/' + current_user.profile_photo) }}" alt="Foto de perfil">
+                    <img src="{{ url_for('profile.profile_photo') }}" alt="Foto de perfil">
                 {% else %}<span class="avatar-placeholder">{{ current_user.username[:1]|upper }}</span>{% endif %}
                 <span><strong>{{ current_user.username }}</strong><small>{{ 'Administrador' if current_user.is_admin else 'Vendedor' }}</small></span>
             </a>
