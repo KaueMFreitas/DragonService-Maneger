@@ -1,6 +1,7 @@
 """Pedidos: cada pedido agrupa vários serviços contratados pelo cliente."""
 from datetime import date, datetime
 from decimal import Decimal
+import re
 
 from flask import (
     Blueprint, render_template, request, redirect, url_for, flash,
@@ -307,11 +308,14 @@ def list_sales():
             Sale.id == (int(search) if search.isdigit() else -1),
         ))
 
-    if current_user.is_admin and seller_filter.isdigit():
+    # Todos os usuários autenticados podem filtrar a lista por vendedor.
+    # A permissão de editar/confirmar pedidos continua protegida nas rotas próprias.
+    if seller_filter.isdigit():
         query = query.filter(Sale.seller_id == int(seller_filter))
 
     sales = query.order_by(Sale.created_at.desc(), Sale.id.desc()).limit(500).all()
-    sellers = User.query.filter_by(role="vendedor", active=True).order_by(User.full_name, User.username).all() if current_user.is_admin else []
+    # Inclui vendedores inativos também, pois eles podem ter pedidos históricos.
+    sellers = User.query.filter_by(role="vendedor").order_by(User.full_name, User.username).all()
     counts = {
         "open": Sale.query.filter_by(status="open").count(),
         "sold": Sale.query.filter_by(status="sold").count(),
@@ -533,10 +537,25 @@ def update_delivery(sale_id):
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 
+def _safe_pdf_filename_part(value):
+    """Remove caracteres proibidos em nomes de arquivos, preservando acentos."""
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", value or "")
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" .")
+    # Evita nomes excessivamente longos em caminhos do Windows.
+    return cleaned[:100].rstrip(" .") or "Cliente"
+
+
 @bp.route("/<int:sale_id>/pdf")
 @login_required
 def pdf(sale_id):
     order = db.get_or_404(Sale, sale_id)
     logo = current_app.root_path + "/static/img/dragonservice-logo.png"
     output = create_sale_pdf(order, logo)
-    return send_file(output, mimetype="application/pdf", as_attachment=True, download_name=f"DragonService_Pedido_{order.id}.pdf")
+    customer_name = _safe_pdf_filename_part(order.customer.full_name)
+    filename = f"Pedido #{order.id} - {customer_name}.pdf"
+    return send_file(
+        output,
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name=filename,
+    )

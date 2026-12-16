@@ -67,7 +67,36 @@
 {% endif %}
 
 {% if current_user.is_admin and sale.status != 'cancelled' and not sale.commission_paid %}
-<section class="panel section-gap"><h2>Transferir responsável pelo pedido</h2><p class="muted">Somente o administrador pode transferir a responsabilidade para outro vendedor ativo.</p><form method="POST" action="{{ url_for('sales.transfer_sale', sale_id=sale.id) }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><select name="seller_id" required><option value="">Selecione o vendedor</option>{% for seller in sellers %}<option value="{{ seller.id }}" {% if seller.id == sale.seller_id %}selected{% endif %}>{{ seller.display_name }}</option>{% endfor %}</select><button class="button button-secondary" type="submit">Transferir pedido</button></form></section>
+<section class="panel section-gap transfer-owner-panel">
+  <div class="transfer-owner-heading">
+    <span class="transfer-owner-icon" aria-hidden="true">↔</span>
+    <div>
+      <p class="eyebrow">ADMINISTRAÇÃO DO PEDIDO</p>
+      <h2>Transferir responsável pelo pedido</h2>
+      <p class="muted">Escolha o vendedor que ficará responsável por este pedido. Somente administradores podem realizar a transferência.</p>
+    </div>
+  </div>
+
+  <form method="POST"
+        action="{{ url_for('sales.transfer_sale', sale_id=sale.id) }}"
+        class="transfer-owner-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="transfer-owner-field">
+      <label for="transfer-seller">Novo vendedor responsável</label>
+      <select id="transfer-seller" name="seller_id" class="transfer-owner-select" required>
+        <option value="">Selecione o vendedor</option>
+        {% for seller in sellers %}
+          <option value="{{ seller.id }}" {% if seller.id == sale.seller_id %}selected{% endif %}>{{ seller.display_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <button class="button button-primary transfer-owner-submit" type="submit">
+      Transferir pedido
+    </button>
+  </form>
+</section>
 {% endif %}
 
 {% if can_edit and sale.status != 'cancelled' and not sale.delivered and (sale.payment_status != 'paid' or current_user.is_admin) %}

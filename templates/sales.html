@@ -18,9 +18,11 @@
       <option value="cancelled" {% if status_filter == 'cancelled' %}selected{% endif %}>Cancelados</option>
       <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Todos</option>
     </select></div>
-    {% if current_user.is_admin %}<div class="field"><label>Vendedor</label><select name="seller"><option value="">Todos</option>{% for seller in sellers %}<option value="{{ seller.id }}" {% if seller_filter == seller.id|string %}selected{% endif %}>{{ seller.display_name }}</option>{% endfor %}</select></div>{% endif %}
-    <button class="button button-secondary filter-submit" type="submit">Filtrar</button>
-    <a class="button button-quiet filter-submit" href="{{ url_for('sales.list_sales') }}">Limpar</a>
+    <div class="field seller-filter-field"><label for="seller-filter">Vendedor responsável</label><select id="seller-filter" name="seller"><option value="">Todos os vendedores</option>{% for seller in sellers %}<option value="{{ seller.id }}" {% if seller_filter == seller.id|string %}selected{% endif %}>{{ seller.display_name }}</option>{% endfor %}</select></div>
+    <div class="filter-actions">
+      <button class="button button-secondary filter-submit" type="submit">Filtrar</button>
+      <a class="button button-quiet filter-submit" href="{{ url_for('sales.list_sales') }}">Limpar</a>
+    </div>
   </form>
   <div class="order-counts"><span>Em aberto: <strong>{{ counts.open }}</strong></span><span>Vendidos: <strong>{{ counts.sold }}</strong></span><span>Cancelados: <strong>{{ counts.cancelled }}</strong></span></div>
   <div class="table-wrap"><table class="data-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Veículo</th><th>Data</th><th>Serviços</th><th>Total</th><th>Situação</th><th></th></tr></thead><tbody>

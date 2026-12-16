@@ -63,6 +63,7 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .metric-card strong { display: block; font-size: clamp(17px,3.8vw,23px); margin: 9px 0 6px; overflow-wrap: anywhere; }
 .metric-card small { display: block; color: var(--muted); font-size: 10px; line-height: 1.4; }
 .panel { padding: 16px; min-width: 0; }
+.panel:first-of-type { margin-top: 1em; }
 .section-gap { margin-top: 15px; }
 .content-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
@@ -228,7 +229,7 @@ h2 { font-size: 18px; margin-bottom: 14px; }
   .main-content { padding: 36px; }
   .welcome-panel { padding: 29px; }
   .welcome-logo { width: 105px; height: 105px; }
-  .panel { padding: 21px; }
+  .panel { padding: 21px; margin-top: 1em;}
   .data-table { font-size: 12px; }
   .data-table th { font-size: 10px; }
 }
@@ -278,11 +279,24 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .commission-selection-summary strong { font-size: 17px; color: var(--orange-light); }
 #commission-payment-form input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--orange); }
 
+/* Filtros dos pedidos: organizados para funcionar também em telas pequenas.
+   O filtro de vendedor é exibido para todos os usuários autenticados. */
+.filter-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.filter-actions .filter-submit { width: 100%; min-width: 0; }
+
 @media (min-width: 600px) {
-  .order-filter-form { grid-template-columns: minmax(220px, 2fr) minmax(165px, 1fr) auto auto; }
+  .order-filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .order-filter-form .search-field,
+  .order-filter-form .filter-actions { grid-column: 1 / -1; }
+  .filter-actions { display: flex; justify-content: flex-end; }
+  .filter-actions .filter-submit { width: auto; min-width: 110px; }
   .user-create-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .user-create-grid > button { width: fit-content; }
+  
 }
-@media (min-width: 1050px) {
-  .order-filter-form { grid-template-columns: minmax(260px, 2fr) minmax(190px, 1fr) minmax(170px, 1fr) auto auto; }
+@media (min-width: 900px) {
+  .order-filter-form { grid-template-columns: minmax(240px, 2fr) minmax(160px, 1fr) minmax(170px, 1fr) auto; }
+  .order-filter-form .search-field,
+  .order-filter-form .filter-actions { grid-column: auto; }
+  
 }
