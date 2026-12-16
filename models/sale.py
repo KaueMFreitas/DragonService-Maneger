@@ -8,7 +8,7 @@ class Sale(db.Model):
     customer_id = db.Column(db.Integer, db.ForeignKey("customer.id"), nullable=False)
     vehicle_id = db.Column(db.Integer, db.ForeignKey("vehicle.id"), nullable=False)
     seller_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
-    customer_type = db.Column(db.String(20), nullable=False, default="street")
+    customer_type = db.Column(db.String(20), nullable=False, default="ETR")
     purchase_date = db.Column(db.Date, nullable=False, default=date.today)
     delivery_date = db.Column(db.Date, nullable=True)
     delivered = db.Column(db.Boolean, nullable=False, default=False)
@@ -41,6 +41,14 @@ class Sale(db.Model):
         "SaleItem", back_populates="sale", cascade="all, delete-orphan",
         order_by="SaleItem.id"
     )
+    payments = db.relationship(
+        "SalePayment", back_populates="sale", cascade="all, delete-orphan",
+        order_by="SalePayment.paid_at"
+    )
+    refunds = db.relationship(
+        "SaleRefund", back_populates="sale", cascade="all, delete-orphan",
+        order_by="SaleRefund.refunded_at"
+    )
 
 
 class SaleItem(db.Model):
@@ -56,3 +64,37 @@ class SaleItem(db.Model):
 
     sale = db.relationship("Sale", back_populates="items")
     service = db.relationship("Service")
+
+
+class SalePayment(db.Model):
+    """Recebimento individual vinculado a uma venda."""
+    __tablename__ = "sale_payment"
+
+    id = db.Column(db.Integer, primary_key=True)
+    sale_id = db.Column(db.Integer, db.ForeignKey("sale.id", ondelete="CASCADE"), nullable=False, index=True)
+    amount = db.Column(db.Numeric(12, 2), nullable=False)
+    method = db.Column(db.String(20), nullable=True)
+    credit_installments = db.Column(db.Integer, nullable=True)
+    paid_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    notes = db.Column(db.Text, nullable=True)
+    created_by_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    sale = db.relationship("Sale", back_populates="payments")
+    created_by = db.relationship("User")
+
+
+class SaleRefund(db.Model):
+    """Estorno parcial ou total. O pagamento original nunca é apagado."""
+    __tablename__ = "sale_refund"
+
+    id = db.Column(db.Integer, primary_key=True)
+    sale_id = db.Column(db.Integer, db.ForeignKey("sale.id", ondelete="CASCADE"), nullable=False, index=True)
+    amount = db.Column(db.Numeric(12, 2), nullable=False)
+    reason = db.Column(db.Text, nullable=False)
+    refunded_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    created_by_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    sale = db.relationship("Sale", back_populates="refunds")
+    created_by = db.relationship("User")

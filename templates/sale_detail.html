@@ -1,5 +1,20 @@
 {% extends "base.html" %}
-{% block title %}Pedido #{{ sale.id }} | DragonServiceManeger{% endblock %}
+{% block title %}Pedido #{{ sale.id }} | DragonServiceManeger
+{% if current_user.is_admin and sale.status in ('sold', 'cancelled') and financial.net_received > 0 %}
+<section class="panel section-gap cancellation-panel">
+  <h2>Registrar estorno</h2>
+  <p class="muted">Use para registrar uma devolução parcial ou total sem apagar os pagamentos originais.</p>
+  <form method="POST" action="{{ url_for('sales.refund_sale', sale_id=sale.id) }}" class="form-stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Valor do estorno (R$)</label><input type="number" name="refund_amount" min="0.01" max="{{ financial.net_received }}" step="0.01" required>
+    <label>Motivo do estorno *</label><textarea name="refund_reason" rows="2" minlength="5" required></textarea>
+    <p class="field-help">Saldo disponível para devolução: {{ financial.net_received|brl }}.</p>
+    <button class="button button-danger" type="submit" onclick="return confirm('Registrar este estorno? O lançamento não poderá ser apagado.')">Registrar estorno</button>
+  </form>
+</section>
+{% endif %}
+
+{% endblock %}
 {% block content %}
 <header class="page-header page-header-wrap">
   <div>
@@ -16,7 +31,7 @@
 </header>
 
 {% if sale.status == 'cancelled' %}
-<section class="panel cancellation-panel"><h2>Motivo do cancelamento</h2><p>{{ sale.cancel_reason }}</p><small class="muted">Cancelado em {{ sale.cancelled_at.strftime('%d/%m/%Y %H:%M') if sale.cancelled_at else '—' }}{% if sale.payment_status == 'paid' %} · Pagamento continua registrado como pago; eventual reembolso é tratado fora do sistema nesta versão.{% endif %}</small></section>
+<section class="panel cancellation-panel"><h2>Motivo do cancelamento</h2><p>{{ sale.cancel_reason }}</p><small class="muted">Cancelado em {{ sale.cancelled_at.strftime('%d/%m/%Y %H:%M') if sale.cancelled_at else '—' }} · Recebido líquido: {{ financial.net_received|brl }} · Estornado: {{ financial.refunded|brl }}</small></section>
 {% endif %}
 
 <div class="content-grid two-col">
@@ -25,7 +40,7 @@
     <div><small>Telefone</small><strong>{{ sale.customer.phone }}</strong></div>
     <div><small>Veículo</small><strong>{{ sale.vehicle.model }}</strong></div>
     <div><small>Cor / placa</small><strong>{{ sale.vehicle.color }} · {{ sale.vehicle.plate or 'Sem placa' }}</strong></div>
-    <div><small>Tipo de cliente</small><strong>{{ 'Cliente de rua' if sale.customer_type == 'street' else 'Concessionária' }}</strong></div>
+    <div><small>Categoria do serviço</small><strong>{{ sale.customer_type }}</strong></div>
     <div><small>Vendedor responsável</small><strong>{{ sale.seller.display_name }}</strong></div>
   </div></section>
   <section class="panel"><h2>Resumo do pedido</h2><div class="summary-lines">
@@ -54,16 +69,71 @@
 
 {% if sale.status == 'sold' %}
 <div class="content-grid two-col section-gap">
-  <section class="panel"><h2>Pagamento registrado</h2>
-    <p><span class="status {{ 'status-active' if sale.payment_status == 'paid' else 'status-pending' }}">{{ 'Pago' if sale.payment_status == 'paid' else 'A receber' }}</span></p>
-    {% if sale.payment_status == 'paid' %}<p class="muted">Forma: {% if sale.payment_method == 'cash' %}À vista / Dinheiro{% elif sale.payment_method == 'pix' %}Pix{% elif sale.payment_method == 'credit' %}Crédito em {{ sale.credit_installments or 1 }}x{% elif sale.payment_method == 'debit' %}Débito{% else %}Não informada{% endif %}</p>{% endif %}
-    {% if can_edit %}<form method="POST" action="{{ url_for('sales.update_payment', sale_id=sale.id) }}" class="form-stack compact-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Situação</label><select name="payment_status" id="detail-payment-status"><option value="pending" {% if sale.payment_status == 'pending' %}selected{% endif %}>A receber</option><option value="paid" {% if sale.payment_status == 'paid' %}selected{% endif %}>Pago</option></select><label>Forma de pagamento</label><select name="payment_method" id="detail-payment-method"><option value="cash" {% if sale.payment_method == 'cash' %}selected{% endif %}>À vista / Dinheiro</option><option value="pix" {% if sale.payment_method == 'pix' %}selected{% endif %}>Pix</option><option value="credit" {% if sale.payment_method == 'credit' %}selected{% endif %}>Crédito</option><option value="debit" {% if sale.payment_method == 'debit' %}selected{% endif %}>Débito</option></select><div id="detail-installments"><label>Parcelas no crédito</label><select name="credit_installments">{% for n in range(1,25) %}<option value="{{ n }}" {% if sale.credit_installments == n %}selected{% endif %}>{{ n }}x</option>{% endfor %}</select></div><button class="button button-primary" type="submit">Atualizar pagamento</button></form>
-    {% else %}<p class="field-help">Somente o administrador ou o vendedor responsável pode alterar o pagamento.</p>{% endif %}
+  <section class="panel">
+    <h2>Pagamentos da venda</h2>
+    <p><span class="status {{ 'status-active' if financial.balance == 0 and sale.total > 0 else 'status-pending' }}">{{ 'Quitado' if financial.balance == 0 and sale.total > 0 else ('Parcial' if financial.net_received > 0 else 'A receber') }}</span></p>
+    <div class="summary-lines">
+      <div><span>Total recebido</span><strong>{{ financial.gross_paid|brl }}</strong></div>
+      <div><span>Total estornado</span><strong>{{ financial.refunded|brl }}</strong></div>
+      <div><span>Recebido líquido</span><strong>{{ financial.net_received|brl }}</strong></div>
+      <div class="summary-total"><span>Saldo a receber</span><strong>{{ financial.balance|brl }}</strong></div>
+    </div>
+    {% if can_edit and financial.balance > 0 %}
+    <form method="POST" action="{{ url_for('sales.update_payment', sale_id=sale.id) }}" class="form-stack compact-form section-gap">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <h3>Registrar recebimento</h3>
+      <label>Valor recebido (R$)</label><input type="number" name="amount" min="0.01" max="{{ financial.balance }}" step="0.01" value="{{ financial.balance }}" required>
+      <label>Forma de pagamento</label>
+      <select name="payment_method" required>
+        <option value="">Selecione</option>
+        <option value="cash">À vista / Dinheiro</option>
+        <option value="pix">Pix</option>
+        <option value="credit">Crédito</option>
+        <option value="debit">Débito</option>
+      </select>
+      <div><label>Parcelas no crédito</label><select name="credit_installments">{% for n in range(1,25) %}<option value="{{ n }}">{{ n }}x</option>{% endfor %}</select></div>
+      <label>Observação (opcional)</label><input type="text" name="notes" maxlength="500" placeholder="Ex.: entrada, parcela 2/3">
+      <button class="button button-primary" type="submit">Adicionar pagamento</button>
+    </form>
+    {% endif %}
   </section>
-  <section class="panel"><h2>Entrega do veículo</h2><p class="muted">Previsão: {{ sale.delivery_date|date_br }}</p>{% if sale.delivered %}<span class="status status-active">Veículo entregue</span>{% endif %}
-    {% if can_edit %}<form method="POST" action="{{ url_for('sales.update_delivery', sale_id=sale.id) }}" class="form-stack compact-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Previsão de entrega</label><input type="date" name="delivery_date" value="{{ sale.delivery_date.isoformat() if sale.delivery_date else '' }}"><label class="checkbox-label"><input type="checkbox" name="delivered" {% if sale.delivered %}checked{% endif %}> Veículo já foi entregue</label><button class="button button-primary" type="submit">Salvar entrega</button></form>{% else %}<p class="field-help">Somente o administrador ou o vendedor responsável pode alterar a entrega.</p>{% endif %}
+  <section class="panel">
+    <h2>Entrega do veículo</h2>
+    <p class="muted">Previsão: {{ sale.delivery_date|date_br }}</p>
+    {% if sale.delivered %}<span class="status status-active">Veículo entregue</span>{% endif %}
+    {% if can_edit %}
+    <form method="POST" action="{{ url_for('sales.update_delivery', sale_id=sale.id) }}" class="form-stack compact-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Previsão de entrega</label>
+      <input type="date" name="delivery_date" value="{{ sale.delivery_date.isoformat() if sale.delivery_date else '' }}">
+      <label class="checkbox-label"><input type="checkbox" name="delivered" {% if sale.delivered %}checked{% endif %}> Veículo já foi entregue</label>
+      <button class="button button-primary" type="submit">Salvar entrega</button>
+    </form>
+    {% else %}<p class="field-help">Somente o administrador ou o vendedor responsável pode alterar a entrega.</p>{% endif %}
   </section>
 </div>
+{% endif %}
+
+{% if sale.payments or sale.refunds %}
+<section class="panel section-gap">
+  <div class="section-heading"><div><p class="eyebrow">RASTREABILIDADE</p><h2>Histórico financeiro</h2></div></div>
+  {% if sale.payments %}
+  <h3>Pagamentos registrados</h3>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Forma</th><th>Valor</th><th>Observação</th><th>Registrado por</th></tr></thead><tbody>
+  {% for payment in sale.payments %}
+    <tr><td>{{ payment.paid_at.strftime('%d/%m/%Y %H:%M') if payment.paid_at else '—' }}</td><td>{% if payment.method == 'cash' %}Dinheiro/à vista{% elif payment.method == 'pix' %}Pix{% elif payment.method == 'credit' %}Crédito {{ payment.credit_installments or '' }}x{% elif payment.method == 'debit' %}Débito{% else %}Registro anterior{% endif %}</td><td>{{ payment.amount|brl }}</td><td>{{ payment.notes or '—' }}</td><td>{{ payment.created_by.display_name if payment.created_by else 'Migração / sistema' }}</td></tr>
+  {% endfor %}
+  </tbody></table></div>
+  {% endif %}
+  {% if sale.refunds %}
+  <h3 class="section-gap">Estornos registrados</h3>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Valor</th><th>Motivo</th><th>Registrado por</th></tr></thead><tbody>
+  {% for refund in sale.refunds %}
+    <tr><td>{{ refund.refunded_at.strftime('%d/%m/%Y %H:%M') if refund.refunded_at else '—' }}</td><td>{{ refund.amount|brl }}</td><td>{{ refund.reason }}</td><td>{{ refund.created_by.display_name if refund.created_by else 'Sistema' }}</td></tr>
+  {% endfor %}
+  </tbody></table></div>
+  {% endif %}
+</section>
 {% endif %}
 
 {% if current_user.is_admin and sale.status != 'cancelled' and not sale.commission_paid %}
@@ -100,8 +170,18 @@
 {% endif %}
 
 {% if can_edit and sale.status != 'cancelled' and not sale.delivered and (sale.payment_status != 'paid' or current_user.is_admin) %}
-<section class="panel section-gap cancellation-panel"><h2>Cancelar pedido</h2><p class="muted">O pedido cancelado sai da lista padrão, não entra no financeiro e continua visível no histórico do cliente. O motivo ficará registrado.</p>
-  <form method="POST" action="{{ url_for('sales.cancel_sale', sale_id=sale.id) }}" class="form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label for="cancel_reason">Motivo do cancelamento *</label><textarea id="cancel_reason" name="cancel_reason" rows="3" minlength="5" required placeholder="Explique por que o cliente cancelou ou alterou a contratação"></textarea><button class="button button-danger" type="submit" onclick="return confirm('Deseja realmente cancelar este pedido?')">Cancelar pedido</button></form>
+<section class="panel section-gap cancellation-panel"><h2>Cancelar pedido</h2><p class="muted">O pedido será marcado como cancelado e sairá dos indicadores de vendas ativas. Informe o motivo e o valor que deverá ser devolvido. O padrão é não registrar estorno; você pode informar um valor parcial ou total.</p>
+  <form method="POST" action="{{ url_for('sales.cancel_sale', sale_id=sale.id) }}" class="form-stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="cancel_reason">Motivo do cancelamento *</label>
+    <textarea id="cancel_reason" name="cancel_reason" rows="3" minlength="5" required placeholder="Explique por que o cliente cancelou ou alterou a contratação"></textarea>
+    <label>Estorno a registrar agora (R$)</label>
+    <input type="number" name="refund_amount" min="0" max="{{ financial.net_received }}" step="0.01" value="0.00">
+    <label>Motivo do estorno (quando houver)</label>
+    <input type="text" name="refund_reason" maxlength="500" placeholder="Motivo da devolução">
+    <p class="field-help">Valor já recebido disponível para estorno: {{ financial.net_received|brl }}. Uma comissão já adquirida não será apagada pelo cancelamento.</p>
+    <button class="button button-danger" type="submit" onclick="return confirm('Deseja realmente cancelar este pedido?')">Cancelar pedido</button>
+  </form>
 </section>
 {% endif %}
 {% endblock %}

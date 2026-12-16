@@ -1,61 +1,80 @@
-# DragonServiceManeger — versão 1.3.0
+# DragonServiceManeger — versão 1.4.0
 
-Sistema web de gestão automotiva com clientes, veículos, pedidos com vários serviços, controle financeiro, comissões por pedido e permissões de usuários. Desenvolvido em Python/Flask, HTML, CSS, JavaScript e SQLite.
+Sistema web de gestão automotiva com clientes, veículos, pedidos com vários serviços, pagamentos, estornos, comissões por categoria e indicadores financeiros. Desenvolvido em Python/Flask, HTML, CSS, JavaScript e SQLite.
 
-## Principais recursos da versão 1.3.0
+## Principais recursos da versão 1.4.0
+
+### Categorias e comissões
+- Quatro categorias de serviço: **ETU** — Estética de Usados; **ETO** — Estética da Oficina; **ETN** — Estética de Novos; **ETR** — Estética da Rua.
+- Pedidos antigos são convertidos: street para **ETR** e dealership para **ETN**.
+- As taxas antigas são transferidas: comissão de rua para ETR e comissão de concessionária para ETN. ETU e ETO começam em 0% e podem ser configuradas pelo administrador.
+- O percentual aplicado fica registrado no pedido. Alterar a configuração não altera automaticamente a taxa dos pedidos já confirmados.
+- A comissão só é adquirida quando o pedido fica integralmente pago. Pagamento parcial não libera comissão.
+- Se uma venda totalmente paga for cancelada ou estornada depois, a comissão já adquirida continua pertencendo ao vendedor. A baixa da comissão continua sendo feita pelo administrador.
+
+### Financeiro, pagamentos e estornos
+- Cada pagamento é registrado como um lançamento separado, com valor, data, forma de pagamento, parcelas no crédito, observação e responsável pelo registro.
+- O sistema aceita pagamentos parciais e calcula o saldo a receber a partir dos lançamentos.
+- Estornos parciais e totais são registros independentes, com valor, data, motivo e responsável.
+- O sistema impede estorno acima do valor líquido recebido e impede registrar pagamento acima do saldo pendente.
+- Os pagamentos originais nunca são apagados ao registrar um estorno.
+- Cancelamento exige motivo e permite registrar um estorno no mesmo formulário. O valor padrão do estorno é zero para os casos sem devolução.
+- Administrador pode registrar novos estornos em pedidos vendidos ou cancelados.
+- Pedidos com movimentações financeiras não podem ter seus serviços ou valores editados nem ser transferidos para outro vendedor, preservando o histórico.
+
+### Indicadores e gráficos
+- Painel inicial e Financeiro compartilham um gráfico dos últimos seis meses, com vendas confirmadas, recebimentos e estornos.
+- Indicadores distinguem total vendido, recebido líquido, estornado e saldo a receber.
+- Pedidos cancelados saem dos totais de vendas ativas, mas os pagamentos, estornos e comissões adquiridas continuam nos registros financeiros.
+- O relatório Excel e o PDF do pedido exibem categoria e informações de recebimentos/estornos.
 
 ### Pedidos e vendas
-- Cada venda é um **pedido** que agrupa vários serviços.
-- Busca de clientes por nome/telefone/documento e de serviços por nome, com sugestões.
-- Inclusão, substituição e remoção de serviços em pedidos, com desconto por item e desconto geral.
-- Pedido novo começa como **Em aberto**. Somente ao confirmar passa a **Vendido** e gera comissão.
-- Qualquer usuário autenticado pode visualizar pedidos. Somente administrador ou vendedor responsável pode editar, confirmar, cancelar, atualizar pagamento ou entrega.
-- Filtros: ativos, em aberto, vendidos, entregues, a receber, pagos, cancelados e todos. Cancelados não aparecem na lista padrão, mas permanecem no filtro e no histórico do cliente.
-- Cancelamento exige motivo. Administrador pode transferir a responsabilidade para outro vendedor ativo.
-- Ao alterar o total de um pedido já marcado como pago, o sistema retorna o pagamento para **A receber**, pois o valor anterior não corresponde mais ao total atual.
-
-### Financeiro e comissão
-- Apenas pedidos confirmados como vendidos entram nos totais financeiros e indicadores.
-- Comissão calculada automaticamente no momento da confirmação do pedido, usando a taxa correspondente ao tipo de cliente e congelando o percentual no pedido.
-- Administrador pode selecionar vários pedidos no Financeiro para baixar as comissões; a página soma a seleção antes da confirmação.
-- Vendedor vê somente o total de suas comissões pendentes no mês, sem acesso aos valores individuais de outros vendedores.
+- Cada pedido agrupa vários serviços, descontos por item e desconto geral.
+- Pedidos novos começam **Em aberto**. Só entram como venda após confirmação.
+- Todos os usuários autenticados podem visualizar pedidos. Somente administrador ou vendedor responsável pode executar as ações permitidas.
+- Filtros por situação, categoria e vendedor.
+- Cancelados permanecem disponíveis no filtro e no histórico do cliente.
 
 ### Usuários e privacidade
 - Nome completo e usuário de acesso são obrigatórios; telefone, e-mail e CPF são opcionais.
-- Administrador visualiza e edita todos os dados dos usuários.
-- Cada funcionário visualiza somente o próprio perfil e pode atualizar telefone, e-mail, foto e senha. Nome completo e CPF são gerenciados pelo administrador.
-- Novos usuários recebem a senha temporária `123456` e precisam alterá-la no primeiro acesso.
+- Administrador visualiza e edita dados de todos os usuários.
+- Cada funcionário visualiza somente o próprio perfil e pode atualizar telefone, e-mail, foto e senha.
+- Novos usuários recebem senha temporária e precisam alterá-la no primeiro acesso.
 
 ## Instalação / atualização
 
-1. Faça backup completo da pasta externa configurada por `DATA_DIR`.
-2. Preserve o `.env` local; nunca envie esse arquivo ao GitHub.
+1. Faça um backup completo da pasta externa configurada por DATA_DIR antes de atualizar.
+2. Preserve o .env; nunca envie esse arquivo ao GitHub.
 3. Atualize somente o código do projeto.
-4. Ative o ambiente virtual e execute `pip install -r requirements.txt`.
-5. Inicie pelo `iniciar_sistema.bat` ou `python app.py`.
+4. Ative o ambiente virtual e execute pip install -r requirements.txt.
+5. Inicie pelo iniciar_sistema.bat ou python app.py.
 
-A inicialização adiciona colunas necessárias ao banco existente. Pedidos antigos são classificados como vendidos para preservar o histórico financeiro. A migração não apaga registros. Faça backup antes de atualizar.
+Na primeira inicialização desta versão, a migração:
+- cria as tabelas de pagamentos e estornos;
+- converte as categorias antigas para ETN/ETR;
+- transfere as duas taxas de comissão antigas para ETN/ETR;
+- cria um lançamento de pagamento para cada pedido antigo marcado como pago, sem duplicar lançamentos em reinicializações;
+- recalcula os valores de comissão dos pedidos históricos conforme a regra de quitação integral, usando o percentual registrado em cada pedido.
+
+A migração não apaga os pedidos nem os pagamentos antigos. **Faça e confira o backup antes de atualizar a base de produção.** A migração deve ser validada primeiro em uma cópia do banco real.
 
 ## Banco e arquivos privados
 
-Configure `DATA_DIR` no `.env` para apontar para uma pasta externa ao repositório Git. O banco `autoservice.db`, fotos, documentos e backups permanecem nesse local. Não sincronize o SQLite ativo por Git, OneDrive ou Google Drive.
+Configure DATA_DIR no .env para apontar para uma pasta externa ao repositório Git. O banco autoservice.db, fotos, documentos e backups permanecem nesse local. Não sincronize o SQLite ativo por Git, OneDrive ou Google Drive.
 
 ## Estrutura do projeto
 
-- `models/`: tabelas e relacionamentos do banco.
-- `routes/`: páginas, formulários e permissões.
-- `services/`: geração de PDF, exportação Excel e configurações.
-- `templates/`: HTML/Jinja das páginas.
-- `static/css/`: aparência e responsividade.
-- `static/js/`: interações de busca, cálculo e seleção.
-- `app.py`: configuração do Flask e inicialização.
-
-Os arquivos incluem comentários em português para facilitar manutenção e aprendizado.
+- models/: tabelas e relacionamentos.
+- routes/: páginas, formulários e permissões.
+- services/: cálculos financeiros, PDF, Excel e configurações.
+- templates/: HTML/Jinja das páginas.
+- static/css/: aparência e responsividade.
+- static/js/: interações do sistema.
+- app.py: configuração do Flask e inicialização.
 
 ## Segurança e operação
 
-- Use `SECRET_KEY` forte e privada.
-- Mantenha `.env`, `DATA_DIR`, banco, uploads e backups fora do GitHub.
+- Use SECRET_KEY forte e privada.
+- Mantenha .env, DATA_DIR, banco, uploads e backups fora do GitHub.
 - O site registra pagamentos externos; não processa transações financeiras.
-- Use rede privada e controlada no piloto local. Configure HTTPS e servidor de produção antes de expor o sistema à internet.
-- O banco SQLite pode atender um piloto pequeno. Se vários usuários começarem a gravar dados simultaneamente ou o sistema for hospedado, avalie PostgreSQL.
+- O banco SQLite pode atender um piloto pequeno. Avalie PostgreSQL se houver aumento de gravações concorrentes ou da escala de uso.

@@ -31,12 +31,14 @@
         </select>
       </div>
       <div class="field">
-        <label>Tipo de cliente *</label>
-        <select name="customer_type">
-          <option value="street" {% if form_data.get('customer_type', 'street') == 'street' %}selected{% endif %}>Cliente de rua</option>
-          <option value="dealership" {% if form_data.get('customer_type') == 'dealership' %}selected{% endif %}>Cliente da concessionária</option>
+        <label>Categoria do serviço *</label>
+        <select name="customer_type" required>
+          <option value="ETU" {% if form_data.get('customer_type', 'ETR') == 'ETU' %}selected{% endif %}>ETU — Estética de Usados</option>
+          <option value="ETO" {% if form_data.get('customer_type') == 'ETO' %}selected{% endif %}>ETO — Estética da Oficina</option>
+          <option value="ETN" {% if form_data.get('customer_type') == 'ETN' %}selected{% endif %}>ETN — Estética de Novos</option>
+          <option value="ETR" {% if form_data.get('customer_type', 'ETR') == 'ETR' %}selected{% endif %}>ETR — Estética da Rua</option>
         </select>
-        <small class="field-help">A comissão será calculada quando o pedido for confirmado como vendido.</small>
+        <small class="field-help">A comissão será aplicada conforme a categoria e adquirida após a quitação integral.</small>
       </div>
       <div class="field"><label>Data do pedido *</label><input type="date" name="purchase_date" required value="{{ form_data.get('purchase_date', '') }}"></div>
       <div class="field"><label>Previsão de entrega</label><input type="date" name="delivery_date" value="{{ form_data.get('delivery_date', '') }}"></div>

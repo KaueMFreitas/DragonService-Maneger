@@ -3,8 +3,10 @@ from extensions import db
 from models import AppSetting
 
 DEFAULTS = {
-    "commission_street": "10.00",
-    "commission_dealership": "5.00",
+    "commission_etu": "0.00",
+    "commission_eto": "0.00",
+    "commission_etn": "5.00",
+    "commission_etr": "10.00",
 }
 
 

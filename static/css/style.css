@@ -300,3 +300,19 @@ h2 { font-size: 18px; margin-bottom: 14px; }
   .order-filter-form .filter-actions { grid-column: auto; }
   
 }
+
+
+/* V1.4 — gráficos financeiros mensais. */
+.financial-chart-panel { margin-top: 16px; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 9px 18px; margin: 8px 0 14px; color: var(--muted); font-size: 10px; }
+.chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.chart-dot { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+.chart-sales { background: #e96532; }
+.chart-received { background: #4cae86; }
+.chart-refunds { background: #d99634; }
+.financial-chart { height: 190px; display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 9px; align-items: end; padding: 8px 4px 0; border-bottom: 1px solid var(--border); }
+.chart-month { min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: end; gap: 7px; }
+.chart-bars { height: 160px; width: 100%; display: flex; align-items: end; justify-content: center; gap: 3px; border-bottom: 1px solid rgba(255,255,255,.06); }
+.chart-bar { width: min(22px,28%); min-height: 2px; border-radius: 4px 4px 0 0; }
+.chart-month small { color: var(--muted); font-size: 9px; }
+.chart-footnote { color: var(--muted); font-size: 10px; margin-top: 10px; }

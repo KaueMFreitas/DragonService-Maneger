@@ -1,0 +1,22 @@
+<section class="panel financial-chart-panel">
+  <div class="section-heading">
+    <div><p class="eyebrow">ÚLTIMOS 6 MESES</p><h2>Movimentação financeira</h2><p class="muted">Vendas confirmadas, recebimentos e estornos registrados em cada mês.</p></div>
+  </div>
+  <div class="chart-legend">
+    <span><i class="chart-dot chart-sales"></i>Vendido</span>
+    <span><i class="chart-dot chart-received"></i>Recebido</span>
+    <span><i class="chart-dot chart-refunds"></i>Estornado</span>
+  </div>
+  <div class="financial-chart" role="img" aria-label="Gráfico mensal de vendas, recebimentos e estornos">
+    {% for point in chart_data %}
+    <div class="chart-month">
+      <div class="chart-bars">
+        <div class="chart-bar chart-sales" style="height: {{ point.sales_percent }}%" title="Vendido: {{ point.sales|brl }}"></div>
+        <div class="chart-bar chart-received" style="height: {{ point.received_percent }}%" title="Recebido: {{ point.received|brl }}"></div>
+        <div class="chart-bar chart-refunds" style="height: {{ point.refunds_percent }}%" title="Estornado: {{ point.refunds|brl }}"></div>
+      </div>
+      <small>{{ point.label }}</small>
+    </div>
+    {% endfor %}
+  </div>
+</section>

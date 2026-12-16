@@ -2,6 +2,7 @@
 import os
 import shutil
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 from dotenv import load_dotenv
 from flask import Flask, render_template, redirect, url_for, abort, request
@@ -175,6 +176,118 @@ def migrate_legacy_database():
             ))
 
 
+def migrate_financial_ledger():
+    """Cria lançamentos iniciais e converte categorias antigas sem duplicar dados."""
+    inspector = inspect(db.engine)
+    tables = set(inspector.get_table_names())
+    if "sale" not in tables:
+        return
+
+    # Snapshot automático do SQLite antes da primeira migração financeira.
+    # A cópia usa a API de backup do próprio SQLite para incluir dados em WAL.
+    migration_marker = "migration_v1_4_financial_complete"
+    migration_done = False
+    if "app_setting" in tables:
+        with db.engine.connect() as connection:
+            migration_done = connection.execute(
+                text("SELECT 1 FROM app_setting WHERE key=:key LIMIT 1"),
+                {"key": migration_marker},
+            ).first() is not None
+
+    if not migration_done:
+        database_path = Path(db.engine.url.database)
+        backup_dir = Path(db.engine.url.database).parent / "backups"
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.utcnow().strftime("%Y%m%dT%H%M%S%fZ")
+        backup_path = backup_dir / f"pre-v1.4-financial-{stamp}.db"
+        source_connection = sqlite3.connect(str(database_path))
+        destination_connection = sqlite3.connect(str(backup_path))
+        try:
+            source_connection.backup(destination_connection)
+            destination_connection.commit()
+        except Exception:
+            destination_connection.close()
+            source_connection.close()
+            if backup_path.exists():
+                backup_path.unlink()
+            raise
+        else:
+            destination_connection.close()
+            source_connection.close()
+        print(f"Backup anterior à migração financeira criado em: {backup_path}")
+
+    sale_columns = {column["name"] for column in inspector.get_columns("sale")}
+    with db.engine.begin() as connection:
+        if "customer_type" in sale_columns:
+            connection.execute(text(
+                "UPDATE sale SET customer_type='ETR' WHERE lower(customer_type)='street'"
+            ))
+            connection.execute(text(
+                "UPDATE sale SET customer_type='ETN' WHERE lower(customer_type)='dealership'"
+            ))
+
+        # Copia as taxas antigas apenas quando a configuração nova ainda não existe.
+        if "app_setting" in tables:
+            settings = connection.execute(text(
+                "SELECT key, value FROM app_setting WHERE key IN "
+                "('commission_street', 'commission_dealership', 'commission_etr', 'commission_etn')"
+            )).mappings().all()
+            values = {row["key"]: row["value"] for row in settings}
+            if "commission_etr" not in values and "commission_street" in values:
+                connection.execute(text(
+                    "INSERT INTO app_setting (key, value) VALUES ('commission_etr', :value)"
+                ), {"value": values["commission_street"]})
+            if "commission_etn" not in values and "commission_dealership" in values:
+                connection.execute(text(
+                    "INSERT INTO app_setting (key, value) VALUES ('commission_etn', :value)"
+                ), {"value": values["commission_dealership"]})
+            connection.execute(text(
+                "DELETE FROM app_setting WHERE key IN ('commission_street', 'commission_dealership')"
+            ))
+
+        # Registra um único lançamento para cada pedido antigo marcado como pago.
+        if "sale_payment" in tables:
+            connection.execute(text("""
+                INSERT INTO sale_payment
+                    (sale_id, amount, method, credit_installments, paid_at, notes, created_by_id, created_at)
+                SELECT s.id, s.total, s.payment_method, s.credit_installments,
+                       COALESCE(s.paid_at, s.sold_at, datetime(s.purchase_date)),
+                       'Migração do registro de pagamento anterior à versão 1.4.',
+                       NULL,
+                       COALESCE(s.paid_at, s.sold_at, datetime(s.purchase_date))
+                FROM sale AS s
+                WHERE s.payment_status='paid'
+                  AND s.total > 0
+                  AND NOT EXISTS (
+                      SELECT 1 FROM sale_payment AS p WHERE p.sale_id=s.id
+                  )
+            """))
+
+            # Recalcula a comissão uma única vez durante a migração inicial.
+            # Não repetir nas próximas inicializações: estornos posteriores podem
+            # tornar o saldo pendente sem desfazer uma comissão já adquirida.
+            if not migration_done:
+                connection.execute(text("""
+                    UPDATE sale
+                    SET commission_amount = CASE
+                        WHEN payment_status='paid'
+                        THEN ROUND(total * commission_rate / 100.0, 2)
+                        ELSE 0
+                    END
+                    WHERE commission_paid=0
+                       OR payment_status='paid'
+                """))
+
+        if "app_setting" in tables and not migration_done:
+            connection.execute(text(
+                "INSERT INTO app_setting (key, value) VALUES (:key, :value)"
+            ), {
+                "key": migration_marker,
+                "value": datetime.utcnow().isoformat(timespec="seconds"),
+            })
+
+
+
 def create_app():
     load_dotenv(BASE_DIR / ".env")
     app = Flask(__name__)
@@ -283,6 +396,7 @@ def create_app():
     with app.app_context():
         migrate_legacy_database()
         db.create_all()
+        migrate_financial_ledger()
         # Índice parcial: CPF é opcional, mas não pode ser repetido quando informado.
         with db.engine.begin() as connection:
             connection.execute(text(
