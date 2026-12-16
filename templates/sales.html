@@ -1,8 +1,47 @@
 {% extends "base.html" %}
-{% block title %}Vendas | DragonServiceManeger{% endblock %}
+{% block title %}Pedidos | DragonServiceManeger{% endblock %}
 {% block content %}
-<header class="page-header page-header-wrap"><div><p class="eyebrow">COMERCIAL</p><h1>Vendas</h1><p class="muted">Consulte as contratações e acompanhe cada atendimento.</p></div><a class="button button-primary" href="{{ url_for('sales.new_sale') }}">+ Nova venda</a></header>
-<section class="panel"><form method="GET" class="search-form"><input type="search" name="q" value="{{ search }}" placeholder="Buscar por cliente ou número da venda"><button class="button button-secondary">Buscar</button></form><div class="table-wrap"><table class="data-table"><thead><tr><th>Venda</th><th>Cliente</th><th>Veículo</th><th>Data</th><th>Total</th><th>Pagamento</th><th>Entrega</th><th></th></tr></thead><tbody>
-{% for sale in sales %}<tr><td>#{{ sale.id }}</td><td><strong>{{ sale.customer.full_name }}</strong><small class="table-sub">{{ sale.seller.username }}</small></td><td>{{ sale.vehicle.model }}</td><td>{{ sale.purchase_date|date_br }}</td><td>{{ sale.total|brl }}</td><td><span class="status {{ 'status-active' if sale.payment_status == 'paid' else 'status-pending' }}">{{ 'Pago' if sale.payment_status == 'paid' else 'Pendente' }}</span></td><td>{{ sale.delivery_date|date_br }}</td><td><a class="table-action" href="{{ url_for('sales.detail', sale_id=sale.id) }}">Abrir</a></td></tr>
-{% else %}<tr><td colspan="8" class="empty-cell">Nenhuma venda encontrada.</td></tr>{% endfor %}</tbody></table></div></section>
+<header class="page-header page-header-wrap">
+  <div><p class="eyebrow">COMERCIAL</p><h1>Pedidos</h1><p class="muted">Consulte pedidos abertos, vendidos, entregues e cancelados.</p></div>
+  <a class="button button-primary" href="{{ url_for('sales.new_sale') }}">+ Novo pedido</a>
+</header>
+<section class="panel">
+  <form method="GET" class="order-filter-form">
+    <div class="field search-field"><label>Buscar pedido</label><input type="search" name="q" value="{{ search }}" placeholder="Cliente, veículo, placa, serviço ou número do pedido"></div>
+    <div class="field"><label>Situação</label><select name="status">
+      <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Ativos (abertos e vendidos)</option>
+      <option value="open" {% if status_filter == 'open' %}selected{% endif %}>Em aberto</option>
+      <option value="sold" {% if status_filter == 'sold' %}selected{% endif %}>Vendidos</option>
+      <option value="delivered" {% if status_filter == 'delivered' %}selected{% endif %}>Entregues</option>
+      <option value="pending_payment" {% if status_filter == 'pending_payment' %}selected{% endif %}>A receber</option>
+      <option value="paid" {% if status_filter == 'paid' %}selected{% endif %}>Pagos</option>
+      <option value="cancelled" {% if status_filter == 'cancelled' %}selected{% endif %}>Cancelados</option>
+      <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Todos</option>
+    </select></div>
+    {% if current_user.is_admin %}<div class="field"><label>Vendedor</label><select name="seller"><option value="">Todos</option>{% for seller in sellers %}<option value="{{ seller.id }}" {% if seller_filter == seller.id|string %}selected{% endif %}>{{ seller.display_name }}</option>{% endfor %}</select></div>{% endif %}
+    <button class="button button-secondary filter-submit" type="submit">Filtrar</button>
+    <a class="button button-quiet filter-submit" href="{{ url_for('sales.list_sales') }}">Limpar</a>
+  </form>
+  <div class="order-counts"><span>Em aberto: <strong>{{ counts.open }}</strong></span><span>Vendidos: <strong>{{ counts.sold }}</strong></span><span>Cancelados: <strong>{{ counts.cancelled }}</strong></span></div>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Veículo</th><th>Data</th><th>Serviços</th><th>Total</th><th>Situação</th><th></th></tr></thead><tbody>
+  {% for sale in sales %}
+    <tr>
+      <td><strong>#{{ sale.id }}</strong></td>
+      <td><strong>{{ sale.customer.full_name }}</strong><small class="table-sub">Resp.: {{ sale.seller.display_name }}</small></td>
+      <td>{{ sale.vehicle.model }}<small class="table-sub">{{ sale.vehicle.plate or sale.vehicle.chassis or 'Sem identificação' }}</small></td>
+      <td>{{ sale.purchase_date|date_br }}</td>
+      <td>{{ sale.items|map(attribute='service_name')|join(', ') }}</td>
+      <td>{{ sale.total|brl }}</td>
+      <td>
+        {% if sale.status == 'open' %}<span class="status status-pending">Em aberto</span>
+        {% elif sale.status == 'cancelled' %}<span class="status status-cancelled">Cancelado</span>
+        {% elif sale.delivered %}<span class="status status-active">Entregue</span>
+        {% else %}<span class="status status-sold">Vendido</span>{% endif %}
+      </td>
+      <td class="order-actions"><a class="table-action" href="{{ url_for('sales.detail', sale_id=sale.id) }}">Visualizar pedido</a>{% if current_user.is_admin or sale.seller_id == current_user.id %}{% if sale.status != 'cancelled' and not sale.commission_paid %}<a class="table-action" href="{{ url_for('sales.edit_sale', sale_id=sale.id) }}">Editar</a>{% endif %}{% endif %}</td>
+    </tr>
+  {% else %}<tr><td colspan="8" class="empty-cell">Nenhum pedido encontrado para esse filtro.</td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="field-help">Pedidos cancelados ficam fora da visualização padrão, mas podem ser encontrados pelo filtro “Cancelados” e continuam no histórico do cliente.</p>
+</section>
 {% endblock %}

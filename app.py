@@ -143,6 +143,36 @@ def migrate_legacy_database():
                 connection.execute(text("ALTER TABLE user ADD COLUMN must_change_password BOOLEAN NOT NULL DEFAULT 0"))
             if "profile_photo" not in columns:
                 connection.execute(text("ALTER TABLE user ADD COLUMN profile_photo VARCHAR(255)"))
+            if "full_name" not in columns:
+                connection.execute(text("ALTER TABLE user ADD COLUMN full_name VARCHAR(160)"))
+            if "phone" not in columns:
+                connection.execute(text("ALTER TABLE user ADD COLUMN phone VARCHAR(30)"))
+            if "email" not in columns:
+                connection.execute(text("ALTER TABLE user ADD COLUMN email VARCHAR(160)"))
+            if "cpf" not in columns:
+                connection.execute(text("ALTER TABLE user ADD COLUMN cpf VARCHAR(20)"))
+            connection.execute(text("UPDATE user SET full_name=username WHERE full_name IS NULL OR full_name=''"))
+
+    if "sale" in tables:
+        sale_columns = {c["name"] for c in inspector.get_columns("sale")}
+        with db.engine.begin() as connection:
+            # Pedidos antigos já representavam vendas confirmadas; preservamos seu histórico.
+            if "status" not in sale_columns:
+                connection.execute(text("ALTER TABLE sale ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'sold'"))
+            if "sold_at" not in sale_columns:
+                connection.execute(text("ALTER TABLE sale ADD COLUMN sold_at DATETIME"))
+            if "cancelled_at" not in sale_columns:
+                connection.execute(text("ALTER TABLE sale ADD COLUMN cancelled_at DATETIME"))
+            if "cancel_reason" not in sale_columns:
+                connection.execute(text("ALTER TABLE sale ADD COLUMN cancel_reason TEXT"))
+
+    # CPF é opcional; quando informado, deve ser único. O índice parcial ignora nulos/vazios.
+    if "user" in tables:
+        with db.engine.begin() as connection:
+            connection.execute(text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_user_cpf_nonempty "
+                "ON user(cpf) WHERE cpf IS NOT NULL AND cpf <> ''"
+            ))
 
 
 def create_app():
@@ -253,6 +283,12 @@ def create_app():
     with app.app_context():
         migrate_legacy_database()
         db.create_all()
+        # Índice parcial: CPF é opcional, mas não pode ser repetido quando informado.
+        with db.engine.begin() as connection:
+            connection.execute(text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_user_cpf_nonempty "
+                "ON user(cpf) WHERE cpf IS NOT NULL AND cpf <> ''"
+            ))
 
     return app
 

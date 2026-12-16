@@ -19,6 +19,15 @@ def valid_image(filename):
 @login_required
 def account():
     if request.method == "POST":
+        action = request.form.get("action")
+        if action == "update_contact":
+            # O próprio usuário pode atualizar somente telefone e e-mail.
+            current_user.phone = request.form.get("phone", "").strip() or None
+            current_user.email = request.form.get("email", "").strip() or None
+            db.session.commit()
+            flash("Telefone e e-mail atualizados.", "success")
+            return redirect(url_for("profile.account"))
+
         image = request.files.get("profile_photo")
         if image and image.filename:
             if not valid_image(image.filename):
@@ -26,7 +35,6 @@ def account():
                 return redirect(url_for("profile.account"))
             ext = secure_filename(image.filename).rsplit(".", 1)[1].lower()
             try:
-                # Valida o conteúdo real do arquivo, não apenas a extensão.
                 check = Image.open(BytesIO(image.read()))
                 if check.width > 6000 or check.height > 6000:
                     raise ValueError("Imagem muito grande")
@@ -36,7 +44,6 @@ def account():
                 flash("O arquivo selecionado não parece ser uma imagem válida.", "danger")
                 return redirect(url_for("profile.account"))
             filename = f"user_{current_user.id}_{uuid4().hex}.{ext}"
-            # As fotos ficam na pasta externa de dados, fora do repositório Git.
             folder = Path(current_app.config["PROFILE_UPLOAD_DIR"])
             folder.mkdir(parents=True, exist_ok=True)
             image.save(folder / filename)
@@ -51,14 +58,9 @@ def account():
 @bp.route("/minha-foto")
 @login_required
 def profile_photo():
-    """Entrega somente a foto do usuário autenticado, armazenada fora do código."""
     if not current_user.profile_photo:
         abort(404)
-    return send_from_directory(
-        current_app.config["PROFILE_UPLOAD_DIR"],
-        current_user.profile_photo,
-        max_age=3600,
-    )
+    return send_from_directory(current_app.config["PROFILE_UPLOAD_DIR"], current_user.profile_photo, max_age=3600)
 
 
 @bp.route("/alterar-senha", methods=["GET", "POST"])

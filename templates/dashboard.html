@@ -2,7 +2,7 @@
 {% block title %}Painel | DragonServiceManeger{% endblock %}
 {% block content %}
 <header class="page-header">
-  <div><p class="eyebrow">PAINEL DE CONTROLE</p><h1>Olá, {{ current_user.username }}.</h1><p class="muted">Resumo da operação neste mês.</p></div>
+  <div><p class="eyebrow">PAINEL DE CONTROLE</p><h1>Olá, {{ current_user.display_name }}.</h1><p class="muted">Resumo da operação neste mês.</p></div>
   <a class="button button-primary" href="{{ url_for('sales.new_sale') }}">+ Nova venda</a>
 </header>
 <section class="welcome-panel">
@@ -10,10 +10,10 @@
   <img src="{{ url_for('static', filename='img/dragonservice-logo.png') }}" alt="DragonService" class="welcome-logo">
 </section>
 <section class="metric-grid">
-  <article class="metric-card"><span>Vendido no mês</span><strong>{{ sales_total_month|brl }}</strong><small>{{ sale_count }} venda(s) no mês</small></article>
-  <article class="metric-card"><span>Já recebido</span><strong>{{ received_month|brl }}</strong><small>Vendas marcadas como pagas</small></article>
-  <article class="metric-card"><span>A receber</span><strong>{{ receivable|brl }}</strong><small>Vendas ainda pendentes</small></article>
-  <article class="metric-card"><span>{{ 'Comissões a pagar' if current_user.is_admin else 'Minha comissão pendente' }}</span><strong>{{ commission_due|brl }}</strong><small>{{ 'Comissão dos vendedores' if current_user.is_admin else 'Comissão ainda não baixada' }}</small></article>
+  <article class="metric-card"><span>Vendido no mês</span><strong>{{ sales_total_month|brl }}</strong><small>{{ sale_count }} pedido(s) vendidos no mês</small></article>
+  <article class="metric-card"><span>Já recebido</span><strong>{{ received_month|brl }}</strong><small>Pedidos marcados como pagos</small></article>
+  <article class="metric-card"><span>A receber</span><strong>{{ receivable|brl }}</strong><small>Pedidos ainda a receber</small></article>
+  <article class="metric-card"><span>{{ 'Comissões a pagar' if current_user.is_admin else 'Minha comissão a receber no mês' }}</span><strong>{{ commission_due|brl if current_user.is_admin else commission_month|brl }}</strong><small>{{ 'Comissão dos vendedores' if current_user.is_admin else 'Comissões pendentes dos seus pedidos vendidos neste mês' }}</small></article>
 </section>
 <div class="content-grid dashboard-lower">
   <section class="panel">
@@ -23,7 +23,7 @@
       {% for sale in deliveries %}
         <a class="list-row" href="{{ url_for('sales.detail', sale_id=sale.id) }}">
           <span class="date-chip">{{ sale.delivery_date.strftime('%d/%m') }}</span>
-          <span class="list-main"><strong>{{ sale.customer.full_name }}</strong><small>{{ sale.vehicle.model }} · Venda #{{ sale.id }}</small></span>
+          <span class="list-main"><strong>{{ sale.customer.full_name }}</strong><small>{{ sale.vehicle.model }} · Pedido #{{ sale.id }}</small></span>
           <span class="row-arrow">›</span>
         </a>
       {% endfor %}
@@ -36,7 +36,7 @@
     {% if top_sellers %}
       <div class="stack-list">
       {% for seller in top_sellers %}
-        <div class="list-row"><span class="rank-number">{{ loop.index }}</span><span class="list-main"><strong>{{ seller.username }}</strong><small>Vendas no mês</small></span><strong class="row-value">{{ seller.total|brl }}</strong></div>
+        <div class="list-row"><span class="rank-number">{{ loop.index }}</span><span class="list-main"><strong>{{ seller.full_name or seller.username }}</strong><small>Pedidos vendidos no mês</small></span><strong class="row-value">{{ seller.total|brl }}</strong></div>
       {% endfor %}
       </div>
     {% else %}<p class="empty-note">Ainda não há vendas neste mês.</p>{% endif %}

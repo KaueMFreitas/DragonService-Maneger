@@ -64,7 +64,7 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .metric-card small { display: block; color: var(--muted); font-size: 10px; line-height: 1.4; }
 .panel { padding: 16px; min-width: 0; }
 .section-gap { margin-top: 15px; }
-.content-grid { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 1em; }
+.content-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
 .section-heading h2 { margin-bottom: 0; }
 .section-heading p { margin-bottom: 5px; }
@@ -214,7 +214,7 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 
 @media (min-width: 900px) {
   .content-grid.two-col { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .dashboard-lower { grid-template-columns: 1.3fr 1fr;  }
+  .dashboard-lower { grid-template-columns: 1.3fr 1fr; }
   .detail-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 
@@ -231,4 +231,58 @@ h2 { font-size: 18px; margin-bottom: 14px; }
   .panel { padding: 21px; }
   .data-table { font-size: 12px; }
   .data-table th { font-size: 10px; }
+}
+
+/* V1.2 — pedidos, busca por nome, perfis e baixa coletiva de comissões. */
+.status-sold { color: #b8c9ff; background: rgba(92,126,220,.16); }
+.status-cancelled { color: #ffaaa6; background: rgba(225,109,104,.14); }
+.order-filter-form { display: grid; grid-template-columns: 1fr; gap: 10px; align-items: end; margin-bottom: 14px; }
+.order-filter-form .field { min-width: 0; }
+.order-filter-form .field label { display: block; margin-bottom: 6px; color: #dedede; font-size: 11px; }
+.order-filter-form input, .order-filter-form select { width: 100%; min-height: 42px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: #111418; color: white; font: inherit; font-size: 12px; }
+.order-counts { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 8px 0 14px; color: var(--muted); font-size: 11px; }
+.order-counts strong { color: var(--text); }
+.order-actions { display: grid; gap: 7px; min-width: 112px; }
+
+/* Autocomplete acessível para localizar cliente e serviço pelo nome. */
+.autocomplete-field { position: relative; }
+.autocomplete-field > input[type="text"] { width: 100%; }
+.autocomplete-results { position: absolute; z-index: 40; top: calc(100% - 1px); left: 0; right: 0; max-height: 250px; overflow-y: auto; background: #20252b; border: 1px solid var(--border); border-radius: 0 0 10px 10px; box-shadow: 0 12px 28px rgba(0,0,0,.35); }
+.autocomplete-option { display: block; width: 100%; padding: 11px 12px; border: 0; border-bottom: 1px solid rgba(255,255,255,.06); background: transparent; color: var(--text); text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
+.autocomplete-option:hover, .autocomplete-option:focus { background: rgba(233,101,50,.14); outline: none; }
+.autocomplete-empty { padding: 12px; color: var(--muted); font-size: 11px; }
+.service-search { width: 100%; min-height: 40px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; background: #101317; color: white; font: inherit; font-size: 12px; }
+.service-search:focus { border-color: var(--orange); outline: none; }
+
+/* Ações de pedido e cancelamento. */
+.action-panel { border-color: rgba(54,173,122,.4); }
+.cancellation-panel { border-color: rgba(225,109,104,.35); }
+.cancellation-panel h2 { color: #ffaaa6; }
+.cancellation-panel textarea { width: 100%; min-height: 80px; padding: 11px; color: white; background: #111418; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 12px; }
+.button-danger { color: white; background: #a94442; border: 1px solid #c65e5b; }
+.button-danger:hover { background: #bd504d; }
+.order-notes { margin-top: 15px; padding: 12px; background: #171a1e; border-radius: 9px; font-size: 12px; }
+.order-notes p { color: var(--muted); margin: 6px 0 0; white-space: pre-wrap; }
+
+/* Cadastro e edição de funcionários. */
+.user-create-grid { grid-template-columns: 1fr; }
+.user-create-grid .field { min-width: 0; }
+.user-create-grid .field label { display: block; margin-bottom: 6px; color: #dedede; font-size: 11px; }
+.user-create-grid .field input, .user-create-grid .field select, .form-stack input[readonly] { width: 100%; min-height: 42px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: #111418; color: white; font: inherit; font-size: 12px; }
+.form-stack input[readonly] { color: var(--muted); background: #1d2227; }
+
+/* Seleção de comissão para o administrador. */
+.commission-selection-summary { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; padding: 14px; margin-bottom: 12px; border-radius: 10px; background: #15191d; border: 1px solid var(--border); }
+.commission-selection-summary > div { display: grid; gap: 4px; }
+.commission-selection-summary small { color: var(--muted); font-size: 10px; }
+.commission-selection-summary strong { font-size: 17px; color: var(--orange-light); }
+#commission-payment-form input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--orange); }
+
+@media (min-width: 600px) {
+  .order-filter-form { grid-template-columns: minmax(220px, 2fr) minmax(165px, 1fr) auto auto; }
+  .user-create-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .user-create-grid > button { width: fit-content; }
+}
+@media (min-width: 1050px) {
+  .order-filter-form { grid-template-columns: minmax(260px, 2fr) minmax(190px, 1fr) minmax(170px, 1fr) auto auto; }
 }

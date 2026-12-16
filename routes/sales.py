@@ -1,10 +1,16 @@
+"""Pedidos: cada pedido agrupa vários serviços contratados pelo cliente."""
 from datetime import date, datetime
 from decimal import Decimal
-from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app, send_file, abort
+
+from flask import (
+    Blueprint, render_template, request, redirect, url_for, flash,
+    current_app, send_file, jsonify, abort
+)
 from flask_login import login_required, current_user
 from sqlalchemy import or_
-from models import db, Sale, SaleItem, Customer, Vehicle, Service
-from utils import money, require_sale_access, admin_required
+
+from models import db, Sale, SaleItem, Customer, Vehicle, Service, User
+from utils import money, admin_required
 from services.settings import get_setting
 from services.pdf_generator import create_sale_pdf
 
@@ -18,149 +24,470 @@ def parse_date(value):
     return datetime.strptime(value, "%Y-%m-%d").date()
 
 
+def can_manage_order(order):
+    """Administrador ou vendedor responsável pode alterar o pedido."""
+    return current_user.is_admin or order.seller_id == current_user.id
+
+
+def _initial_form_context(order=None, form_data=None):
+    """Prepara dados de reexibição sem carregar listas enormes de clientes/serviços."""
+    form_data = form_data or {}
+    customer_id = form_data.get("customer_id") or (order.customer_id if order else None)
+    vehicle_id = form_data.get("vehicle_id") or (order.vehicle_id if order else None)
+    try:
+        customer_id = int(customer_id) if customer_id else None
+    except (TypeError, ValueError):
+        customer_id = None
+    try:
+        vehicle_id = int(vehicle_id) if vehicle_id else None
+    except (TypeError, ValueError):
+        vehicle_id = None
+    customer = db.session.get(Customer, customer_id) if customer_id else None
+    vehicle = db.session.get(Vehicle, vehicle_id) if vehicle_id else None
+
+    if not customer and order:
+        customer = order.customer
+    if not vehicle and order:
+        vehicle = order.vehicle
+
+    if form_data:
+        service_ids = form_data.getlist("service_id[]")
+        item_ids = form_data.getlist("item_id[]")
+        labels = form_data.getlist("service_label[]")
+        quantities = form_data.getlist("quantity[]")
+        discounts = form_data.getlist("item_discount[]")
+        count = max(len(service_ids), len(item_ids), len(labels), len(quantities), len(discounts))
+        initial_items = []
+        for index in range(count):
+            sid = service_ids[index] if index < len(service_ids) else ""
+            iid = item_ids[index] if index < len(item_ids) else ""
+            label = labels[index] if index < len(labels) else ""
+            existing = db.session.get(SaleItem, int(iid)) if iid.isdigit() else None
+            service = db.session.get(Service, int(sid)) if sid.isdigit() else None
+            initial_items.append({
+                "item_id": iid,
+                "service_id": sid,
+                "service_name": label or (existing.service_name if existing else service.name if service else ""),
+                "unit_price": str(existing.unit_price if existing and (not sid or str(existing.service_id or "") == sid) else service.price if service else 0),
+                "quantity": quantities[index] if index < len(quantities) else "1",
+                "discount_amount": discounts[index] if index < len(discounts) else "0",
+            })
+    elif order:
+        initial_items = [{
+            "item_id": item.id,
+            "service_id": item.service_id or "",
+            "service_name": item.service_name,
+            "unit_price": str(item.unit_price),
+            "quantity": item.quantity,
+            "discount_amount": str(item.discount_amount),
+        } for item in order.items]
+    else:
+        initial_items = []
+
+    defaults = {
+        "customer_type": order.customer_type if order else "street",
+        "purchase_date": order.purchase_date.isoformat() if order else date.today().isoformat(),
+        "delivery_date": order.delivery_date.isoformat() if order and order.delivery_date else "",
+        "global_discount": str(order.global_discount if order else "0"),
+        "notes": order.notes if order else "",
+    }
+    for key in defaults:
+        if key in form_data:
+            defaults[key] = form_data.get(key, "")
+
+    vehicles = customer.vehicles if customer else []
+    return render_template(
+        "sale_form.html", order=order, form_data=defaults,
+        initial_customer=customer, initial_vehicle=vehicle,
+        initial_vehicles=vehicles, initial_items=initial_items,
+    )
+
+
+def _read_order_lines(form, order=None):
+    """Valida as linhas. Preço/descrição históricos são preservados ao editar."""
+    service_ids = form.getlist("service_id[]")
+    item_ids = form.getlist("item_id[]")
+    labels = form.getlist("service_label[]")
+    quantities = form.getlist("quantity[]")
+    discounts = form.getlist("item_discount[]")
+
+    lengths = {len(service_ids), len(item_ids), len(labels), len(quantities), len(discounts)}
+    if len(lengths) != 1:
+        raise ValueError("As linhas de serviços estão incompletas. Confira o pedido.")
+
+    existing_items = {item.id: item for item in order.items} if order else {}
+    new_lines = []
+    used_existing_ids = set()
+    subtotal = Decimal("0.00")
+    discounts_total = Decimal("0.00")
+
+    for item_id_text, service_id_text, service_label, quantity_text, discount_text in zip(
+        item_ids, service_ids, labels, quantities, discounts
+    ):
+        item_id_text = item_id_text.strip()
+        service_id_text = service_id_text.strip()
+        service_label = service_label.strip()
+
+        if not item_id_text and not service_id_text and not service_label:
+            continue
+
+        existing = None
+        if item_id_text:
+            try:
+                existing = existing_items.get(int(item_id_text))
+            except ValueError:
+                existing = None
+            if not existing:
+                raise ValueError("Uma linha do pedido não pertence a este pedido. Atualize a página e tente novamente.")
+            used_existing_ids.add(existing.id)
+
+        selected_service_id = int(service_id_text) if service_id_text.isdigit() else None
+        preserve_snapshot = bool(
+            existing and (
+                selected_service_id == existing.service_id
+                or (not selected_service_id and not existing.service_id and service_label == existing.service_name)
+            )
+        )
+
+        if preserve_snapshot:
+            service_id = existing.service_id
+            service_name = existing.service_name
+            unit_price = money(existing.unit_price)
+        else:
+            if not selected_service_id:
+                raise ValueError("Escolha um serviço válido na busca antes de salvar o pedido.")
+            service = db.session.get(Service, selected_service_id)
+            if not service or not service.active:
+                raise ValueError("Um dos serviços selecionados não está disponível no catálogo.")
+            service_id = service.id
+            service_name = service.name
+            unit_price = money(service.price)
+
+        quantity = int(quantity_text)
+        if quantity < 1 or quantity > 100:
+            raise ValueError("A quantidade de cada serviço deve ficar entre 1 e 100.")
+        discount = money(discount_text)
+        gross = money(unit_price * quantity)
+        if discount < 0 or discount > gross:
+            raise ValueError(f"Desconto inválido para {service_name}.")
+        line_total = money(gross - discount)
+        subtotal += gross
+        discounts_total += discount
+        new_lines.append({
+            "existing": existing,
+            "service_id": service_id,
+            "service_name": service_name,
+            "quantity": quantity,
+            "unit_price": unit_price,
+            "discount": discount,
+            "line_total": line_total,
+        })
+
+    if not new_lines:
+        raise ValueError("Adicione pelo menos um serviço ao pedido.")
+
+    global_discount = money(form.get("global_discount", "0"))
+    available = money(subtotal - discounts_total)
+    if global_discount < 0 or global_discount > available:
+        raise ValueError("O desconto geral não pode superar o saldo do pedido.")
+    total = money(available - global_discount)
+    return new_lines, subtotal, discounts_total, global_discount, total, used_existing_ids
+
+
+def _save_order_from_form(order=None):
+    try:
+        customer_id = int(request.form.get("customer_id", "0"))
+        vehicle_id = int(request.form.get("vehicle_id", "0"))
+    except (TypeError, ValueError):
+        raise ValueError("Selecione um cliente e um veículo.")
+
+    customer = db.session.get(Customer, customer_id)
+    vehicle = db.session.get(Vehicle, vehicle_id)
+    if not customer or not vehicle or vehicle.customer_id != customer.id:
+        raise ValueError("Selecione um veículo pertencente ao cliente escolhido.")
+
+    customer_type = request.form.get("customer_type", "street")
+    if customer_type not in ("street", "dealership"):
+        raise ValueError("Tipo de cliente inválido.")
+
+    purchase_date = parse_date(request.form.get("purchase_date")) or date.today()
+    delivery_date = parse_date(request.form.get("delivery_date"))
+    lines, subtotal, discounts_total, global_discount, total, used_ids = _read_order_lines(request.form, order)
+    previous_total = money(order.total) if order is not None else None
+
+    if order is None:
+        order = Sale(customer_id=customer.id, vehicle_id=vehicle.id, seller_id=current_user.id, status="open")
+        db.session.add(order)
+    else:
+        # Linhas retiradas do formulário também são removidas do pedido.
+        for old_item in list(order.items):
+            if old_item.id not in used_ids:
+                order.items.remove(old_item)
+
+    order.customer_id = customer.id
+    order.vehicle_id = vehicle.id
+    order.customer_type = customer_type
+    order.purchase_date = purchase_date
+    order.delivery_date = delivery_date
+    order.subtotal = money(subtotal)
+    order.item_discount_total = money(discounts_total)
+    order.global_discount = global_discount
+    order.total = total
+    order.notes = request.form.get("notes", "").strip() or None
+
+    # Se um pedido já pago tiver seu valor alterado, volta para A receber.
+    # Como o sistema apenas registra pagamentos externos, isso evita manter o
+    # status Pago quando o novo total ainda não foi confirmado pelo cliente.
+    if (
+        previous_total is not None
+        and order.status == "sold"
+        and order.payment_status == "paid"
+        and order.total != previous_total
+    ):
+        order.payment_status = "pending"
+        order.payment_method = None
+        order.credit_installments = None
+        order.paid_at = None
+        flash(
+            "O total do pedido mudou. A situação do pagamento voltou para A receber; atualize-a quando o novo valor for pago.",
+            "warning",
+        )
+
+    # Pedido aberto ainda não gera comissão. Ao confirmar, a taxa é congelada.
+    if order.status == "sold":
+        order.commission_amount = money(order.total * money(order.commission_rate) / Decimal("100"))
+
+    kept_objects = []
+    for line in lines:
+        item = line["existing"] or SaleItem()
+        item.service_id = line["service_id"]
+        item.service_name = line["service_name"]
+        item.quantity = line["quantity"]
+        item.unit_price = line["unit_price"]
+        item.discount_amount = line["discount"]
+        item.line_total = line["line_total"]
+        if item not in order.items:
+            order.items.append(item)
+        kept_objects.append(item)
+
+    db.session.commit()
+    return order
+
+
 @bp.route("/")
 @login_required
 def list_sales():
+    """Todos os usuários autenticados podem consultar pedidos."""
     search = request.args.get("q", "").strip()
-    query = Sale.query
-    if not current_user.is_admin:
-        query = query.filter_by(seller_id=current_user.id)
+    status_filter = request.args.get("status", "active")
+    seller_filter = request.args.get("seller", "")
+
+    query = Sale.query.join(Customer).join(Vehicle)
+    if status_filter == "active":
+        query = query.filter(Sale.status != "cancelled")
+    elif status_filter in {"open", "sold", "cancelled"}:
+        query = query.filter(Sale.status == status_filter)
+    elif status_filter == "delivered":
+        query = query.filter(Sale.status == "sold", Sale.delivered.is_(True))
+    elif status_filter == "pending_payment":
+        query = query.filter(Sale.status == "sold", Sale.payment_status == "pending")
+    elif status_filter == "paid":
+        query = query.filter(Sale.status == "sold", Sale.payment_status == "paid")
+    elif status_filter != "all":
+        status_filter = "active"
+        query = query.filter(Sale.status != "cancelled")
+
     if search:
         term = f"%{search}%"
-        query = query.join(Customer).filter(or_(Customer.full_name.ilike(term), Sale.id == (int(search) if search.isdigit() else -1)))
-    sales = query.order_by(Sale.purchase_date.desc(), Sale.id.desc()).limit(250).all()
-    return render_template("sales.html", sales=sales, search=search)
+        query = query.filter(or_(
+            Customer.full_name.ilike(term),
+            Vehicle.model.ilike(term),
+            Vehicle.plate.ilike(term),
+            Sale.items.any(SaleItem.service_name.ilike(term)),
+            Sale.id == (int(search) if search.isdigit() else -1),
+        ))
+
+    if current_user.is_admin and seller_filter.isdigit():
+        query = query.filter(Sale.seller_id == int(seller_filter))
+
+    sales = query.order_by(Sale.created_at.desc(), Sale.id.desc()).limit(500).all()
+    sellers = User.query.filter_by(role="vendedor", active=True).order_by(User.full_name, User.username).all() if current_user.is_admin else []
+    counts = {
+        "open": Sale.query.filter_by(status="open").count(),
+        "sold": Sale.query.filter_by(status="sold").count(),
+        "cancelled": Sale.query.filter_by(status="cancelled").count(),
+    }
+    return render_template(
+        "sales.html", sales=sales, search=search,
+        status_filter=status_filter, seller_filter=seller_filter,
+        sellers=sellers, counts=counts,
+    )
+
+
+@bp.route("/api/clientes")
+@login_required
+def search_customers():
+    term = request.args.get("q", "").strip()
+    if len(term) < 2:
+        return jsonify([])
+    pattern = f"%{term}%"
+    customers = Customer.query.filter(or_(
+        Customer.full_name.ilike(pattern),
+        Customer.phone.ilike(pattern),
+        Customer.document.ilike(pattern),
+    )).order_by(Customer.full_name.asc()).limit(12).all()
+    return jsonify([{"id": c.id, "name": c.full_name, "phone": c.phone} for c in customers])
+
+
+@bp.route("/api/clientes/<int:customer_id>/veiculos")
+@login_required
+def customer_vehicles(customer_id):
+    customer = db.get_or_404(Customer, customer_id)
+    return jsonify([{
+        "id": v.id,
+        "label": f"{v.model} — {v.color} — {v.plate or v.chassis or 'Identificação não informada'}",
+    } for v in customer.vehicles])
+
+
+@bp.route("/api/servicos")
+@login_required
+def search_services():
+    term = request.args.get("q", "").strip()
+    if len(term) < 2:
+        return jsonify([])
+    services = Service.query.filter(
+        Service.active.is_(True), Service.name.ilike(f"%{term}%")
+    ).order_by(Service.name.asc()).limit(12).all()
+    return jsonify([{"id": s.id, "name": s.name, "price": str(s.price)} for s in services])
 
 
 @bp.route("/nova", methods=["GET", "POST"])
 @login_required
 def new_sale():
-    customers = Customer.query.order_by(Customer.full_name.asc()).all()
-    vehicles_by_customer = {
-        str(customer.id): [{"id": v.id, "label": f"{v.model} — {v.color} — {v.plate or v.chassis}"} for v in customer.vehicles]
-        for customer in customers
-    }
-    services = Service.query.filter_by(active=True).order_by(Service.name.asc()).all()
+    if request.method == "POST":
+        try:
+            order = _save_order_from_form()
+            flash("Pedido criado como Em aberto. Confira os dados e confirme a venda quando estiver fechado com o cliente.", "success")
+            return redirect(url_for("sales.detail", sale_id=order.id))
+        except (ValueError, TypeError, ArithmeticError) as error:
+            db.session.rollback()
+            flash(str(error) or "Confira os dados informados.", "danger")
+            return _initial_form_context(form_data=request.form)
+    return _initial_form_context()
+
+
+@bp.route("/<int:sale_id>/editar", methods=["GET", "POST"])
+@login_required
+def edit_sale(sale_id):
+    order = db.get_or_404(Sale, sale_id)
+    if not can_manage_order(order):
+        abort(403)
+    if order.status == "cancelled":
+        flash("Pedidos cancelados não podem ser editados.", "warning")
+        return redirect(url_for("sales.detail", sale_id=order.id))
+    if order.commission_paid:
+        flash("Este pedido já teve a comissão baixada. Para preservar o histórico financeiro, ele não pode mais ser alterado.", "warning")
+        return redirect(url_for("sales.detail", sale_id=order.id))
 
     if request.method == "POST":
         try:
-            customer_id = int(request.form.get("customer_id", "0"))
-            vehicle_id = int(request.form.get("vehicle_id", "0"))
-        except ValueError:
-            customer_id, vehicle_id = 0, 0
-        customer = db.session.get(Customer, customer_id)
-        vehicle = db.session.get(Vehicle, vehicle_id)
-        if not customer or not vehicle or vehicle.customer_id != customer.id:
-            flash("Selecione um cliente e um veículo pertencente a ele.", "danger")
-            return render_template("sale_form.html", customers=customers, services=services, vehicles_by_customer=vehicles_by_customer, form_data=request.form)
-
-        customer_type = request.form.get("customer_type", "street")
-        if customer_type not in ("street", "dealership"):
-            flash("Tipo de cliente inválido.", "danger")
-            return render_template("sale_form.html", customers=customers, services=services, vehicles_by_customer=vehicles_by_customer, form_data=request.form)
-
-        try:
-            purchase_date = parse_date(request.form.get("purchase_date")) or date.today()
-            delivery_date = parse_date(request.form.get("delivery_date"))
-            global_discount = money(request.form.get("global_discount", "0"))
-            quantities = request.form.getlist("quantity[]")
-            service_ids = request.form.getlist("service_id[]")
-            discounts = request.form.getlist("item_discount[]")
-            if not (len(service_ids) == len(quantities) == len(discounts)):
-                raise ValueError("Linhas de serviços incompletas.")
-            if not service_ids:
-                raise ValueError("Adicione pelo menos um serviço à venda.")
-
-            lines = []
-            subtotal = Decimal("0.00")
-            item_discount_total = Decimal("0.00")
-            for sid, qty_text, discount_text in zip(service_ids, quantities, discounts):
-                if not sid:
-                    continue
-                service = db.session.get(Service, int(sid))
-                if not service or not service.active:
-                    raise ValueError("Um dos serviços selecionados está indisponível.")
-                quantity = int(qty_text)
-                if quantity < 1 or quantity > 100:
-                    raise ValueError("Quantidade de serviço inválida.")
-                unit_price = money(service.price)
-                discount = money(discount_text)
-                gross = money(unit_price * quantity)
-                if discount < 0 or discount > gross:
-                    raise ValueError(f"Desconto inválido para {service.name}.")
-                line_total = money(gross - discount)
-                subtotal += gross
-                item_discount_total += discount
-                lines.append((service, quantity, unit_price, discount, line_total))
-
-            if not lines:
-                raise ValueError("Adicione pelo menos um serviço à venda.")
-            available_for_global = money(subtotal - item_discount_total)
-            if global_discount < 0 or global_discount > available_for_global:
-                raise ValueError("O desconto geral não pode superar o saldo da venda.")
-            total = money(available_for_global - global_discount)
-
-            payment_status = request.form.get("payment_status", "pending")
-            if payment_status not in ("pending", "paid"):
-                raise ValueError("Situação de pagamento inválida.")
-            payment_method = request.form.get("payment_method") or None
-            installments = None
-            if payment_status == "paid":
-                if payment_method not in PAYMENT_METHODS:
-                    raise ValueError("Selecione a forma de pagamento registrada.")
-                if payment_method == "credit":
-                    installments = int(request.form.get("credit_installments", "1"))
-                    if installments < 1 or installments > 24:
-                        raise ValueError("Informe de 1 a 24 parcelas no crédito.")
-            else:
-                payment_method = None
-
-            rate_key = "commission_street" if customer_type == "street" else "commission_dealership"
-            commission_rate = money(get_setting(rate_key))
-            commission_amount = money(total * commission_rate / Decimal("100"))
-
+            _save_order_from_form(order)
+            flash("Pedido atualizado com sucesso.", "success")
+            return redirect(url_for("sales.detail", sale_id=order.id))
         except (ValueError, TypeError, ArithmeticError) as error:
-            flash(str(error) or "Confira os valores informados.", "danger")
-            return render_template("sale_form.html", customers=customers, services=services, vehicles_by_customer=vehicles_by_customer, form_data=request.form)
-
-        sale = Sale(
-            customer_id=customer.id, vehicle_id=vehicle.id, seller_id=current_user.id,
-            customer_type=customer_type, purchase_date=purchase_date, delivery_date=delivery_date,
-            subtotal=money(subtotal), item_discount_total=money(item_discount_total),
-            global_discount=global_discount, total=total, payment_status=payment_status,
-            payment_method=payment_method, credit_installments=installments,
-            paid_at=datetime.utcnow() if payment_status == "paid" else None,
-            commission_rate=commission_rate, commission_amount=commission_amount,
-            notes=request.form.get("notes", "").strip() or None
-        )
-        for service, quantity, unit_price, discount, line_total in lines:
-            sale.items.append(SaleItem(
-                service_id=service.id, service_name=service.name,
-                quantity=quantity, unit_price=unit_price,
-                discount_amount=discount, line_total=line_total
-            ))
-        db.session.add(sale)
-        db.session.commit()
-        flash("Venda registrada. O documento PDF já pode ser gerado.", "success")
-        return redirect(url_for("sales.detail", sale_id=sale.id))
-
-    defaults = {"purchase_date": date.today().isoformat(), "customer_type": "street", "payment_status": "pending", "global_discount": "0"}
-    return render_template("sale_form.html", customers=customers, services=services, vehicles_by_customer=vehicles_by_customer, form_data=defaults)
+            db.session.rollback()
+            flash(str(error) or "Confira os dados informados.", "danger")
+            order = db.session.get(Sale, sale_id)
+            return _initial_form_context(order=order, form_data=request.form)
+    return _initial_form_context(order=order)
 
 
 @bp.route("/<int:sale_id>")
 @login_required
 def detail(sale_id):
-    sale = db.get_or_404(Sale, sale_id)
-    require_sale_access(sale)
-    return render_template("sale_detail.html", sale=sale)
+    """Qualquer funcionário autenticado pode visualizar o pedido."""
+    order = db.get_or_404(Sale, sale_id)
+    sellers = User.query.filter_by(role="vendedor", active=True).order_by(User.full_name, User.username).all() if current_user.is_admin else []
+    return render_template("sale_detail.html", sale=order, can_edit=can_manage_order(order), sellers=sellers)
+
+
+@bp.route("/<int:sale_id>/confirmar", methods=["POST"])
+@login_required
+def confirm_sale(sale_id):
+    order = db.get_or_404(Sale, sale_id)
+    if not can_manage_order(order):
+        abort(403)
+    if order.status != "open":
+        flash("Somente pedidos em aberto podem ser confirmados.", "warning")
+    elif not order.items:
+        flash("Adicione pelo menos um serviço antes de confirmar a venda.", "danger")
+    else:
+        rate_key = "commission_street" if order.customer_type == "street" else "commission_dealership"
+        order.commission_rate = money(get_setting(rate_key))
+        order.commission_amount = money(order.total * order.commission_rate / Decimal("100"))
+        order.status = "sold"
+        order.sold_at = datetime.utcnow()
+        db.session.commit()
+        flash("Pedido confirmado como vendido. A comissão foi calculada automaticamente.", "success")
+    return redirect(url_for("sales.detail", sale_id=order.id))
+
+
+@bp.route("/<int:sale_id>/cancelar", methods=["POST"])
+@login_required
+def cancel_sale(sale_id):
+    order = db.get_or_404(Sale, sale_id)
+    if not can_manage_order(order):
+        abort(403)
+    reason = request.form.get("cancel_reason", "").strip()
+    if order.status == "cancelled":
+        flash("Este pedido já está cancelado.", "warning")
+    elif order.delivered:
+        flash("Um pedido já entregue não pode ser cancelado por esta tela.", "danger")
+    elif order.commission_paid:
+        flash("A comissão deste pedido já foi baixada. O administrador precisa resolver o acerto antes do cancelamento.", "danger")
+    elif order.payment_status == "paid" and not current_user.is_admin:
+        flash("Este pedido já está marcado como pago. Somente o administrador pode cancelá-lo para revisar o registro financeiro.", "danger")
+    elif len(reason) < 5:
+        flash("Informe um motivo de cancelamento com pelo menos 5 caracteres.", "danger")
+    else:
+        order.status = "cancelled"
+        order.cancel_reason = reason
+        order.cancelled_at = datetime.utcnow()
+        order.delivered = False
+        order.commission_amount = Decimal("0.00")
+        db.session.commit()
+        flash("Pedido cancelado. Ele ficará disponível no filtro Cancelados e no histórico do cliente.", "success")
+    return redirect(url_for("sales.detail", sale_id=order.id))
+
+
+@bp.route("/<int:sale_id>/transferir", methods=["POST"])
+@admin_required
+def transfer_sale(sale_id):
+    order = db.get_or_404(Sale, sale_id)
+    target = db.session.get(User, request.form.get("seller_id", type=int))
+    if order.status == "cancelled":
+        flash("Não é possível transferir um pedido cancelado.", "danger")
+    elif order.commission_paid:
+        flash("A comissão já foi baixada. Não é possível transferir a responsabilidade depois do pagamento.", "danger")
+    elif not target or target.role != "vendedor" or not target.active:
+        flash("Selecione um vendedor ativo.", "danger")
+    else:
+        order.seller_id = target.id
+        db.session.commit()
+        flash(f"Pedido transferido para {target.display_name}.", "success")
+    return redirect(url_for("sales.detail", sale_id=order.id))
 
 
 @bp.route("/<int:sale_id>/pagamento", methods=["POST"])
 @login_required
 def update_payment(sale_id):
-    sale = db.get_or_404(Sale, sale_id)
-    require_sale_access(sale)
+    order = db.get_or_404(Sale, sale_id)
+    if not can_manage_order(order):
+        abort(403)
+    if order.status != "sold":
+        flash("O pagamento só pode ser atualizado depois da confirmação da venda.", "warning")
+        return redirect(url_for("sales.detail", sale_id=order.id))
+
     status = request.form.get("payment_status")
     method = request.form.get("payment_method") or None
     installments = None
@@ -176,48 +503,40 @@ def update_payment(sale_id):
                 installments = 0
             if not 1 <= installments <= 24:
                 flash("Informe de 1 a 24 parcelas no crédito.", "danger")
-                return redirect(url_for("sales.detail", sale_id=sale.id))
-        sale.payment_status = status
-        sale.payment_method = method if status == "paid" else None
-        sale.credit_installments = installments if method == "credit" and status == "paid" else None
-        sale.paid_at = datetime.utcnow() if status == "paid" else None
+                return redirect(url_for("sales.detail", sale_id=order.id))
+        order.payment_status = status
+        order.payment_method = method if status == "paid" else None
+        order.credit_installments = installments if method == "credit" and status == "paid" else None
+        order.paid_at = datetime.utcnow() if status == "paid" else None
         db.session.commit()
         flash("Registro de pagamento atualizado.", "success")
-    return redirect(url_for("sales.detail", sale_id=sale.id))
+    return redirect(url_for("sales.detail", sale_id=order.id))
 
 
 @bp.route("/<int:sale_id>/entrega", methods=["POST"])
 @login_required
 def update_delivery(sale_id):
-    sale = db.get_or_404(Sale, sale_id)
-    require_sale_access(sale)
+    order = db.get_or_404(Sale, sale_id)
+    if not can_manage_order(order):
+        abort(403)
+    if order.status != "sold":
+        flash("A entrega só pode ser atualizada depois da confirmação da venda.", "warning")
+        return redirect(url_for("sales.detail", sale_id=order.id))
     try:
-        sale.delivery_date = parse_date(request.form.get("delivery_date"))
+        order.delivery_date = parse_date(request.form.get("delivery_date"))
     except ValueError:
         flash("Data de entrega inválida.", "danger")
-        return redirect(url_for("sales.detail", sale_id=sale.id))
-    sale.delivered = request.form.get("delivered") == "on"
+        return redirect(url_for("sales.detail", sale_id=order.id))
+    order.delivered = request.form.get("delivered") == "on"
     db.session.commit()
     flash("Previsão e situação da entrega atualizadas.", "success")
-    return redirect(url_for("sales.detail", sale_id=sale.id))
-
-
-@bp.route("/<int:sale_id>/comissao", methods=["POST"])
-@admin_required
-def update_commission(sale_id):
-    sale = db.get_or_404(Sale, sale_id)
-    sale.commission_paid = request.form.get("commission_paid") == "on"
-    sale.commission_paid_at = datetime.utcnow() if sale.commission_paid else None
-    db.session.commit()
-    flash("Situação da comissão atualizada.", "success")
-    return redirect(url_for("sales.detail", sale_id=sale.id))
+    return redirect(url_for("sales.detail", sale_id=order.id))
 
 
 @bp.route("/<int:sale_id>/pdf")
 @login_required
 def pdf(sale_id):
-    sale = db.get_or_404(Sale, sale_id)
-    require_sale_access(sale)
+    order = db.get_or_404(Sale, sale_id)
     logo = current_app.root_path + "/static/img/dragonservice-logo.png"
-    output = create_sale_pdf(sale, logo)
-    return send_file(output, mimetype="application/pdf", as_attachment=True, download_name=f"DragonService_Venda_{sale.id}.pdf")
+    output = create_sale_pdf(order, logo)
+    return send_file(output, mimetype="application/pdf", as_attachment=True, download_name=f"DragonService_Pedido_{order.id}.pdf")

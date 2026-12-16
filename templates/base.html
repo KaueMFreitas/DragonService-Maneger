@@ -18,7 +18,7 @@
         <nav class="navigation" aria-label="Menu principal">
             <a href="{{ url_for('dashboard.index') }}">Painel</a>
             <a href="{{ url_for('customers.list_customers') }}">Clientes</a>
-            <a href="{{ url_for('sales.list_sales') }}">Vendas</a>
+            <a href="{{ url_for('sales.list_sales') }}">Pedidos</a>
             <a href="{{ url_for('finance.index') }}">Financeiro</a>
             {% if current_user.is_admin %}
             <a href="{{ url_for('admin.settings') }}">Configurações</a>
@@ -30,7 +30,7 @@
                 {% if current_user.profile_photo %}
                     <img src="{{ url_for('profile.profile_photo') }}" alt="Foto de perfil">
                 {% else %}<span class="avatar-placeholder">{{ current_user.username[:1]|upper }}</span>{% endif %}
-                <span><strong>{{ current_user.username }}</strong><small>{{ 'Administrador' if current_user.is_admin else 'Vendedor' }}</small></span>
+                <span><strong>{{ current_user.display_name }}</strong><small>{{ 'Administrador' if current_user.is_admin else 'Vendedor' }}</small></span>
             </a>
             <form action="{{ url_for('auth.logout') }}" method="POST">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

@@ -11,7 +11,7 @@ def export_sales_xlsx(sales):
     workbook = Workbook()
     sheet = workbook.active
     sheet.title = "Vendas"
-    headers = ["Venda", "Data da venda", "Cliente", "CPF/CNPJ", "Telefone", "Veículo", "Cor", "Placa", "Chassi", "Serviços", "Subtotal", "Descontos", "Total", "Pagamento", "Forma", "Parcelas crédito", "Entrega prevista", "Entregue", "Vendedor", "Comissão (%)", "Comissão (R$)", "Comissão paga"]
+    headers = ["Pedido", "Situação", "Motivo do cancelamento", "Data do pedido", "Cliente", "CPF/CNPJ", "Telefone", "Veículo", "Cor", "Placa", "Chassi", "Serviços", "Subtotal", "Descontos", "Total", "Pagamento", "Forma", "Parcelas crédito", "Entrega prevista", "Entregue", "Vendedor", "Comissão (%)", "Comissão (R$)", "Comissão paga"]
     sheet.append(headers)
     for cell in sheet[1]:
         cell.font = Font(bold=True, color="FFFFFF")
@@ -21,7 +21,8 @@ def export_sales_xlsx(sales):
         services = "; ".join(f"{item.service_name} x{item.quantity}" for item in sale.items)
         discounts = (sale.item_discount_total or 0) + (sale.global_discount or 0)
         sheet.append([
-            sale.id, sale.purchase_date.strftime("%d/%m/%Y"), sale.customer.full_name,
+            sale.id, {"open": "Em aberto", "sold": "Vendido", "cancelled": "Cancelado"}.get(getattr(sale, "status", "sold"), "Vendido"),
+            sale.cancel_reason or "", sale.purchase_date.strftime("%d/%m/%Y"), sale.customer.full_name,
             sale.customer.document or "", sale.customer.phone, sale.vehicle.model,
             sale.vehicle.color, sale.vehicle.plate or "", sale.vehicle.chassis or "", services,
             float(sale.subtotal), float(discounts), float(sale.total),
@@ -38,7 +39,7 @@ def export_sales_xlsx(sales):
         max_length = max(len(str(cell.value or "")) for cell in col)
         sheet.column_dimensions[get_column_letter(col[0].column)].width = min(max(max_length + 2, 12), 38)
     for row in sheet.iter_rows(min_row=2):
-        for index in (11, 12, 13, 21):
+        for index in (13, 14, 15, 23):
             row[index - 1].number_format = '"R$" #,##0.00'
     output = BytesIO()
     workbook.save(output)

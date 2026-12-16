@@ -1,21 +1,62 @@
 /*
   JavaScript do DragonServiceManeger.
-  Mantemos aqui somente interações visuais; regras e valores são sempre
-  recalculados e validados no servidor Python antes de salvar no banco.
+  A interface apenas ajuda na seleção e na prévia dos valores; o servidor Python
+  sempre consulta os dados reais e valida tudo antes de salvar.
 */
 (function () {
   "use strict";
 
-  // -------------------------------------------------------------------------
-  // FORMULÁRIO DE VENDA: selecionar cliente e carregar os veículos dele.
-  // -------------------------------------------------------------------------
-  const customerSelect = document.getElementById("customer-select");
+  const customerSearch = document.getElementById("customer-search");
+  const customerId = document.getElementById("customer-id");
+  const customerResults = document.getElementById("customer-results");
   const vehicleSelect = document.getElementById("vehicle-select");
-  if (customerSelect && vehicleSelect) {
-    const vehiclesByCustomer = window.DSM_VEHICLES || {};
-    function updateVehicles() {
-      const selectedCustomer = customerSelect.value;
-      const vehicles = vehiclesByCustomer[selectedCustomer] || [];
+  const customerApi = window.DSM_CUSTOMER_API;
+  const vehicleApi = window.DSM_VEHICLE_API;
+  const serviceApi = window.DSM_SERVICE_API;
+
+  function formatBRL(value) {
+    return Number(value || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  }
+
+  function clearResults(container) {
+    if (container) container.innerHTML = "";
+  }
+
+  function showResults(container, items, onSelect, formatter) {
+    clearResults(container);
+    if (!items.length) {
+      const empty = document.createElement("div");
+      empty.className = "autocomplete-empty";
+      empty.textContent = "Nenhum resultado encontrado.";
+      container.appendChild(empty);
+      return;
+    }
+    items.forEach(function (item) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "autocomplete-option";
+      button.textContent = formatter(item);
+      button.addEventListener("click", function () {
+        onSelect(item);
+        clearResults(container);
+      });
+      container.appendChild(button);
+    });
+  }
+
+  async function loadVehicles(selectedCustomerId, selectedVehicleId) {
+    if (!vehicleSelect) return;
+    vehicleSelect.innerHTML = "";
+    vehicleSelect.disabled = true;
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "Carregando veículos...";
+    vehicleSelect.appendChild(placeholder);
+    try {
+      const url = vehicleApi.replace(/\/0\/veiculos$/, "/" + String(selectedCustomerId) + "/veiculos");
+      const response = await fetch(url, { headers: { "X-Requested-With": "fetch" } });
+      if (!response.ok) throw new Error("Falha ao consultar veículos");
+      const vehicles = await response.json();
       vehicleSelect.innerHTML = "";
       const first = document.createElement("option");
       first.value = "";
@@ -25,18 +66,46 @@
         const option = document.createElement("option");
         option.value = vehicle.id;
         option.textContent = vehicle.label;
+        if (String(vehicle.id) === String(selectedVehicleId || "")) option.selected = true;
         vehicleSelect.appendChild(option);
       });
+      vehicleSelect.disabled = vehicles.length === 0;
+    } catch (error) {
+      vehicleSelect.innerHTML = "<option value=''>Não foi possível carregar veículos</option>";
     }
-    customerSelect.addEventListener("change", updateVehicles);
-    updateVehicles();
   }
 
-  // -------------------------------------------------------------------------
-  // FORMULÁRIO DE VENDA: adicionar serviços e mostrar uma prévia dos valores.
-  // O servidor não confia nesses valores de prévia: consulta o catálogo e
-  // refaz todos os cálculos antes de gravar a venda.
-  // -------------------------------------------------------------------------
+  if (customerSearch && customerId && customerResults) {
+    let timer;
+    customerSearch.addEventListener("input", function () {
+      const term = customerSearch.value.trim();
+      customerId.value = "";
+      if (vehicleSelect) {
+        vehicleSelect.innerHTML = "<option value=''>Selecione primeiro o cliente</option>";
+        vehicleSelect.disabled = true;
+      }
+      clearTimeout(timer);
+      if (term.length < 2) { clearResults(customerResults); return; }
+      timer = setTimeout(async function () {
+        try {
+          const response = await fetch(customerApi + "?q=" + encodeURIComponent(term));
+          const customers = await response.json();
+          showResults(customerResults, customers, function (customer) {
+            customerSearch.value = customer.name + " · " + customer.phone;
+            customerId.value = customer.id;
+            loadVehicles(customer.id, null);
+          }, function (customer) { return customer.name + " · " + customer.phone; });
+        } catch (error) {
+          clearResults(customerResults);
+        }
+      }, 220);
+    });
+    customerSearch.addEventListener("blur", function () {
+      window.setTimeout(function () { clearResults(customerResults); }, 180);
+    });
+  }
+
+  // Linhas de serviços: busca pelo nome, inclusão, substituição e cálculo de prévia.
   const serviceRows = document.getElementById("service-rows");
   const rowTemplate = document.getElementById("service-row-template");
   const addRowButton = document.getElementById("add-service-row");
@@ -50,43 +119,85 @@
       return Number.isFinite(parsed) ? parsed : 0;
     }
 
-    function formatBRL(value) {
-      return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-    }
-
     function recalculate() {
       let subtotal = 0;
-      let itemDiscounts = 0;
+      let discounts = 0;
       serviceRows.querySelectorAll(".service-row").forEach(function (row) {
-        const serviceSelect = row.querySelector('select[name="service_id[]"]');
-        const qtyInput = row.querySelector('input[name="quantity[]"]');
-        const discountInput = row.querySelector('input[name="item_discount[]"]');
-        const selectedOption = serviceSelect && serviceSelect.selectedOptions[0];
-        const unitPrice = selectedOption ? numberValue({ value: selectedOption.dataset.price }) : 0;
-        const quantity = Math.max(1, Math.min(100, numberValue(qtyInput)));
-        const gross = unitPrice * quantity;
-        const discount = Math.max(0, Math.min(gross, numberValue(discountInput)));
-        const lineTotal = Math.max(0, gross - discount);
+        const search = row.querySelector(".service-search");
+        const qty = row.querySelector('input[name="quantity[]"]');
+        const discount = row.querySelector('input[name="item_discount[]"]');
+        const price = numberValue({ value: search ? search.dataset.price : "0" });
+        const quantity = Math.max(1, Math.min(100, numberValue(qty)));
+        const gross = price * quantity;
+        const rowDiscount = Math.max(0, Math.min(gross, numberValue(discount)));
         subtotal += gross;
-        itemDiscounts += discount;
+        discounts += rowDiscount;
         const lineLabel = row.querySelector(".line-preview strong");
-        if (lineLabel) lineLabel.textContent = formatBRL(lineTotal);
-        if (discountInput) discountInput.max = gross.toFixed(2);
+        if (lineLabel) lineLabel.textContent = formatBRL(Math.max(0, gross - rowDiscount));
+        if (discount) discount.max = gross.toFixed(2);
       });
-      const beforeGeneralDiscount = Math.max(0, subtotal - itemDiscounts);
-      const globalDiscount = Math.max(0, Math.min(beforeGeneralDiscount, numberValue(globalDiscountInput)));
-      if (globalDiscountInput) globalDiscountInput.max = beforeGeneralDiscount.toFixed(2);
-      subtotalPreview.textContent = formatBRL(subtotal);
-      totalPreview.textContent = formatBRL(Math.max(0, beforeGeneralDiscount - globalDiscount));
+      const beforeGeneral = Math.max(0, subtotal - discounts);
+      const globalDiscount = Math.max(0, Math.min(beforeGeneral, numberValue(globalDiscountInput)));
+      if (globalDiscountInput) globalDiscountInput.max = beforeGeneral.toFixed(2);
+      if (subtotalPreview) subtotalPreview.textContent = formatBRL(subtotal);
+      if (totalPreview) totalPreview.textContent = formatBRL(Math.max(0, beforeGeneral - globalDiscount));
     }
 
-    function addRow() {
-      const fragment = rowTemplate.content.cloneNode(true);
-      const row = fragment.querySelector(".service-row");
-      row.querySelectorAll("input, select").forEach(function (field) {
+    function configureServiceSearch(row, initial) {
+      const search = row.querySelector(".service-search");
+      const hiddenId = row.querySelector(".service-id");
+      const itemId = row.querySelector(".item-id");
+      const results = row.querySelector(".service-results");
+      let timer;
+      let selectedLabel = initial ? initial.service_name : "";
+
+      if (initial) {
+        search.value = initial.service_name || "";
+        search.dataset.price = initial.unit_price || "0";
+        hiddenId.value = initial.service_id || "";
+        itemId.value = initial.item_id || "";
+        row.querySelector('input[name="quantity[]"]').value = initial.quantity || 1;
+        row.querySelector('input[name="item_discount[]"]').value = initial.discount_amount || 0;
+      }
+
+      search.addEventListener("input", function () {
+        const term = search.value.trim();
+        if (search.value !== selectedLabel) {
+          hiddenId.value = "";
+          search.dataset.price = "0";
+        }
+        clearTimeout(timer);
+        if (term.length < 2) { clearResults(results); recalculate(); return; }
+        timer = setTimeout(async function () {
+          try {
+            const response = await fetch(serviceApi + "?q=" + encodeURIComponent(term));
+            const services = await response.json();
+            showResults(results, services, function (service) {
+              search.value = service.name;
+              search.dataset.price = service.price;
+              selectedLabel = service.name;
+              hiddenId.value = service.id;
+              recalculate();
+            }, function (service) {
+              return service.name + " — " + formatBRL(Number(service.price));
+            });
+          } catch (error) { clearResults(results); }
+        }, 220);
+        recalculate();
+      });
+      search.addEventListener("blur", function () {
+        window.setTimeout(function () { clearResults(results); }, 180);
+      });
+      row.querySelectorAll('input[name="quantity[]"], input[name="item_discount[]"]').forEach(function (field) {
         field.addEventListener("input", recalculate);
         field.addEventListener("change", recalculate);
       });
+    }
+
+    function addRow(initial) {
+      const fragment = rowTemplate.content.cloneNode(true);
+      const row = fragment.querySelector(".service-row");
+      configureServiceSearch(row, initial || null);
       row.querySelector(".remove-row").addEventListener("click", function () {
         row.remove();
         recalculate();
@@ -95,12 +206,18 @@
       recalculate();
     }
 
-    addRowButton.addEventListener("click", addRow);
-    if (globalDiscountInput) globalDiscountInput.addEventListener("input", recalculate);
-    addRow();
+    addRowButton.addEventListener("click", function () { addRow(null); });
+    if (globalDiscountInput) {
+      globalDiscountInput.addEventListener("input", recalculate);
+      globalDiscountInput.addEventListener("change", recalculate);
+    }
+
+    const initialItems = window.DSM_INITIAL_ITEMS || [];
+    if (initialItems.length) initialItems.forEach(addRow);
+    else addRow(null);
   }
 
-  // Exibe quantidade de parcelas somente quando Crédito estiver selecionado.
+  // Exibe parcelas somente quando o pagamento estiver marcado como pago no crédito.
   function configureCreditField(statusId, methodId, installmentsId) {
     const status = document.getElementById(statusId);
     const method = document.getElementById(methodId);
@@ -116,6 +233,24 @@
     if (status) status.addEventListener("change", refresh);
     refresh();
   }
-  configureCreditField("payment-status", "payment-method", "installments-field");
   configureCreditField("detail-payment-status", "detail-payment-method", "detail-installments");
+
+  // Financeiro: calcula o total das comissões marcadas para baixa em lote.
+  const commissionForm = document.getElementById("commission-payment-form");
+  if (commissionForm) {
+    const totalLabel = document.getElementById("selected-commission-total");
+    const selectedCount = document.getElementById("selected-commission-count");
+    const boxes = commissionForm.querySelectorAll('input[name="sale_ids[]"]');
+    function updateCommissionTotal() {
+      let total = 0;
+      let count = 0;
+      boxes.forEach(function (box) {
+        if (box.checked) { total += Number(box.dataset.amount || 0); count += 1; }
+      });
+      if (totalLabel) totalLabel.textContent = formatBRL(total);
+      if (selectedCount) selectedCount.textContent = String(count);
+    }
+    boxes.forEach(function (box) { box.addEventListener("change", updateCommissionTotal); });
+    updateCommissionTotal();
+  }
 })();

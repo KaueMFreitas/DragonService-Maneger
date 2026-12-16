@@ -1,6 +1,24 @@
 {% extends "base.html" %}
 {% block title %}Minha conta | DragonServiceManeger{% endblock %}
 {% block content %}
-<header class="page-header"><p class="eyebrow">PERFIL</p><h1>Minha conta</h1><p class="muted">Atualize sua foto de perfil e seus dados de acesso.</p></header>
-<section class="panel narrow-panel"><div class="account-profile">{% if current_user.profile_photo %}<img src="{{ url_for('profile.profile_photo') }}" alt="Foto de perfil" class="profile-large">{% else %}<span class="profile-large avatar-placeholder">{{ current_user.username[:1]|upper }}</span>{% endif %}<div><h2>{{ current_user.username }}</h2><p class="muted">{{ 'Administrador' if current_user.is_admin else 'Vendedor' }}</p></div></div><form method="POST" enctype="multipart/form-data" class="form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Foto de perfil (PNG, JPG ou WEBP; até 3 MB)</label><input type="file" name="profile_photo" accept="image/png,image/jpeg,image/webp" required><button class="button button-primary">Atualizar foto</button></form><div class="account-separator"></div><a class="button button-secondary full-width" href="{{ url_for('profile.change_password') }}">Alterar minha senha</a></section>
+<header class="page-header"><p class="eyebrow">PERFIL</p><h1>Minha conta</h1><p class="muted">Você pode atualizar seus contatos, sua foto e sua senha. Nome e CPF são atualizados pelo administrador.</p></header>
+<section class="panel narrow-panel">
+<div class="account-profile">
+  {% if current_user.profile_photo %}<img src="{{ url_for('profile.profile_photo') }}" alt="Foto de perfil" class="profile-large">{% else %}<span class="profile-large avatar-placeholder">{{ (current_user.full_name or current_user.username)[:1]|upper }}</span>{% endif %}
+  <div><h2>{{ current_user.display_name }}</h2><p class="muted">{{ 'Administrador' if current_user.is_admin else 'Vendedor' }} · {{ current_user.username }}</p></div>
+</div>
+<div class="account-separator"></div>
+<h2>Dados pessoais</h2>
+<form method="POST" class="form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="update_contact">
+<label>Nome completo</label><input value="{{ current_user.full_name or '' }}" readonly>
+<label>CPF</label><input value="{{ current_user.cpf or 'Não informado' }}" readonly>
+<label>Telefone</label><input name="phone" type="tel" value="{{ current_user.phone or '' }}">
+<label>E-mail</label><input name="email" type="email" value="{{ current_user.email or '' }}">
+<button class="button button-primary" type="submit">Salvar meus contatos</button></form>
+<div class="account-separator"></div>
+<h2>Foto de perfil</h2>
+<form method="POST" enctype="multipart/form-data" class="form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Nova foto (PNG, JPG ou WEBP; até 3 MB)</label><input type="file" name="profile_photo" accept="image/png,image/jpeg,image/webp" required><button class="button button-secondary" type="submit">Atualizar foto</button></form>
+<div class="account-separator"></div>
+<a class="button button-secondary full-width" href="{{ url_for('profile.change_password') }}">Alterar minha senha</a>
+</section>
 {% endblock %}

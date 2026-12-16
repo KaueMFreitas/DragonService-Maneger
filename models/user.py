@@ -5,10 +5,14 @@ from extensions import db
 
 
 class User(UserMixin, db.Model):
-    """Conta de acesso. O perfil define as permissões do funcionário."""
+    """Conta de acesso e dados pessoais do funcionário."""
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(80), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
+    full_name = db.Column(db.String(160), nullable=True)
+    phone = db.Column(db.String(30), nullable=True)
+    email = db.Column(db.String(160), nullable=True)
+    cpf = db.Column(db.String(20), nullable=True)
     role = db.Column(db.String(20), nullable=False, default="vendedor")
     active = db.Column(db.Boolean, nullable=False, default=True)
     must_change_password = db.Column(db.Boolean, nullable=False, default=True)
@@ -24,6 +28,10 @@ class User(UserMixin, db.Model):
     @property
     def is_admin(self):
         return self.role == "admin"
+
+    @property
+    def display_name(self):
+        return self.full_name or self.username
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)

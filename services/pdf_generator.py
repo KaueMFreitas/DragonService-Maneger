@@ -19,6 +19,9 @@ def create_sale_pdf(sale, logo_path=None):
     buffer = BytesIO()
     pdf = canvas.Canvas(buffer, pagesize=A4)
     width, height = A4
+    # Metadados ajudam a identificar o documento ao salvá-lo ou pesquisá-lo.
+    pdf.setTitle(f"Pedido #{sale.id} - {sale.customer.full_name}")
+    pdf.setAuthor("DragonService - Estética automotiva")
     orange = colors.HexColor("#E96532")
     dark = colors.HexColor("#25282D")
     left, right = 42, width - 42
@@ -33,13 +36,13 @@ def create_sale_pdf(sale, logo_path=None):
             pass
     pdf.setFillColor(colors.white)
     pdf.setFont("Helvetica-Bold", 18)
-    pdf.drawString(left + 70, height - 48, "DragonServiceManeger")
+    pdf.drawString(left + 70, height - 48, "DragonService - Estética automotiva")
     pdf.setFillColor(orange)
     pdf.setFont("Helvetica", 9)
-    pdf.drawString(left + 70, height - 65, "COMPROVANTE DE CONTRATACAO DE SERVICOS")
+    pdf.drawString(left + 70, height - 65, "PEDIDO DE CONTRATACAO DE SERVICOS")
     pdf.setFillColor(colors.white)
     pdf.setFont("Helvetica-Bold", 11)
-    pdf.drawRightString(right, height - 48, f"Venda #{sale.id}")
+    pdf.drawRightString(right, height - 48, f"Pedido #{sale.id}")
     pdf.setFont("Helvetica", 9)
     pdf.drawRightString(right, height - 65, sale.purchase_date.strftime("%d/%m/%Y"))
 
@@ -127,6 +130,11 @@ def create_sale_pdf(sale, logo_path=None):
     y -= 15
     delivery = sale.delivery_date.strftime("%d/%m/%Y") if sale.delivery_date else "A combinar"
     pdf.drawString(left, y, f"Previsao de entrega: {delivery}")
+    if getattr(sale, "status", "sold") == "cancelled":
+        y -= 15
+        pdf.setFillColor(colors.HexColor("#B84D28"))
+        pdf.drawString(left, y, f"PEDIDO CANCELADO: {(sale.cancel_reason or 'Motivo nao informado')[:100]}")
+        pdf.setFillColor(dark)
     if sale.notes:
         y -= 20
         pdf.setFont("Helvetica-Bold", 9)
@@ -144,10 +152,10 @@ def create_sale_pdf(sale, logo_path=None):
     pdf.setFont("Helvetica", 8)
     pdf.setFillColor(dark)
     pdf.drawCentredString(left + 117, y - 13, "Assinatura do cliente")
-    pdf.drawCentredString(right - 117, y - 13, "DragonServiceManeger")
+    pdf.drawCentredString(right - 117, y - 13, "DragonService - Estética automotiva")
     pdf.setFillColor(colors.HexColor("#777777"))
     pdf.setFont("Helvetica-Oblique", 7)
-    pdf.drawCentredString(width / 2, 28, "Documento emitido pelo DragonServiceManeger.")
+    pdf.drawCentredString(width / 2, 28, "Documento emitido por DragonService - Estética automotiva.")
     pdf.save()
     buffer.seek(0)
     return buffer

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Editar usuário | DragonServiceManeger{% endblock %}
+{% block content %}
+<header class="page-header"><p class="eyebrow">ADMINISTRAÇÃO</p><h1>Editar usuário</h1><p class="muted">O administrador pode atualizar todos os dados deste funcionário.</p></header>
+<section class="panel narrow-panel">
+<form method="POST" class="form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label>Nome completo *</label><input name="full_name" value="{{ user.full_name or '' }}" required maxlength="160">
+<label>Usuário de acesso *</label><input name="username" value="{{ user.username }}" required maxlength="80">
+<label>Telefone (opcional)</label><input name="phone" type="tel" value="{{ user.phone or '' }}">
+<label>E-mail (opcional)</label><input name="email" type="email" value="{{ user.email or '' }}">
+<label>CPF (opcional)</label><input name="cpf" inputmode="numeric" value="{{ user.cpf or '' }}">
+<label>Grupo</label><select name="role"><option value="vendedor" {% if user.role == 'vendedor' %}selected{% endif %}>Vendedor</option><option value="admin" {% if user.role == 'admin' %}selected{% endif %}>Administrador</option></select>
+<label class="checkbox-label"><input type="checkbox" name="active" {% if user.active %}checked{% endif %} {% if user.id == current_user.id %}disabled checked{% endif %}> Conta ativa</label>
+<div class="form-actions"><a class="button button-quiet" href="{{ url_for('admin.users') }}">Voltar</a><button class="button button-primary" type="submit">Salvar alterações</button></div>
+</form></section>
+{% endblock %}
