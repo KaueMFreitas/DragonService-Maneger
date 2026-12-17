@@ -59,7 +59,7 @@
   {% if pending_reopen %}
     <p class="muted">Existe uma solicitação aguardando análise da gerência, enviada em {{ pending_reopen.requested_at.strftime('%d/%m/%Y %H:%M') }}.</p>
   {% elif approved_reopen %}
-    <p class="field-help">Reabertura aprovada. O pedido permanece como Vendido e está liberado para uma única edição autorizada.</p>
+    <p class="field-help">Reabertura aprovada. O pedido permanece como Vendido e está liberado para uma única edição autorizada.</p>{% if approved_reopen.was_delivered %}<small class="field-help">A entrega havia sido confirmada antes da reabertura; essa informação permanece registrada no histórico.</small>{% endif %}
     {% if can_edit %}<a class="button button-primary" href="{{ url_for('sales.edit_sale', sale_id=sale.id) }}">Realizar ajuste autorizado</a>{% endif %}
   {% elif can_edit and not sale.commission_paid %}
     <p class="muted">Para alterar serviços ou valores de uma venda confirmada, solicite autorização. A aprovação libera uma edição e mantém pagamentos e histórico.</p>
