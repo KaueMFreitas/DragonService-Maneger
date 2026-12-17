@@ -57,9 +57,10 @@ def _initial_form_context(order=None, form_data=None):
         item_ids = form_data.getlist("item_id[]")
         labels = form_data.getlist("service_label[]")
         quantities = form_data.getlist("quantity[]")
+        prices = form_data.getlist("unit_price[]")
         discounts = form_data.getlist("item_discount[]")
         courtesies = form_data.getlist("item_courtesy[]")
-        count = max(len(service_ids), len(item_ids), len(labels), len(quantities), len(discounts) , len(courtesies))
+        count = max(len(service_ids), len(item_ids), len(labels), len(quantities), len(prices), len(discounts), len(courtesies))
         initial_items = []
         for index in range(count):
             sid = service_ids[index] if index < len(service_ids) else ""
@@ -71,8 +72,8 @@ def _initial_form_context(order=None, form_data=None):
                 "item_id": iid,
                 "service_id": sid,
                 "service_name": label or (existing.service_name if existing else service.name if service else ""),
-                "unit_price": str(existing.unit_price if existing and (not sid or str(existing.service_id or "") == sid) else service.price if service else 0),
-                "quantity": quantities[index] if index < len(quantities) else "1",
+                "unit_price": prices[index] if index < len(prices) else str(existing.unit_price if existing else service.price if service else 0),
+                "quantity": "1",
                 "discount_amount": discounts[index] if index < len(discounts) else "0",
                 "is_courtesy": index < len(courtesies) and courtesies[index] in ("1", "on", "true"),
             })
@@ -115,10 +116,11 @@ def _read_order_lines(form, order=None):
     item_ids = form.getlist("item_id[]")
     labels = form.getlist("service_label[]")
     quantities = form.getlist("quantity[]")
+    prices = form.getlist("unit_price[]")
     discounts = form.getlist("item_discount[]")
     courtesies = form.getlist("item_courtesy[]")
 
-    lengths = {len(service_ids), len(item_ids), len(labels), len(quantities), len(discounts), len(courtesies)}
+    lengths = {len(service_ids), len(item_ids), len(labels), len(quantities), len(prices), len(discounts), len(courtesies)}
     if len(lengths) != 1:
         raise ValueError("As linhas de serviços estão incompletas. Confira o pedido.")
 
@@ -128,9 +130,7 @@ def _read_order_lines(form, order=None):
     subtotal = Decimal("0.00")
     discounts_total = Decimal("0.00")
 
-    for row_index, (item_id_text, service_id_text, service_label, quantity_text, discount_text) in enumerate(zip(
-        item_ids, service_ids, labels, quantities, discounts
-    )):
+    for row_index, (item_id_text, service_id_text, service_label, quantity_text, price_text, discount_text) in enumerate(zip(item_ids, service_ids, labels, quantities, prices, discounts)):
         item_id_text = item_id_text.strip()
         service_id_text = service_id_text.strip()
         service_label = service_label.strip()
@@ -170,11 +170,12 @@ def _read_order_lines(form, order=None):
             service_name = service.name
             unit_price = money(service.price)
 
-        quantity = int(quantity_text)
-        if quantity < 1 or quantity > 100:
-            raise ValueError("A quantidade de cada serviço deve ficar entre 1 e 100.")
+        quantity = 1
+        unit_price = money(price_text)
+        if unit_price < 0:
+            raise ValueError(f"Valor inválido para {service_name}.")
         discount = money(discount_text)
-        gross = money(unit_price * quantity)
+        gross = money(unit_price)
         is_courtesy = courtesies[row_index] in ("1", "on", "true")
         courtesy_reason = None
         if is_courtesy:
