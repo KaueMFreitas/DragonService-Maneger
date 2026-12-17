@@ -1,8 +1,9 @@
 """Fluxo operacional de preparação, agenda, serviços extras e entrega."""
 from datetime import date, datetime, time, timedelta
+from sqlalchemy import or_
 from flask import Blueprint, render_template, request, redirect, url_for, flash, abort
 from flask_login import login_required, current_user
-from models import db, Sale, User, Service, SaleItem, OperationalJob, OperationalTask, ExtraServiceRequest, OperationalNotification
+from models import db, Sale, User, Service, OperationalJob, OperationalTask, ExtraServiceRequest, OperationalNotification
 from services.operational import ensure_operational_job, record_event, notify_user
 
 bp = Blueprint("operational", __name__, url_prefix="/operacional")
@@ -69,7 +70,7 @@ def index():
         query = query.filter(Sale.seller_id == current_user.id)
         pending_query = pending_query.filter(Sale.seller_id == current_user.id)
     if current_user.is_operational and not current_user.is_admin:
-        query = query.filter(db.or_(OperationalJob.responsible_id == current_user.id, OperationalJob.responsible_id.is_(None)))
+        query = query.filter(or_(OperationalJob.responsible_id == current_user.id, OperationalJob.responsible_id.is_(None)))
         pending_query = pending_query.filter(db.or_(OperationalJob.responsible_id == current_user.id, OperationalJob.responsible_id.is_(None)))
     jobs = query.order_by(OperationalJob.scheduled_at).all()
     pending = pending_query.order_by(Sale.delivery_date.asc(), Sale.id.desc()).all()
@@ -244,16 +245,8 @@ def decide_extra(request_id):
         if decision == "approved":
             if job.status == "ready":
                 job.status = "in_progress"; job.ready_at = None
-            service = db.session.get(Service, req.service_id) if req.service_id else None
-            if service:
-                duplicate = SaleItem.query.filter_by(sale_id=req.sale_id, service_id=service.id).filter(
-                    SaleItem.service_name == service.name).first()
-                if not duplicate:
-                    db.session.add(SaleItem(sale_id=req.sale_id, service_id=service.id,
-                        service_name=service.name, quantity=1, unit_price=service.price,
-                        discount_amount=0, line_total=service.price))
-                db.session.add(OperationalTask(job_id=job.id, title=req.service_name,
-                    quantity=1, position=len(job.tasks)+1, required=True, created_by_id=current_user.id))
+            db.session.add(OperationalTask(job_id=job.id, title=req.service_name,
+                quantity=1, position=len(job.tasks)+1, required=True, created_by_id=current_user.id))
         message = f'Serviço extra "{req.service_name}" {"aprovado" if decision == "approved" else "recusado"}.'
         record_event(job, current_user.id, "extra_decision", message)
         notify_user(req.requested_by_id, req.sale_id, "Decisão de serviço extra", message,
@@ -270,4 +263,4 @@ def read_notification(notification_id):
     item = db.get_or_404(OperationalNotification, notification_id)
     if item.recipient_id != current_user.id: abort(403)
     item.read_at = datetime.utcnow(); db.session.commit()
-    return redirect(url_for("operational.index"))
+    return redirect(request.referrer or url_for("operational.index"))
