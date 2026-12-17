@@ -16,7 +16,7 @@
           <td><a class="table-action" href="{{ url_for('sales.detail', sale_id=item.sale_id) }}">#{{ item.sale_id }}</a></td>
           <td>{{ item.sale.customer.full_name }}</td>
           <td>{{ item.sale.seller.display_name }}</td>
-          <td>{{ item.reason }}{% if item.decision_note %}<small class="table-sub">Observação: {{ item.decision_note }}</small>{% endif %}</td>
+          <td>{{ item.reason }}{% if item.was_delivered %}<small class="table-sub">Entrega já havia sido confirmada antes da reabertura.</small>{% endif %}{% if item.decision_note %}<small class="table-sub">Observação: {{ item.decision_note }}</small>{% endif %}</td>
           <td>{{ item.requested_at.strftime('%d/%m/%Y %H:%M') }}</td>
           <td>
             {% if item.status == 'pending' %}<span class="status status-pending">Pendente</span>
