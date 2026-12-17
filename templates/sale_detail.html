@@ -7,7 +7,7 @@
     <p class="eyebrow">DETALHES DO PEDIDO</p>
     <h1>Pedido #{{ sale.id }}</h1>
     <p class="muted">Criado em {{ sale.created_at.strftime('%d/%m/%Y %H:%M') }} · Responsável: {{ sale.seller.display_name }}</p>
-    {% if sale.status == 'open' %}<span class="status status-pending">Em aberto</span>{% elif sale.status == 'cancelled' %}<span class="status status-cancelled">Cancelado</span>{% elif sale.delivered %}<span class="status status-active">Entregue</span>{% elif job and job.status == 'ready' %}<span class="status status-ready">Pronto para entrega</span>{% else %}<span class="status status-sold">Vendido</span>{% endif %}
+    {% if sale.status == 'open' %}<span class="status status-pending">Em aberto</span>{% elif sale.status == 'cancelled' %}<span class="status status-cancelled">Cancelado</span>{% elif sale.delivered %}<span class="status status-active">Entregue</span>{% else %}<span class="status status-sold">Vendido</span>{% endif %}
   </div>
   <div class="header-actions">
     <a class="button button-secondary" href="{{ url_for('sales.pdf', sale_id=sale.id) }}">Baixar PDF</a>
@@ -55,39 +55,25 @@
 
 {% if sale.status == 'sold' %}
 <section class="panel section-gap delivery-panel">
-  <div class="section-heading"><div><p class="eyebrow">LOGÍSTICA E LIBERAÇÃO</p><h2>Entrega do veículo</h2><p class="muted">Defina o dia previsto de saída e acompanhe a liberação da operação.</p></div>
-  {% if sale.delivered %}<span class="status status-active">Entregue</span>{% elif job and job.status == 'ready' %}<span class="status status-ready">Pronto para entrega</span>{% elif job and job.status == 'review' %}<span class="status status-review">Em revisão</span>{% elif job and job.status == 'in_progress' %}<span class="status status-pending">Em preparação</span>{% else %}<span class="status status-pending">Aguardando preparação</span>{% endif %}
+  <div class="section-heading"><div><p class="eyebrow">ENTREGA COMERCIAL</p><h2>Entrega do veículo</h2><p class="muted">Defina a previsão e confirme quando o veículo for efetivamente entregue.</p></div>
+  {% if sale.delivered %}<span class="status status-active">Entregue</span>{% else %}<span class="status status-pending">Entrega pendente</span>{% endif %}
   </div>
   <div class="delivery-summary-grid">
-    <div><small>Dia que vai sair</small><strong>{{ sale.delivery_date|date_br if sale.delivery_date else 'Não definido' }}</strong></div>
-    <div><small>Situação na operação</small><strong>{{ {'queued':'Na fila','in_progress':'Em preparação','review':'Em revisão','ready':'Pronto para entrega','delivered':'Entregue'}.get(job.status, job.status) if job else 'Aguardando confirmação da venda' }}</strong></div>
-    <div><small>Preparação concluída em</small><strong>{{ job.ready_at.strftime('%d/%m/%Y %H:%M') if job and job.ready_at else '—' }}</strong></div>
+    <div><small>Previsão de entrega</small><strong>{{ sale.delivery_date|date_br if sale.delivery_date else 'Não definida' }}</strong></div>
+    <div><small>Confirmação</small><strong>{{ 'Entrega realizada' if sale.delivered else 'Aguardando entrega' }}</strong></div>
   </div>
   {% if can_edit and not sale.delivered %}
   <form method="POST" action="{{ url_for('sales.update_delivery', sale_id=sale.id) }}" class="delivery-date-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="field"><label>Dia previsto para saída</label><input type="date" name="delivery_date" value="{{ sale.delivery_date.isoformat() if sale.delivery_date else '' }}"></div>
-    <button class="button button-secondary" type="submit">Salvar dia de saída</button>
+    <div class="field"><label>Dia previsto para entrega</label><input type="date" name="delivery_date" value="{{ sale.delivery_date.isoformat() if sale.delivery_date else '' }}"></div>
+    <button class="button button-secondary" type="submit">Salvar previsão</button>
   </form>
-  {% endif %}
-  {% if sale.delivered %}
-    <p class="field-help">Entrega real confirmada pelo vendedor. O histórico financeiro e a comissão permanecem preservados.</p>
-  {% elif can_edit and job and job.status == 'ready' %}
-    <div class="delivery-decision-grid">
-      <form method="POST" action="{{ url_for('sales.request_operational_review', sale_id=sale.id) }}" class="form-stack">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <label>Se precisar de ajuste, informe o que deve ser revisado</label>
-        <textarea name="reason" minlength="8" rows="2" required placeholder="Descreva o ponto que precisa de revisão"></textarea>
-        <button class="button button-secondary" type="submit">Solicitar revisão</button>
-      </form>
-      <form method="POST" action="{{ url_for('sales.confirm_delivery', sale_id=sale.id) }}" class="delivery-confirm-form">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <p class="field-help">Se conferiu o veículo e ele saiu para o cliente, confirme a entrega real.</p>
-        <button class="button button-primary" type="submit" onclick="return confirm('Confirmar que o veículo foi entregue ao cliente?')">Confirmar como entregue</button>
-      </form>
-    </div>
-  {% else %}
-    <p class="field-help">Quando todas as etapas obrigatórias forem concluídas, a operação marcará o veículo como pronto. A partir daí, você poderá solicitar revisão ou confirmar a entrega.</p>
+  <form method="POST" action="{{ url_for('sales.confirm_delivery', sale_id=sale.id) }}" class="section-gap">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="button button-primary" type="submit" onclick="return confirm('Confirmar que o veículo foi entregue ao cliente?')">Confirmar entrega realizada</button>
+  </form>
+  {% elif sale.delivered %}
+  <p class="field-help">Entrega real confirmada. O histórico financeiro e a comissão permanecem preservados.</p>
   {% endif %}
 </section>
 <div class="content-grid two-col section-gap">
