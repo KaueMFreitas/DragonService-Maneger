@@ -153,7 +153,7 @@ def settings():
                     raise ValueError
                 set_setting("cycle_start_day", cycle_day)
                 db.session.commit()
-                flash("Dia de início do ciclo mensal atualizado para o financeiro e o operacional.", "success")
+                flash("Dia de início do ciclo financeiro atualizado.", "success")
             except (ValueError, TypeError):
                 db.session.rollback()
                 flash("Informe um dia válido entre 1 e 31.", "danger")
