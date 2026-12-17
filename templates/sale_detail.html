@@ -7,7 +7,7 @@
     <p class="eyebrow">DETALHES DO PEDIDO</p>
     <h1>Pedido #{{ sale.id }}</h1>
     <p class="muted">Criado em {{ sale.created_at.strftime('%d/%m/%Y %H:%M') }} · Responsável: {{ sale.seller.display_name }}</p>
-    {% if sale.status == 'open' %}<span class="status status-pending">Em aberto</span>{% elif sale.status == 'cancelled' %}<span class="status status-cancelled">Cancelado</span>{% elif sale.delivered %}<span class="status status-active">Entregue</span>{% elif job and job.status == 'ready' %}<span class="status status-active">Pronto para entrega</span>{% else %}<span class="status status-sold">Vendido</span>{% endif %}
+    {% if sale.status == 'open' %}<span class="status status-pending">Em aberto</span>{% elif sale.status == 'cancelled' %}<span class="status status-cancelled">Cancelado</span>{% elif sale.delivered %}<span class="status status-active">Entregue</span>{% elif job and job.status == 'ready' %}<span class="status status-ready">Pronto para entrega</span>{% else %}<span class="status status-sold">Vendido</span>{% endif %}
   </div>
   <div class="header-actions">
     <a class="button button-secondary" href="{{ url_for('sales.pdf', sale_id=sale.id) }}">Baixar PDF</a>
@@ -54,36 +54,6 @@
 {% endif %}
 
 {% if sale.status == 'sold' %}
-<div class="content-grid two-col section-gap">
-  <section class="panel">
-    <h2>Pagamentos da venda</h2>
-    <p><span class="status {{ 'status-active' if financial.balance == 0 and sale.total > 0 else 'status-pending' }}">{{ 'Quitado' if financial.balance == 0 and sale.total > 0 else ('Parcial' if financial.net_received > 0 else 'A receber') }}</span></p>
-    <div class="summary-lines">
-      <div><span>Total recebido</span><strong>{{ financial.gross_paid|brl }}</strong></div>
-      <div><span>Total estornado</span><strong>{{ financial.refunded|brl }}</strong></div>
-      <div><span>Recebido líquido</span><strong>{{ financial.net_received|brl }}</strong></div>
-      <div class="summary-total"><span>Saldo a receber</span><strong>{{ financial.balance|brl }}</strong></div>
-    </div>
-    {% if can_edit and financial.balance > 0 %}
-    <form method="POST" action="{{ url_for('sales.update_payment', sale_id=sale.id) }}" class="form-stack compact-form section-gap">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <h3>Registrar recebimento</h3>
-      <label>Valor recebido (R$)</label><input type="number" name="amount" min="0.01" max="{{ financial.balance }}" step="0.01" value="{{ financial.balance }}" required>
-      <label>Forma de pagamento</label>
-      <select name="payment_method" required>
-        <option value="">Selecione</option>
-        <option value="cash">À vista / Dinheiro</option>
-        <option value="pix">Pix</option>
-        <option value="credit">Crédito</option>
-        <option value="debit">Débito</option>
-      </select>
-      <div><label>Parcelas no crédito</label><select name="credit_installments">{% for n in range(1,25) %}<option value="{{ n }}">{{ n }}x</option>{% endfor %}</select></div>
-      <label>Observação (opcional)</label><input type="text" name="notes" maxlength="500" placeholder="Ex.: entrada, parcela 2/3">
-      <button class="button button-primary" type="submit">Adicionar pagamento</button>
-    </form>
-    {% endif %}
-  </section>
-</div>
 <section class="panel section-gap delivery-panel">
   <div class="section-heading"><div><p class="eyebrow">LOGÍSTICA E LIBERAÇÃO</p><h2>Entrega do veículo</h2><p class="muted">Defina o dia previsto de saída e acompanhe a liberação da operação.</p></div>
   {% if sale.delivered %}<span class="status status-active">Entregue</span>{% elif job and job.status == 'ready' %}<span class="status status-ready">Pronto para entrega</span>{% elif job and job.status == 'review' %}<span class="status status-review">Em revisão</span>{% elif job and job.status == 'in_progress' %}<span class="status status-pending">Em preparação</span>{% else %}<span class="status status-pending">Aguardando preparação</span>{% endif %}
@@ -120,7 +90,37 @@
     <p class="field-help">Quando todas as etapas obrigatórias forem concluídas, a operação marcará o veículo como pronto. A partir daí, você poderá solicitar revisão ou confirmar a entrega.</p>
   {% endif %}
 </section>
-{% endif %}
+<div class="content-grid two-col section-gap">
+  <section class="panel">
+    <h2>Pagamentos da venda</h2>
+    <p><span class="status {{ 'status-active' if financial.balance == 0 and sale.total > 0 else 'status-pending' }}">{{ 'Quitado' if financial.balance == 0 and sale.total > 0 else ('Parcial' if financial.net_received > 0 else 'A receber') }}</span></p>
+    <div class="summary-lines">
+      <div><span>Total recebido</span><strong>{{ financial.gross_paid|brl }}</strong></div>
+      <div><span>Total estornado</span><strong>{{ financial.refunded|brl }}</strong></div>
+      <div><span>Recebido líquido</span><strong>{{ financial.net_received|brl }}</strong></div>
+      <div class="summary-total"><span>Saldo a receber</span><strong>{{ financial.balance|brl }}</strong></div>
+    </div>
+    {% if can_edit and financial.balance > 0 %}
+    <form method="POST" action="{{ url_for('sales.update_payment', sale_id=sale.id) }}" class="form-stack compact-form section-gap">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <h3>Registrar recebimento</h3>
+      <label>Valor recebido (R$)</label><input type="number" name="amount" min="0.01" max="{{ financial.balance }}" step="0.01" value="{{ financial.balance }}" required>
+      <label>Forma de pagamento</label>
+      <select name="payment_method" required>
+        <option value="">Selecione</option>
+        <option value="cash">À vista / Dinheiro</option>
+        <option value="pix">Pix</option>
+        <option value="credit">Crédito</option>
+        <option value="debit">Débito</option>
+      </select>
+      <div><label>Parcelas no crédito</label><select name="credit_installments">{% for n in range(1,25) %}<option value="{{ n }}">{{ n }}x</option>{% endfor %}</select></div>
+      <label>Observação (opcional)</label><input type="text" name="notes" maxlength="500" placeholder="Ex.: entrada, parcela 2/3">
+      <button class="button button-primary" type="submit">Adicionar pagamento</button>
+    </form>
+    {% endif %}
+  </section>
+</div>
+
 
 {% if sale.payments or sale.refunds %}
 <section class="panel section-gap">
