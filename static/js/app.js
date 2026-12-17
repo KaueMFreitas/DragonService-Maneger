@@ -128,7 +128,8 @@
         const discount = row.querySelector('input[name="item_discount[]"]');
         const courtesy = row.querySelector(".courtesy-toggle");
         const price = numberValue(priceInput);
-        const gross = price;
+        const quantity = Math.max(1, numberValue(row.querySelector('input[name="quantity[]"]')));
+        const gross = price * quantity;
         const rowDiscount = courtesy && courtesy.checked ? gross : Math.max(0, Math.min(gross, numberValue(discount)));
         subtotal += gross;
         discounts += rowDiscount;
@@ -157,6 +158,7 @@
         hiddenId.value = initial.service_id || "";
         itemId.value = initial.item_id || "";
         row.querySelector('input[name="unit_price[]"]').value = initial.unit_price || 0;
+        row.querySelector('input[name="quantity[]"]').value = initial.quantity || 1;
         row.querySelector('input[name="item_discount[]"]').value = initial.discount_amount || 0;
       }
 
@@ -203,7 +205,7 @@
           const search = row.querySelector(".service-search");
           const price = row.querySelector('input[name="unit_price[]"]');
           const discount = row.querySelector('input[name="item_discount[]"]');
-          if (discount) discount.value = courtesy.checked ? numberValue(price).toFixed(2) : "0";
+          if (discount) discount.value = courtesy.checked ? (numberValue(price) * Math.max(1, numberValue(row.querySelector('input[name="quantity[]"]')))).toFixed(2) : "0";
           recalculate();
         });
       }
