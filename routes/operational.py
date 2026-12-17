@@ -1,4 +1,4 @@
-"""Fluxo operacional de preparação, agenda, serviços extras e entrega."""
+"""Fluxo operacional de preparação, agenda e acompanhamento da entrega."""
 from datetime import date, datetime, time, timedelta
 from sqlalchemy import or_
 from flask import Blueprint, render_template, request, redirect, url_for, flash, abort
