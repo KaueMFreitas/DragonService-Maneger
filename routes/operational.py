@@ -66,16 +66,19 @@ def index():
         OperationalJob.scheduled_at >= datetime.combine(start, time.min),
         OperationalJob.scheduled_at < datetime.combine(end, time.min))
     pending_query = OperationalJob.query.join(Sale).filter(
-        Sale.status == "sold", OperationalJob.status != "delivered")
+        Sale.status == "sold", OperationalJob.status.notin_(("ready", "delivered")))
+    ready_query = OperationalJob.query.join(Sale).filter(Sale.status == "sold", OperationalJob.status == "ready")
     if current_user.role == "vendedor":
         query = query.filter(Sale.seller_id == current_user.id)
         pending_query = pending_query.filter(Sale.seller_id == current_user.id)
+        ready_query = ready_query.filter(Sale.seller_id == current_user.id)
     if current_user.is_operational and not current_user.is_admin:
         query = query.filter(or_(OperationalJob.responsible_id == current_user.id, OperationalJob.responsible_id.is_(None)))
         pending_query = pending_query.filter(or_(OperationalJob.responsible_id == current_user.id, OperationalJob.responsible_id.is_(None)))
+        ready_query = ready_query.filter(or_(OperationalJob.responsible_id == current_user.id, OperationalJob.responsible_id.is_(None)))
     jobs = query.order_by(OperationalJob.scheduled_at).all()
     pending = pending_query.order_by(Sale.delivery_date.asc(), Sale.id.desc()).all()
-    ready_jobs = pending_query.filter(OperationalJob.status == "ready").order_by(Sale.delivery_date.asc(), OperationalJob.ready_at.asc()).all()
+    ready_jobs = ready_query.order_by(Sale.delivery_date.asc(), OperationalJob.ready_at.asc()).all()
 
     operators = User.query.filter_by(role="operador", active=True).order_by(User.full_name).all()
     metric_query = OperationalJob.query.join(Sale).filter(Sale.status == "sold")
