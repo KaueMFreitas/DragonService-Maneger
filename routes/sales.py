@@ -425,14 +425,9 @@ def detail(sale_id):
     if order.status == "sold" and job is None:
         job = ensure_operational_job(order, current_user.id)
         db.session.commit()
-    approved_extras = []
-    if order.status == "sold":
-        from models import ExtraServiceRequest
-        approved_extras = ExtraServiceRequest.query.filter_by(sale_id=order.id, status="approved").order_by(ExtraServiceRequest.decided_at).all()
     return render_template(
         "sale_detail.html", sale=order, can_edit=can_manage_order(order),
         sellers=sellers, financial=sale_amounts(order), job=job,
-        approved_extras=approved_extras,
     )
 
 
