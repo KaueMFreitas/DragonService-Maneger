@@ -7,6 +7,7 @@ from sqlalchemy import func
 from models import db, Sale, SalePayment, SaleRefund, SaleItem, User
 from services.financials import sale_amounts, build_monthly_chart_data
 from utils import money, admin_required
+from services.settings import get_setting
 
 bp = Blueprint("finance", __name__, url_prefix="/financeiro")
 
@@ -27,10 +28,17 @@ def index():
 
     total_sold = sum((money(s.total) for s in sales), Decimal("0.00"))
     today = date.today()
-    month_start = today.replace(day=1)
+    try:
+        cycle_start = date.fromisoformat(get_setting("financial_cycle_start") or today.replace(day=1).isoformat())
+        cycle_end = date.fromisoformat(get_setting("financial_cycle_end") or today.isoformat())
+        if cycle_start > cycle_end:
+            raise ValueError
+    except ValueError:
+        cycle_start, cycle_end = today.replace(day=1), today
+    month_start = cycle_start
     month_sales = [
         sale for sale in sales
-        if (sale.sold_at.date() if sale.sold_at else sale.purchase_date) >= month_start
+        if cycle_start <= (sale.sold_at.date() if sale.sold_at else sale.purchase_date) <= cycle_end
     ]
     sales_total_month = sum((money(s.total) for s in month_sales), Decimal("0.00"))
 
@@ -42,9 +50,10 @@ def index():
         Decimal("0.00"),
     )
 
-    month_start_dt = datetime.combine(month_start, datetime.min.time())
-    payment_query = SalePayment.query.join(Sale).filter(SalePayment.paid_at >= month_start_dt)
-    refund_query = SaleRefund.query.join(Sale).filter(SaleRefund.refunded_at >= month_start_dt)
+    cycle_start_dt = datetime.combine(cycle_start, datetime.min.time())
+    cycle_end_dt = datetime.combine(cycle_end + __import__("datetime").timedelta(days=1), datetime.min.time())
+    payment_query = SalePayment.query.join(Sale).filter(SalePayment.paid_at >= cycle_start_dt, SalePayment.paid_at < cycle_end_dt)
+    refund_query = SaleRefund.query.join(Sale).filter(SaleRefund.refunded_at >= cycle_start_dt, SaleRefund.refunded_at < cycle_end_dt)
     if not current_user.is_admin:
         payment_query = payment_query.filter(Sale.seller_id == current_user.id)
         refund_query = refund_query.filter(Sale.seller_id == current_user.id)
@@ -105,7 +114,7 @@ def index():
         commission_due=commission_due, top_services=top_services,
         seller_commissions=seller_commissions,
         commission_orders=commission_orders, chart_data=chart_data,
-        sale_financials=financial_by_sale,
+        sale_financials=financial_by_sale, cycle_start=cycle_start, cycle_end=cycle_end,
     )
 
 
