@@ -125,6 +125,7 @@ class SaleReopenRequest(db.Model):
     requested_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     reviewed_at = db.Column(db.DateTime, nullable=True)
     applied_at = db.Column(db.DateTime, nullable=True)
+    was_delivered = db.Column(db.Boolean, nullable=False, default=False)
 
     sale = db.relationship("Sale", back_populates="reopen_requests")
     requested_by = db.relationship("User", foreign_keys=[requested_by_id])
