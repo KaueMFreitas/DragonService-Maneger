@@ -247,8 +247,8 @@ def _save_order_from_form(order=None, commit=True):
     order.total = total
     order.notes = request.form.get("notes", "").strip() or None
 
-    # A comissão não é recalculada na edição do pedido.
-    # Ela só é adquirida pelo lançamento de pagamento que quita a venda.
+    # Pedidos em aberto ainda não têm comissão adquirida. Em ajustes autorizados
+    # de vendas, a rota de edição atualiza o estado financeiro e registra a auditoria.
 
     kept_objects = []
     for line in lines:
