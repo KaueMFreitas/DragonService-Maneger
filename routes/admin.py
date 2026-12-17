@@ -36,7 +36,7 @@ def users():
                 flash("Informe o nome completo do funcionário.", "danger")
             elif not username:
                 flash("Informe o usuário de acesso.", "danger")
-            elif role not in ("admin", "vendedor", "operador"):
+            elif role not in ("admin", "vendedor"):
                 flash("Perfil inválido.", "danger")
             elif User.query.filter_by(username=username).first():
                 flash("Esse nome de usuário já existe.", "danger")
@@ -60,7 +60,7 @@ def users():
         elif action == "update_role":
             target = db.session.get(User, request.form.get("user_id", type=int))
             role = request.form.get("role")
-            if not target or role not in ("admin", "vendedor", "operador"):
+            if not target or role not in ("admin", "vendedor"):
                 flash("Usuário ou perfil inválido.", "danger")
             elif target.id == current_user.id and role != "admin":
                 flash("Você não pode retirar seu próprio acesso administrativo.", "danger")
@@ -76,7 +76,7 @@ def users():
             elif target.id == current_user.id:
                 flash("Você não pode desativar sua própria conta.", "danger")
             else:
-                target.active = not target.active
+                target.active = False if target.is_operational else not target.active
                 db.session.commit()
                 flash("Situação da conta atualizada.", "success")
 
@@ -113,7 +113,7 @@ def edit_user(user_id):
         duplicate_cpf = User.query.filter(User.cpf == cpf, User.id != target.id).first() if cpf else None
         if not full_name or not username:
             flash("Nome completo e usuário de acesso são obrigatórios.", "danger")
-        elif role not in ("admin", "vendedor", "operador"):
+        elif role not in ("admin", "vendedor"):
             flash("Perfil inválido.", "danger")
         elif duplicate_username:
             flash("Esse nome de usuário já está sendo utilizado.", "danger")
@@ -128,7 +128,7 @@ def edit_user(user_id):
             target.email = email
             target.cpf = cpf
             target.role = role
-            target.active = request.form.get("active") == "on"
+            target.active = request.form.get("active") == "on" and not target.is_operational
             if target.id == current_user.id:
                 target.active = True
             try:
