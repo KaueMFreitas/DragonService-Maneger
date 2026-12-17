@@ -47,7 +47,7 @@
 
   <section class="panel form-panel">
     <div class="section-heading">
-      <div><h2>Serviços do pedido</h2><p class="muted">Pesquise cada serviço pelo nome. É possível substituir, remover ou acrescentar serviços antes/depois da venda (até o pagamento da comissão).</p></div>
+      <div><h2>Serviços do pedido</h2><p class="muted">Pesquise cada serviço pelo nome. Marque Cortesia quando o serviço for concedido sem cobrança; o valor integral será registrado como cortesia, separado de descontos comerciais.</p></div>
       <button type="button" class="button button-secondary" id="add-service-row">+ Adicionar serviço</button>
     </div>
     <div id="service-rows" class="service-rows"></div>
@@ -61,7 +61,8 @@
           <div class="autocomplete-results service-results"></div>
         </div>
         <div class="field quantity-field"><label>Qtd.</label><input name="quantity[]" type="number" min="1" max="100" value="1" required></div>
-        <div class="field discount-field"><label>Desconto (R$)</label><input name="item_discount[]" type="number" min="0" step="0.01" value="0"></div>
+        <div class="field discount-field"><label>Desconto comercial (R$)</label><input name="item_discount[]" type="number" min="0" step="0.01" value="0"></div>
+        <div class="field courtesy-field"><label class="checkbox-label"><input type="checkbox" name="item_courtesy[]" value="1"> Cortesia</label><input name="courtesy_reason[]" type="text" maxlength="500" placeholder="Motivo da cortesia" class="courtesy-reason" disabled></div>
         <div class="line-preview"><small>Total da linha</small><strong>R$ 0,00</strong></div>
         <button type="button" class="remove-row" aria-label="Remover serviço">×</button>
       </div>
