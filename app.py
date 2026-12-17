@@ -140,6 +140,8 @@ def migrate_legacy_database():
                 connection.execute(text("UPDATE user SET role='admin' WHERE id=(SELECT MIN(id) FROM user)"))
             if "active" not in columns:
                 connection.execute(text("ALTER TABLE user ADD COLUMN active BOOLEAN NOT NULL DEFAULT 1"))
+            if "can_manage_reopens" not in columns:
+                connection.execute(text("ALTER TABLE user ADD COLUMN can_manage_reopens BOOLEAN NOT NULL DEFAULT 0"))
             if "must_change_password" not in columns:
                 connection.execute(text("ALTER TABLE user ADD COLUMN must_change_password BOOLEAN NOT NULL DEFAULT 0"))
             if "profile_photo" not in columns:
