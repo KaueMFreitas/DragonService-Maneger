@@ -90,7 +90,7 @@ def index():
     today_start = datetime.combine(date.today(), time.min)
     tomorrow_start = today_start + timedelta(days=1)
     metrics = {
-        "pending": metric_query.filter(OperationalJob.status.notin_(("ready", "delivered"))).count(),
+        "pending": metric_query.filter_by(status="queued").count(),
         "in_progress": metric_query.filter_by(status="in_progress").count(),
         "review": metric_query.filter_by(status="review").count(),
         "ready": metric_query.filter_by(status="ready").count(),
