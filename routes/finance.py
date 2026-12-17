@@ -7,7 +7,7 @@ from sqlalchemy import func
 from models import db, Sale, SalePayment, SaleRefund, SaleItem, User
 from services.financials import sale_amounts, build_monthly_chart_data
 from utils import money, admin_required
-from services.settings import get_setting
+from services.settings import get_cycle_period
 
 bp = Blueprint("finance", __name__, url_prefix="/financeiro")
 
@@ -27,14 +27,7 @@ def index():
     all_sales = all_query.all()
 
     total_sold = sum((money(s.total) for s in sales), Decimal("0.00"))
-    today = date.today()
-    try:
-        cycle_start = date.fromisoformat(get_setting("financial_cycle_start") or today.replace(day=1).isoformat())
-        cycle_end = date.fromisoformat(get_setting("financial_cycle_end") or today.isoformat())
-        if cycle_start > cycle_end:
-            raise ValueError
-    except ValueError:
-        cycle_start, cycle_end = today.replace(day=1), today
+    cycle_start, cycle_end = get_cycle_period()
     month_start = cycle_start
     month_sales = [
         sale for sale in sales
