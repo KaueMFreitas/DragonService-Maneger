@@ -137,8 +137,14 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 
 /* Linhas de serviços na venda. */
 .service-rows { display: grid; gap: 10px; }
-.service-row { display: grid; grid-template-columns: 1fr 65px; gap: 9px; align-items: end; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: #171a1e; }
-.service-choice { grid-column: 1 / -1; }
+.service-row { display: grid; grid-template-columns: minmax(0,1fr) 72px; gap: 10px; align-items: end; padding: 14px; border-radius: 10px; border: 1px solid var(--border); background: #171a1e; }
+.service-choice { grid-column: 1 / -1; min-width: 0; }
+.courtesy-field { min-width: 110px; }
+.courtesy-field .checkbox-label { min-height: 42px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.courtesy-field input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--orange); }
+.service-row .field { min-width: 0; }
+.service-row .field input { width: 100%; min-width: 0; }
+.service-row .line-preview { min-width: 90px; }
 .quantity-field input,.discount-field input { min-width: 0; }
 .line-preview { grid-column: 1 / 2; display: grid; gap: 3px; padding: 3px 0; }
 .line-preview small { color: var(--muted); font-size: 9px; }
@@ -203,7 +209,7 @@ h2 { font-size: 18px; margin-bottom: 14px; }
   .welcome-logo { width: 88px; height: 88px; }
   .form-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .span-2 { grid-column: span 2; }
-  .service-row { grid-template-columns: minmax(180px,2fr) 75px minmax(115px,1fr) 100px 36px; }
+  .service-row { grid-template-columns: minmax(220px,2fr) 72px minmax(150px,1.2fr) 112px minmax(95px,.7fr) 36px; }
   .service-choice { grid-column: auto; }
   .line-preview { grid-column: auto; }
   .settings-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
