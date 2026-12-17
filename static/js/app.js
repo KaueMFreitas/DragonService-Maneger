@@ -135,9 +135,9 @@
         discounts += rowDiscount;
         const lineLabel = row.querySelector(".line-preview strong");
         if (lineLabel) lineLabel.textContent = formatBRL(Math.max(0, gross - rowDiscount));
-        if (discount) { discount.max = gross.toFixed(2); discount.disabled = !!(courtesy && courtesy.checked); if (courtesy && courtesy.checked) discount.value = gross.toFixed(2); }
+        if (discount) { discount.max = gross.toFixed(2); discount.readOnly = !!(courtesy && courtesy.checked); if (courtesy && courtesy.checked) discount.value = gross.toFixed(2); }
         const reason = row.querySelector(".courtesy-reason");
-        if (reason) { reason.disabled = !(courtesy && courtesy.checked); reason.required = !!(courtesy && courtesy.checked); }
+        if (reason) { reason.readOnly = !(courtesy && courtesy.checked); reason.required = !!(courtesy && courtesy.checked); }
       });
       const beforeGeneral = Math.max(0, subtotal - discounts);
       const globalDiscount = Math.max(0, Math.min(beforeGeneral, numberValue(globalDiscountInput)));
