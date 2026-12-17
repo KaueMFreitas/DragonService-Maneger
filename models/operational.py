@@ -50,24 +50,6 @@ class OperationalEvent(db.Model):
     job = db.relationship("OperationalJob", back_populates="events")
     actor = db.relationship("User")
 
-class ExtraServiceRequest(db.Model):
-    __tablename__ = "extra_service_request"
-    id = db.Column(db.Integer, primary_key=True)
-    sale_id = db.Column(db.Integer, db.ForeignKey("sale.id", ondelete="RESTRICT"), nullable=False, index=True)
-    service_id = db.Column(db.Integer, db.ForeignKey("service.id", ondelete="SET NULL"))
-    service_name = db.Column(db.String(160), nullable=False)
-    reason = db.Column(db.Text, nullable=False)
-    status = db.Column(db.String(20), nullable=False, default="pending", index=True)
-    requested_by_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"))
-    decided_by_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"))
-    decision_note = db.Column(db.Text)
-    decided_at = db.Column(db.DateTime)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
-    sale = db.relationship("Sale")
-    service = db.relationship("Service")
-    requested_by = db.relationship("User", foreign_keys=[requested_by_id])
-    decided_by = db.relationship("User", foreign_keys=[decided_by_id])
-
 class OperationalNotification(db.Model):
     __tablename__ = "operational_notification"
     id = db.Column(db.Integer, primary_key=True)
