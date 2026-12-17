@@ -155,6 +155,14 @@ def migrate_legacy_database():
                 connection.execute(text("ALTER TABLE user ADD COLUMN cpf VARCHAR(20)"))
             connection.execute(text("UPDATE user SET full_name=username WHERE full_name IS NULL OR full_name=''"))
 
+    if "extra_service_request" in tables:
+        extra_columns = {c["name"] for c in inspector.get_columns("extra_service_request")}
+        if "service_id" not in extra_columns:
+            with db.engine.begin() as connection:
+                connection.execute(text(
+                    "ALTER TABLE extra_service_request ADD COLUMN service_id INTEGER"
+                ))
+
     if "sale" in tables:
         sale_columns = {c["name"] for c in inspector.get_columns("sale")}
         with db.engine.begin() as connection:
@@ -366,18 +374,15 @@ def create_app():
             logout_user()
             return redirect(url_for("auth.login"))
         if current_user.is_authenticated and current_user.is_operational and not current_user.is_admin:
-            allowed_operator = {
-                "operational.index", "operational.detail", "operational.schedule",
-                "operational.task_status", "operational.add_task", "operational.ready",
-                "operational.deliver", "operational.extra_request", "operational.read_notification",
+            # Operador consulta clientes, veículos e pedidos, mas não cria nem altera cadastros.
+            allowed_get = {
+                "customers.list_customers", "customers.detail",
+                "sales.list_sales", "sales.detail",
+                "operational.index", "operational.detail",
                 "profile.account", "profile.change_password", "profile.profile_photo",
                 "auth.logout", "static",
             }
-            if request.endpoint not in allowed_operator:
-                abort(403)
-        if current_user.is_authenticated and current_user.role == "operador" and not current_user.is_admin:
-            allowed_operator = {"operational.index", "operational.detail", "operational.schedule", "operational.task_status", "operational.add_task", "operational.ready", "operational.deliver", "operational.extra_request", "operational.read_notification", "profile.account", "profile.change_password", "profile.profile_photo", "auth.logout", "static"}
-            if request.endpoint not in allowed_operator:
+            if request.endpoint not in allowed_get or request.method != "GET":
                 abort(403)
         if current_user.is_authenticated and current_user.must_change_password:
             allowed = {"profile.change_password", "profile.profile_photo", "auth.logout", "static"}
