@@ -382,7 +382,8 @@ def create_app():
                 "profile.account", "profile.change_password", "profile.profile_photo",
                 "auth.logout", "static",
             }
-            if request.endpoint not in allowed_get or request.method != "GET":
+            own_notification_read = request.endpoint == "operational.read_notification" and request.method == "POST"
+            if not own_notification_read and (request.endpoint not in allowed_get or request.method != "GET"):
                 abort(403)
         if current_user.is_authenticated and current_user.must_change_password:
             allowed = {"profile.change_password", "profile.profile_photo", "auth.logout", "static"}
