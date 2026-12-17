@@ -224,3 +224,13 @@ def read_notification(notification_id):
     if item.recipient_id != current_user.id: abort(403)
     item.read_at = datetime.utcnow(); db.session.commit()
     return redirect(url_for("operational.index"))
+
+
+@bp.route("/notificacoes/limpar", methods=["POST"])
+@login_required
+def clear_notifications():
+    guard()
+    OperationalNotification.query.filter_by(recipient_id=current_user.id).delete(synchronize_session=False)
+    db.session.commit()
+    flash("Notificações limpas.", "success")
+    return redirect(request.referrer or url_for("operational.index"))
