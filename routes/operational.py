@@ -5,6 +5,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import login_required, current_user
 from models import db, Sale, User, Service, OperationalJob, OperationalTask, ExtraServiceRequest, OperationalNotification
 from services.operational import ensure_operational_job, record_event, notify_user
+from services.settings import get_setting
 
 bp = Blueprint("operational", __name__, url_prefix="/operacional")
 
@@ -86,16 +87,25 @@ def index():
     metric_query = OperationalJob.query.join(Sale).filter(Sale.status == "sold")
     if current_user.role == "vendedor":
         metric_query = metric_query.filter(Sale.seller_id == current_user.id)
+    today = date.today()
+    try:
+        cycle_start = date.fromisoformat(get_setting("operational_cycle_start") or today.replace(day=1).isoformat())
+        cycle_end = date.fromisoformat(get_setting("operational_cycle_end") or today.isoformat())
+        if cycle_start > cycle_end:
+            raise ValueError
+    except ValueError:
+        cycle_start, cycle_end = today.replace(day=1), today
     metrics = {
         "pending": metric_query.filter(OperationalJob.status.notin_(("ready", "delivered"))).count(),
         "ready": metric_query.filter_by(status="ready").count(),
         "delivered": metric_query.filter(
-            OperationalJob.delivered_at >= datetime.combine(start, time.min),
-            OperationalJob.delivered_at < datetime.combine(end, time.min)).count(),
+            OperationalJob.delivered_at >= datetime.combine(cycle_start, time.min),
+            OperationalJob.delivered_at < datetime.combine(cycle_end + timedelta(days=1), time.min)).count(),
     }
     return render_template("operational/index.html", jobs=jobs, pending=pending, extras=extras,
         notifications=notifications, unread_count=unread_count, operators=operators,
         selected=selected, mode=mode, start=start, end=end, metrics=metrics,
+        cycle_start=cycle_start, cycle_end=cycle_end,
         can_operate=current_user.is_admin or current_user.is_operational)
 
 
