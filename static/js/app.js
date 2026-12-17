@@ -126,7 +126,7 @@
         const search = row.querySelector(".service-search");
         const qty = row.querySelector('input[name="quantity[]"]');
         const discount = row.querySelector('input[name="item_discount[]"]');
-        const courtesy = row.querySelector('input[name="item_courtesy[]"]');
+        const courtesy = row.querySelector(".courtesy-toggle");
         const price = numberValue({ value: search ? search.dataset.price : "0" });
         const quantity = Math.max(1, Math.min(100, numberValue(qty)));
         const gross = price * quantity;
@@ -195,10 +195,13 @@
         field.addEventListener("input", recalculate);
         field.addEventListener("change", recalculate);
       });
-      const courtesy = row.querySelector('input[name="item_courtesy[]"]');
+      const courtesy = row.querySelector(".courtesy-toggle");
+      const courtesyValue = row.querySelector(".courtesy-value");
       if (courtesy) {
         courtesy.checked = !!(initial && initial.is_courtesy);
+        if (courtesyValue) courtesyValue.value = courtesy.checked ? "1" : "0";
         courtesy.addEventListener("change", function () {
+          if (courtesyValue) courtesyValue.value = courtesy.checked ? "1" : "0";
           const search = row.querySelector(".service-search");
           const qty = row.querySelector('input[name="quantity[]"]');
           const discount = row.querySelector('input[name="item_discount[]"]');
