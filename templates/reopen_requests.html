@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Solicitações de reabertura | DragonServiceManeger{% endblock %}
+{% block content %}
+<header class="page-header">
+  <p class="eyebrow">GESTÃO COMERCIAL</p>
+  <h1>Solicitações de reabertura</h1>
+  <p class="muted">Analise os pedidos de ajuste. A aprovação devolve o pedido para Vendido e libera uma edição autorizada.</p>
+</header>
+<section class="panel">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Pedido</th><th>Cliente</th><th>Vendedor</th><th>Solicitação</th><th>Data</th><th>Situação</th><th>Decisão</th></tr></thead>
+      <tbody>
+      {% for item in reopen_requests %}
+        <tr>
+          <td><a class="table-action" href="{{ url_for('sales.detail', sale_id=item.sale_id) }}">#{{ item.sale_id }}</a></td>
+          <td>{{ item.sale.customer.full_name }}</td>
+          <td>{{ item.sale.seller.display_name }}</td>
+          <td>{{ item.reason }}{% if item.decision_note %}<small class="table-sub">Observação: {{ item.decision_note }}</small>{% endif %}</td>
+          <td>{{ item.requested_at.strftime('%d/%m/%Y %H:%M') }}</td>
+          <td>
+            {% if item.status == 'pending' %}<span class="status status-pending">Pendente</span>
+            {% elif item.status == 'approved' %}<span class="status status-active">Aprovada</span>
+            {% else %}<span class="status status-cancelled">Recusada</span>{% endif %}
+            {% if item.applied_at %}<small class="table-sub">Ajuste realizado em {{ item.applied_at.strftime('%d/%m/%Y %H:%M') }}</small>{% elif item.status == 'approved' %}<small class="table-sub">Aguardando ajuste</small>{% endif %}
+          </td>
+          <td>
+            {% if item.status == 'pending' %}
+            <form method="POST" action="{{ url_for('sales.decide_reopen', request_id=item.id) }}" class="form-stack compact-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="text" name="decision_note" maxlength="500" placeholder="Observação (opcional)">
+              <div class="action-stack">
+                <button class="button button-small button-primary" name="decision" value="approve" type="submit">Aprovar</button>
+                <button class="button button-small button-quiet" name="decision" value="reject" type="submit">Recusar</button>
+              </div>
+            </form>
+            {% elif item.reviewed_by %}<small>{{ item.reviewed_by.display_name }}</small>{% else %}—{% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="empty-cell">Ainda não existem solicitações de reabertura.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
