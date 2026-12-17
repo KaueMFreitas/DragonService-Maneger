@@ -166,6 +166,11 @@ def task_status(task_id):
     task.status = status
     if status == "in_progress" and job.status in ("queued", "review"):
         job.status = "in_progress"
+    if status != "done" and job.status == "ready":
+        job.status = "in_progress"
+        job.ready_at = None
+        notify_user(job.sale.seller_id, job.sale_id, "Preparação reaberta",
+            f"A etapa {task.title} foi reaberta no pedido #{job.sale_id}. O veículo não está mais pronto para entrega.", "warning")
     task.completed_by_id = current_user.id if status == "done" else None
     task.completed_at = datetime.utcnow() if status == "done" else None
     job.updated_by_id = current_user.id
@@ -205,6 +210,8 @@ def ready(sale_id):
         flash(f"Não foi possível liberar. Etapas obrigatórias pendentes: {names}.", "danger")
     elif job.status == "delivered":
         flash("O veículo já foi entregue.", "warning")
+    elif job.status == "ready":
+        flash("O veículo já está marcado como pronto para entrega.", "info")
     else:
         job.status = "ready"; job.ready_at = datetime.utcnow(); job.updated_by_id = current_user.id
         record_event(job, current_user.id, "ready", "Veículo pronto para entrega.")
@@ -273,4 +280,4 @@ def read_notification(notification_id):
     item = db.get_or_404(OperationalNotification, notification_id)
     if item.recipient_id != current_user.id: abort(403)
     item.read_at = datetime.utcnow(); db.session.commit()
-    return redirect(request.referrer or url_for("operational.index"))
+    return redirect(url_for("operational.index"))
