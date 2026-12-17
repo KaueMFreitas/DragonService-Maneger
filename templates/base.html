@@ -14,15 +14,15 @@
 {% if current_user.is_authenticated %}
 <div class="app-shell">
     <aside class="sidebar">
-        <a class="brand" href="{{ url_for('dashboard.index') }}">
+        <a class="brand" href="{{ url_for('operational.index') if current_user.is_operational else url_for('dashboard.index') }}">
             <img src="{{ url_for('static', filename='img/dragonservice-logo.png') }}" alt="DragonService" class="brand-logo">
             <span><strong>DragonService</strong><small>MANEGER</small></span>
         </a>
         <nav class="navigation" aria-label="Menu principal">
-            <a href="{{ url_for('dashboard.index') }}">Painel</a>
+            {% if not current_user.is_operational %}<a href="{{ url_for('dashboard.index') }}">Painel</a>{% endif %}
             <a href="{{ url_for('customers.list_customers') }}">Clientes</a>
             <a href="{{ url_for('sales.list_sales') }}">Pedidos</a>
-            <a href="{{ url_for('finance.index') }}">Financeiro</a>
+            {% if not current_user.is_operational %}<a href="{{ url_for('finance.index') }}">Financeiro</a>{% endif %}
             {% if current_user.is_admin or current_user.is_operational or current_user.role == "vendedor" %}<a href="{{ url_for('operational.index') }}">Operacional</a>{% endif %}
             {% if current_user.is_admin %}
             <a href="{{ url_for('admin.settings') }}">Configurações</a>
