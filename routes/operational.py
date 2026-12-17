@@ -76,13 +76,6 @@ def index():
     jobs = query.order_by(OperationalJob.scheduled_at).all()
     pending = pending_query.order_by(Sale.delivery_date.asc(), Sale.id.desc()).all()
 
-    extras_query = ExtraServiceRequest.query.filter_by(status="pending")
-    if current_user.role == "vendedor":
-        extras_query = extras_query.join(Sale).filter(Sale.seller_id == current_user.id)
-    extras = extras_query.order_by(ExtraServiceRequest.created_at).all()
-    notifications = OperationalNotification.query.filter_by(recipient_id=current_user.id).order_by(
-        OperationalNotification.created_at.desc()).limit(25).all()
-    unread_count = OperationalNotification.query.filter_by(recipient_id=current_user.id, read_at=None).count()
     operators = User.query.filter_by(role="operador", active=True).order_by(User.full_name).all()
     metric_query = OperationalJob.query.join(Sale).filter(Sale.status == "sold")
     if current_user.role == "vendedor":
@@ -102,8 +95,7 @@ def index():
             OperationalJob.delivered_at >= datetime.combine(cycle_start, time.min),
             OperationalJob.delivered_at < datetime.combine(cycle_end + timedelta(days=1), time.min)).count(),
     }
-    return render_template("operational/index.html", jobs=jobs, pending=pending, extras=extras,
-        notifications=notifications, unread_count=unread_count, operators=operators,
+    return render_template("operational/index.html", jobs=jobs, pending=pending, operators=operators,
         selected=selected, mode=mode, start=start, end=end, metrics=metrics,
         cycle_start=cycle_start, cycle_end=cycle_end,
         can_operate=current_user.is_admin or current_user.is_operational)
@@ -115,11 +107,8 @@ def detail(sale_id):
     guard()
     sale, job = get_job(sale_id)
     assigned(job)
-    requests = ExtraServiceRequest.query.filter_by(sale_id=sale.id).order_by(ExtraServiceRequest.created_at.desc()).all()
-    services = Service.query.filter_by(active=True).order_by(Service.name).all()
     operators = User.query.filter_by(role="operador", active=True).order_by(User.full_name).all()
-    return render_template("operational/detail.html", sale=sale, job=job, requests=requests,
-        services=services, operators=operators,
+    return render_template("operational/detail.html", sale=sale, job=job, operators=operators,
         can_operate=current_user.is_admin or current_user.is_operational)
 
 
