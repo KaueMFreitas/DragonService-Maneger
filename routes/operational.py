@@ -111,8 +111,6 @@ def task_status(task_id):
     status = request.form.get("status")
     if status not in ("pending", "in_progress", "done"):
         abort(400)
-    if status == "done":
-        unfinished_others = [t for t in job.tasks if t.id != task.id and t.required and t.status != "done"]
     task.status = status
     if status == "in_progress" and job.status == "queued":
         job.status = "in_progress"
@@ -135,6 +133,8 @@ def add_task(sale_id):
     else:
         db.session.add(OperationalTask(job_id=job.id, title=title, position=len(job.tasks)+1,
             required=request.form.get("required") == "on", created_by_id=current_user.id))
+        if job.status == "queued":
+            job.status = "in_progress"
         record_event(job, current_user.id, "task_added", f'Etapa "{title}" adicionada.')
         db.session.commit()
         flash("Etapa adicionada.", "success")
