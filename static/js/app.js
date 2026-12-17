@@ -124,12 +124,11 @@
       let discounts = 0;
       serviceRows.querySelectorAll(".service-row").forEach(function (row) {
         const search = row.querySelector(".service-search");
-        const qty = row.querySelector('input[name="quantity[]"]');
+        const priceInput = row.querySelector('input[name="unit_price[]"]');
         const discount = row.querySelector('input[name="item_discount[]"]');
         const courtesy = row.querySelector(".courtesy-toggle");
-        const price = numberValue({ value: search ? search.dataset.price : "0" });
-        const quantity = Math.max(1, Math.min(100, numberValue(qty)));
-        const gross = price * quantity;
+        const price = numberValue(priceInput);
+        const gross = price;
         const rowDiscount = courtesy && courtesy.checked ? gross : Math.max(0, Math.min(gross, numberValue(discount)));
         subtotal += gross;
         discounts += rowDiscount;
@@ -157,7 +156,7 @@
         search.dataset.price = initial.unit_price || "0";
         hiddenId.value = initial.service_id || "";
         itemId.value = initial.item_id || "";
-        row.querySelector('input[name="quantity[]"]').value = initial.quantity || 1;
+        row.querySelector('input[name="unit_price[]"]').value = initial.unit_price || 0;
         row.querySelector('input[name="item_discount[]"]').value = initial.discount_amount || 0;
       }
 
@@ -176,6 +175,7 @@
             showResults(results, services, function (service) {
               search.value = service.name;
               search.dataset.price = service.price;
+              row.querySelector('input[name="unit_price[]"]').value = service.price;
               selectedLabel = service.name;
               hiddenId.value = service.id;
               recalculate();
@@ -189,7 +189,7 @@
       search.addEventListener("blur", function () {
         window.setTimeout(function () { clearResults(results); }, 180);
       });
-      row.querySelectorAll('input[name="quantity[]"], input[name="item_discount[]"]').forEach(function (field) {
+      row.querySelectorAll('input[name="unit_price[]"], input[name="item_discount[]"]').forEach(function (field) {
         field.addEventListener("input", recalculate);
         field.addEventListener("change", recalculate);
       });
@@ -201,9 +201,9 @@
         courtesy.addEventListener("change", function () {
           if (courtesyValue) courtesyValue.value = courtesy.checked ? "1" : "0";
           const search = row.querySelector(".service-search");
-          const qty = row.querySelector('input[name="quantity[]"]');
+          const price = row.querySelector('input[name="unit_price[]"]');
           const discount = row.querySelector('input[name="item_discount[]"]');
-          if (discount) discount.value = courtesy.checked ? (numberValue({value: search.dataset.price}) * numberValue(qty)).toFixed(2) : "0";
+          if (discount) discount.value = courtesy.checked ? numberValue(price).toFixed(2) : "0";
           recalculate();
         });
       }
