@@ -73,7 +73,7 @@ def _initial_form_context(order=None, form_data=None):
                 "service_id": sid,
                 "service_name": label or (existing.service_name if existing else service.name if service else ""),
                 "unit_price": prices[index] if index < len(prices) else str(existing.unit_price if existing else service.price if service else 0),
-                "quantity": str(existing.quantity if existing else 1),
+                "quantity": str(existing.quantity if existing and ((sid and str(existing.service_id or "") == sid) or (not sid and not existing.service_id and label == existing.service_name)) else 1),
                 "discount_amount": discounts[index] if index < len(discounts) else "0",
                 "is_courtesy": index < len(courtesies) and courtesies[index] in ("1", "on", "true"),
             })
