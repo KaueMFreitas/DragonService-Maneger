@@ -10,7 +10,7 @@ from flask_login import current_user, logout_user
 from sqlalchemy import inspect, text
 
 from extensions import db, login_manager, csrf
-from models import User
+from models import User, OperationalNotification
 from routes.auth import bp as auth_bp
 from routes.profile import bp as profile_bp
 from routes.dashboard import bp as dashboard_bp
@@ -391,7 +391,20 @@ def create_app():
 
     @app.context_processor
     def inject_globals():
-        return {"current_year": __import__("datetime").date.today().year}
+        if current_user.is_authenticated:
+            notices = OperationalNotification.query.filter_by(
+                recipient_id=current_user.id
+            ).order_by(OperationalNotification.created_at.desc()).limit(8).all()
+            unread = OperationalNotification.query.filter_by(
+                recipient_id=current_user.id, read_at=None
+            ).count()
+        else:
+            notices, unread = [], 0
+        return {
+            "current_year": __import__("datetime").date.today().year,
+            "global_notifications": notices,
+            "global_unread_count": unread,
+        }
 
     @app.template_filter("brl")
     def brl_filter(value):
