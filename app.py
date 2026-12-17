@@ -431,7 +431,7 @@ def create_app():
         if current_user.is_authenticated and current_user.is_operational and not current_user.is_admin:
             # Operador consulta clientes, veículos e pedidos, mas não cria nem altera cadastros.
             allowed_read = {
-                "customers.list_customers", "customers.detail",
+                "customers.list_customers", "customers.detail", "dashboard.index",
                 "sales.list_sales", "sales.detail",
                 "operational.index", "operational.detail",
                 "profile.account", "profile.profile_photo", "static",
@@ -439,7 +439,7 @@ def create_app():
             allowed_account_actions = {"profile.change_password", "auth.logout"}
             allowed_operational_actions = {
                 "operational.schedule", "operational.task_status",
-                "operational.add_task", "operational.ready", "operational.extra_request",
+                "operational.add_task", "operational.ready",
             }
             own_notification_read = request.endpoint == "operational.read_notification" and request.method == "POST"
             allowed_read_request = request.endpoint in allowed_read and request.method == "GET"
