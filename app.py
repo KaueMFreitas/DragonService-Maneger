@@ -172,6 +172,12 @@ def migrate_legacy_database():
             if "cancel_reason" not in sale_columns:
                 connection.execute(text("ALTER TABLE sale ADD COLUMN cancel_reason TEXT"))
 
+    if "sale_reopen_request" in tables:
+        reopen_columns = {c["name"] for c in inspector.get_columns("sale_reopen_request")}
+        if "was_delivered" not in reopen_columns:
+            with db.engine.begin() as connection:
+                connection.execute(text("ALTER TABLE sale_reopen_request ADD COLUMN was_delivered BOOLEAN NOT NULL DEFAULT 0"))
+
     # CPF é opcional; quando informado, deve ser único. O índice parcial ignora nulos/vazios.
     if "user" in tables:
         with db.engine.begin() as connection:
