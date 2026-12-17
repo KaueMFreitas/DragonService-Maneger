@@ -175,6 +175,9 @@
             const response = await fetch(serviceApi + "?q=" + encodeURIComponent(term));
             const services = await response.json();
             showResults(results, services, function (service) {
+              if (String(hiddenId.value || "") !== String(service.id)) {
+                row.querySelector('input[name="quantity[]"]').value = 1;
+              }
               search.value = service.name;
               search.dataset.price = service.price;
               row.querySelector('input[name="unit_price[]"]').value = service.price;
