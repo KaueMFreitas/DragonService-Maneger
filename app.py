@@ -10,7 +10,7 @@ from flask_login import current_user, logout_user
 from sqlalchemy import inspect, text
 
 from extensions import db, login_manager, csrf
-from models import User, OperationalNotification
+from models import User
 from routes.auth import bp as auth_bp
 from routes.profile import bp as profile_bp
 from routes.dashboard import bp as dashboard_bp
@@ -18,7 +18,6 @@ from routes.customers import bp as customers_bp
 from routes.sales import bp as sales_bp
 from routes.finance import bp as finance_bp
 from routes.admin import bp as admin_bp
-from routes.operational import bp as operational_bp
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -147,6 +146,9 @@ def migrate_legacy_database():
                 connection.execute(text("ALTER TABLE user ADD COLUMN profile_photo VARCHAR(255)"))
             if "full_name" not in columns:
                 connection.execute(text("ALTER TABLE user ADD COLUMN full_name VARCHAR(160)"))
+            # Contas do antigo setor operacional são desativadas sem apagar usuários,
+            # vínculos com pedidos ou registros históricos.
+            connection.execute(text("UPDATE user SET active=0 WHERE role='operador'"))
             if "phone" not in columns:
                 connection.execute(text("ALTER TABLE user ADD COLUMN phone VARCHAR(30)"))
             if "email" not in columns:
@@ -415,7 +417,6 @@ def create_app():
     app.register_blueprint(sales_bp)
     app.register_blueprint(finance_bp)
     app.register_blueprint(admin_bp)
-    app.register_blueprint(operational_bp)
 
     print(f"Pasta externa de dados: {data_dir}")
     print(f"Banco de dados: {database_path}")
@@ -428,25 +429,6 @@ def create_app():
         if current_user.is_authenticated and not current_user.is_active:
             logout_user()
             return redirect(url_for("auth.login"))
-        if current_user.is_authenticated and current_user.is_operational and not current_user.is_admin:
-            # Operador consulta clientes, veículos e pedidos, mas não cria nem altera cadastros.
-            allowed_read = {
-                "customers.list_customers", "customers.detail", "dashboard.index",
-                "sales.list_sales", "sales.detail",
-                "operational.index", "operational.detail",
-                "profile.account", "profile.profile_photo", "static",
-            }
-            allowed_account_actions = {"profile.change_password", "auth.logout"}
-            allowed_operational_actions = {
-                "operational.schedule", "operational.task_status",
-                "operational.add_task", "operational.ready",
-            }
-            own_notification_read = request.endpoint == "operational.read_notification" and request.method == "POST"
-            allowed_read_request = request.endpoint in allowed_read and request.method == "GET"
-            allowed_account_request = request.endpoint in allowed_account_actions and request.method in ("GET", "POST")
-            allowed_operational_request = request.endpoint in allowed_operational_actions and request.method == "POST"
-            if not (allowed_read_request or allowed_account_request or allowed_operational_request or own_notification_read):
-                abort(403)
         if current_user.is_authenticated and current_user.must_change_password:
             allowed = {"profile.change_password", "profile.profile_photo", "auth.logout", "static"}
             if request.endpoint not in allowed:
@@ -454,19 +436,8 @@ def create_app():
 
     @app.context_processor
     def inject_globals():
-        if current_user.is_authenticated:
-            notices = OperationalNotification.query.filter_by(
-                recipient_id=current_user.id
-            ).order_by(OperationalNotification.created_at.desc()).limit(8).all()
-            unread = OperationalNotification.query.filter_by(
-                recipient_id=current_user.id, read_at=None
-            ).count()
-        else:
-            notices, unread = [], 0
         return {
             "current_year": __import__("datetime").date.today().year,
-            "global_notifications": notices,
-            "global_unread_count": unread,
         }
 
     @app.template_filter("brl")
