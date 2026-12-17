@@ -1,4 +1,5 @@
 from decimal import Decimal, InvalidOperation
+from datetime import date
 import re
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash, send_file, abort
@@ -145,7 +146,21 @@ def edit_user(user_id):
 def settings():
     if request.method == "POST":
         action = request.form.get("action")
-        if action == "save_commissions":
+        if action == "save_cycles":
+            try:
+                for prefix in ("financial", "operational"):
+                    start = date.fromisoformat(request.form.get(f"{prefix}_cycle_start", ""))
+                    end = date.fromisoformat(request.form.get(f"{prefix}_cycle_end", ""))
+                    if start > end:
+                        raise ValueError
+                    set_setting(f"{prefix}_cycle_start", start.isoformat())
+                    set_setting(f"{prefix}_cycle_end", end.isoformat())
+                db.session.commit()
+                flash("Períodos dos ciclos atualizados. Os lançamentos e suas datas originais não foram alterados.", "success")
+            except (ValueError, TypeError):
+                db.session.rollback()
+                flash("Informe datas válidas e confira se o início não é posterior ao fim.", "danger")
+        elif action == "save_commissions":
             try:
                 rates = {
                     "ETU": Decimal(request.form.get("commission_etu", "0")),
@@ -202,7 +217,13 @@ def settings():
             "ETO": get_setting("commission_eto"),
             "ETN": get_setting("commission_etn"),
             "ETR": get_setting("commission_etr"),
-        }
+        },
+        cycle_dates={
+            "financial_start": get_setting("financial_cycle_start") or date.today().replace(day=1).isoformat(),
+            "financial_end": get_setting("financial_cycle_end") or date.today().isoformat(),
+            "operational_start": get_setting("operational_cycle_start") or date.today().replace(day=1).isoformat(),
+            "operational_end": get_setting("operational_cycle_end") or date.today().isoformat(),
+        },
     )
 
 
