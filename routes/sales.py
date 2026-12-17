@@ -741,3 +741,19 @@ def decide_reopen(request_id):
             flash("Solicitação de reabertura recusada.", "info")
         db.session.commit()
     return redirect(url_for("sales.reopen_requests"))
+
+
+@bp.route("/gerencia/reaberturas/<int:user_id>/alternar", methods=["POST"])
+@admin_required
+def toggle_reopen_manager(user_id):
+    target = db.get_or_404(User, user_id)
+    if target.is_operational:
+        flash("Contas do antigo setor operacional não podem receber permissões.", "warning")
+    else:
+        target.can_manage_reopens = not bool(target.can_manage_reopens)
+        db.session.commit()
+        flash(
+            "Permissão para aprovar reaberturas " + ("concedida" if target.can_manage_reopens else "retirada") + ".",
+            "success",
+        )
+    return redirect(url_for("admin.users"))
