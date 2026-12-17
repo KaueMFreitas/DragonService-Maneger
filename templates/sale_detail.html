@@ -67,6 +67,15 @@
 </section>
 {% endif %}
 
+{% if approved_extras %}
+<section class="panel section-gap"><div class="section-heading"><h2>Serviços extras aprovados</h2><span class="muted">Separados dos itens e valores originais</span></div>
+<div class="approved-extra-list">{% for extra in approved_extras %}<article class="approved-extra-item"><div><strong>{{ extra.service_name }}</strong><small>Aprovado em {{ extra.decided_at.strftime('%d/%m/%Y %H:%M') if extra.decided_at else '—' }}{% if extra.decided_by %} por {{ extra.decided_by.display_name }}{% endif %}</small><p>{{ extra.reason }}</p></div><span class="status status-active">Aprovado</span></article>{% endfor %}</div>
+<p class="field-help">Os extras são registrados para execução e histórico. Não alteram automaticamente o total do pedido nem a comissão.</p></section>
+{% endif %}
+{% if can_edit and sale.status == 'sold' and not sale.delivered and job %}
+<section class="panel section-gap"><h2>Solicitar revisão operacional</h2><p class="muted">Use quando precisar devolver o veículo para a operação revisar algum ponto. O motivo ficará no histórico.</p>
+<form method="POST" action="{{ url_for('sales.request_operational_review', sale_id=sale.id) }}" class="form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label>Motivo da revisão *</label><textarea name="reason" minlength="8" rows="3" required placeholder="Descreva o que precisa ser revisado"></textarea><button class="button button-secondary" type="submit">Reenviar para revisão</button></form></section>
+{% endif %}
 {% if sale.status == 'sold' %}
 <div class="content-grid two-col section-gap">
   <section class="panel">
@@ -101,14 +110,25 @@
     <h2>Entrega do veículo</h2>
     <p class="muted">Previsão: {{ sale.delivery_date|date_br }}</p>
     {% if sale.delivered %}<span class="status status-active">Veículo entregue</span>{% endif %}
-    {% if current_user.is_admin %}
+    {% if can_edit %}
     <form method="POST" action="{{ url_for('sales.update_delivery', sale_id=sale.id) }}" class="form-stack compact-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label>Previsão de entrega</label>
       <input type="date" name="delivery_date" value="{{ sale.delivery_date.isoformat() if sale.delivery_date else '' }}">
-      <button class="button button-primary" type="submit">Salvar entrega</button>
+      <button class="button button-secondary" type="submit">Salvar previsão</button>
     </form>
-    {% else %}<p class="field-help">A entrega real é registrada no módulo Operacional. Esta tela mantém apenas a previsão comercial.</p>{% endif %}
+    {% endif %}
+    {% if sale.delivered %}
+      <p class="field-help">Entrega confirmada pelo vendedor.</p>
+    {% elif can_edit and job and job.status == 'ready' %}
+      <form method="POST" action="{{ url_for('sales.confirm_delivery', sale_id=sale.id) }}" class="form-stack compact-form section-gap">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <p class="field-help">A operação concluiu a preparação. Confirme aqui quando o veículo for efetivamente entregue ao cliente.</p>
+        <button class="button button-primary" type="submit" onclick="return confirm('Confirmar que o veículo foi entregue ao cliente?')">Confirmar entrega realizada</button>
+      </form>
+    {% elif not sale.delivered %}
+      <p class="field-help">A entrega real só poderá ser confirmada depois que a operação marcar o veículo como pronto para entrega.</p>
+    {% endif %}
   </section>
 </div>
 {% endif %}
