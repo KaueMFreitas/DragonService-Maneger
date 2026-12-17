@@ -7,7 +7,7 @@
 </header>
 <section class="panel">
   <form method="GET" class="order-filter-form">
-    <div class="field search-field"><label>Buscar pedido</label><input type="search" name="q" value="{{ search }}" placeholder="Cliente, veículo, placa, serviço ou número do pedido"></div>
+    <div class="field search-field"><label>Buscar pedido</label><input type="search" name="q" value="{{ search }}" placeholder="Cliente, vendedor, veículo, placa, serviço ou número do pedido"></div>
     <div class="field"><label>Situação</label><select name="status">
       <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Ativos (abertos e vendidos)</option>
       <option value="open" {% if status_filter == 'open' %}selected{% endif %}>Em aberto</option>
@@ -25,7 +25,7 @@
       <a class="button button-quiet filter-submit" href="{{ url_for('sales.list_sales') }}">Limpar</a>
     </div>
   </form>
-  <div class="order-counts"><span>Em aberto: <strong>{{ counts.open }}</strong></span><span>Vendidos: <strong>{{ counts.sold }}</strong></span><span>Entregues: <strong>{{ counts.delivered }}</strong></span><span>Cancelados: <strong>{{ counts.cancelled }}</strong></span></div>
+  <div class="order-counts"><strong>{{ "Indicadores gerais" if current_user.is_admin else "Seus indicadores" }}</strong><span>Em aberto: <strong>{{ counts.open }}</strong></span><span>Vendidos: <strong>{{ counts.sold }}</strong></span><span>Entregues: <strong>{{ counts.delivered }}</strong></span><span>Cancelados: <strong>{{ counts.cancelled }}</strong></span></div>
   <div class="table-wrap orders-table-wrap"><table class="data-table orders-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Veículo</th><th>Data</th><th>Categoria</th><th>Serviços</th><th>Total</th><th>Situação</th><th></th></tr></thead><tbody>
   {% for sale in sales %}
     <tr>
