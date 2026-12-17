@@ -73,7 +73,7 @@ def _initial_form_context(order=None, form_data=None):
                 "service_id": sid,
                 "service_name": label or (existing.service_name if existing else service.name if service else ""),
                 "unit_price": prices[index] if index < len(prices) else str(existing.unit_price if existing else service.price if service else 0),
-                "quantity": "1",
+                "quantity": str(existing.quantity if existing else 1),
                 "discount_amount": discounts[index] if index < len(discounts) else "0",
                 "is_courtesy": index < len(courtesies) and courtesies[index] in ("1", "on", "true"),
             })
@@ -170,12 +170,13 @@ def _read_order_lines(form, order=None):
             service_name = service.name
             unit_price = money(service.price)
 
-        quantity = 1
+        # Quantidades históricas são preservadas; novos serviços recebem quantidade 1.
+        quantity = existing.quantity if preserve_snapshot else 1
         unit_price = money(price_text if price_text.strip() else unit_price)
         if unit_price < 0:
             raise ValueError(f"Valor inválido para {service_name}.")
         discount = money(discount_text)
-        gross = money(unit_price)
+        gross = money(unit_price * quantity)
         is_courtesy = courtesies[row_index] in ("1", "on", "true")
         courtesy_reason = None
         if is_courtesy:
