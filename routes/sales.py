@@ -59,7 +59,9 @@ def _initial_form_context(order=None, form_data=None):
         labels = form_data.getlist("service_label[]")
         quantities = form_data.getlist("quantity[]")
         discounts = form_data.getlist("item_discount[]")
-        count = max(len(service_ids), len(item_ids), len(labels), len(quantities), len(discounts))
+        courtesies = form_data.getlist("item_courtesy[]")
+        courtesy_reasons = form_data.getlist("courtesy_reason[]")
+        count = max(len(service_ids), len(item_ids), len(labels), len(quantities), len(discounts), len(courtesies), len(courtesy_reasons))
         initial_items = []
         for index in range(count):
             sid = service_ids[index] if index < len(service_ids) else ""
@@ -74,6 +76,8 @@ def _initial_form_context(order=None, form_data=None):
                 "unit_price": str(existing.unit_price if existing and (not sid or str(existing.service_id or "") == sid) else service.price if service else 0),
                 "quantity": quantities[index] if index < len(quantities) else "1",
                 "discount_amount": discounts[index] if index < len(discounts) else "0",
+                "is_courtesy": index < len(courtesies) and courtesies[index] in ("1", "on", "true"),
+                "courtesy_reason": courtesy_reasons[index] if index < len(courtesy_reasons) else "",
             })
     elif order:
         initial_items = [{
@@ -83,6 +87,8 @@ def _initial_form_context(order=None, form_data=None):
             "unit_price": str(item.unit_price),
             "quantity": item.quantity,
             "discount_amount": str(item.discount_amount),
+            "is_courtesy": bool(getattr(item, "is_courtesy", False)),
+            "courtesy_reason": getattr(item, "courtesy_reason", "") or "",
         } for item in order.items]
     else:
         initial_items = []
@@ -113,7 +119,11 @@ def _read_order_lines(form, order=None):
     labels = form.getlist("service_label[]")
     quantities = form.getlist("quantity[]")
     discounts = form.getlist("item_discount[]")
+    courtesies = form.getlist("item_courtesy[]")
+    courtesy_reasons = form.getlist("courtesy_reason[]")
 
+    if not (len(service_ids) == len(item_ids) == len(labels) == len(quantities) == len(discounts) == len(courtesies) == len(courtesy_reasons)):
+        raise ValueError("As informações de cortesia estão incompletas. Atualize o pedido e tente novamente.")
     lengths = {len(service_ids), len(item_ids), len(labels), len(quantities), len(discounts)}
     if len(lengths) != 1:
         raise ValueError("As linhas de serviços estão incompletas. Confira o pedido.")
@@ -124,9 +134,9 @@ def _read_order_lines(form, order=None):
     subtotal = Decimal("0.00")
     discounts_total = Decimal("0.00")
 
-    for item_id_text, service_id_text, service_label, quantity_text, discount_text in zip(
+    for row_index, (item_id_text, service_id_text, service_label, quantity_text, discount_text) in enumerate(zip(
         item_ids, service_ids, labels, quantities, discounts
-    ):
+    )):
         item_id_text = item_id_text.strip()
         service_id_text = service_id_text.strip()
         service_label = service_label.strip()
@@ -171,6 +181,14 @@ def _read_order_lines(form, order=None):
             raise ValueError("A quantidade de cada serviço deve ficar entre 1 e 100.")
         discount = money(discount_text)
         gross = money(unit_price * quantity)
+        is_courtesy = courtesies[row_index] in ("1", "on", "true")
+        courtesy_reason = courtesy_reasons[row_index].strip() or None
+        if is_courtesy:
+            if not courtesy_reason or len(courtesy_reason) < 5:
+                raise ValueError(f"Informe o motivo da cortesia de {service_name} (mínimo 5 caracteres).")
+            discount = gross
+        else:
+            courtesy_reason = None
         if discount < 0 or discount > gross:
             raise ValueError(f"Desconto inválido para {service_name}.")
         line_total = money(gross - discount)
@@ -183,6 +201,8 @@ def _read_order_lines(form, order=None):
             "quantity": quantity,
             "unit_price": unit_price,
             "discount": discount,
+            "is_courtesy": is_courtesy,
+            "courtesy_reason": courtesy_reason,
             "line_total": line_total,
         })
 
@@ -247,6 +267,8 @@ def _save_order_from_form(order=None):
         item.quantity = line["quantity"]
         item.unit_price = line["unit_price"]
         item.discount_amount = line["discount"]
+        item.is_courtesy = line["is_courtesy"]
+        item.courtesy_reason = line["courtesy_reason"]
         item.line_total = line["line_total"]
         if item not in order.items:
             order.items.append(item)
