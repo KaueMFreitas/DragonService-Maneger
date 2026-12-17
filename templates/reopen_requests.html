@@ -9,13 +9,14 @@
 <section class="panel">
   <div class="table-wrap">
     <table class="data-table">
-      <thead><tr><th>Pedido</th><th>Cliente</th><th>Vendedor</th><th>Solicitação</th><th>Data</th><th>Situação</th><th>Decisão</th></tr></thead>
+      <thead><tr><th>Pedido</th><th>Cliente</th><th>Vendedor</th><th>Solicitante</th><th>Solicitação</th><th>Data</th><th>Situação</th><th>Decisão</th></tr></thead>
       <tbody>
       {% for item in reopen_requests %}
         <tr>
           <td><a class="table-action" href="{{ url_for('sales.detail', sale_id=item.sale_id) }}">#{{ item.sale_id }}</a></td>
           <td>{{ item.sale.customer.full_name }}</td>
           <td>{{ item.sale.seller.display_name }}</td>
+          <td>{{ item.requested_by.display_name }}</td>
           <td>{{ item.reason }}{% if item.was_delivered %}<small class="table-sub">Entrega já havia sido confirmada antes da reabertura.</small>{% endif %}{% if item.decision_note %}<small class="table-sub">Observação: {{ item.decision_note }}</small>{% endif %}</td>
           <td>{{ item.requested_at.strftime('%d/%m/%Y %H:%M') }}</td>
           <td>
@@ -34,11 +35,11 @@
                 <button class="button button-small button-quiet" name="decision" value="reject" type="submit">Recusar</button>
               </div>
             </form>
-            {% elif item.reviewed_by %}<small>{{ item.reviewed_by.display_name }}</small>{% else %}—{% endif %}
+            {% elif item.reviewed_by %}<small>{{ item.reviewed_by.display_name }}{% if item.reviewed_at %} · {{ item.reviewed_at.strftime('%d/%m/%Y %H:%M') }}{% endif %}</small>{% else %}—{% endif %}
           </td>
         </tr>
       {% else %}
-        <tr><td colspan="7" class="empty-cell">Ainda não existem solicitações de reabertura.</td></tr>
+        <tr><td colspan="8" class="empty-cell">Ainda não existem solicitações de reabertura.</td></tr>
       {% endfor %}
       </tbody>
     </table>
