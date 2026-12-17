@@ -171,7 +171,7 @@ def _read_order_lines(form, order=None):
             unit_price = money(service.price)
 
         quantity = 1
-        unit_price = money(price_text)
+        unit_price = money(price_text if price_text.strip() else unit_price)
         if unit_price < 0:
             raise ValueError(f"Valor inválido para {service_name}.")
         discount = money(discount_text)
