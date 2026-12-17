@@ -155,14 +155,6 @@ def migrate_legacy_database():
                 connection.execute(text("ALTER TABLE user ADD COLUMN cpf VARCHAR(20)"))
             connection.execute(text("UPDATE user SET full_name=username WHERE full_name IS NULL OR full_name=''"))
 
-    if "extra_service_request" in tables:
-        extra_columns = {c["name"] for c in inspector.get_columns("extra_service_request")}
-        if "service_id" not in extra_columns:
-            with db.engine.begin() as connection:
-                connection.execute(text(
-                    "ALTER TABLE extra_service_request ADD COLUMN service_id INTEGER"
-                ))
-
     if "sale" in tables:
         sale_columns = {c["name"] for c in inspector.get_columns("sale")}
         with db.engine.begin() as connection:
@@ -183,6 +175,36 @@ def migrate_legacy_database():
                 "CREATE UNIQUE INDEX IF NOT EXISTS uq_user_cpf_nonempty "
                 "ON user(cpf) WHERE cpf IS NOT NULL AND cpf <> ''"
             ))
+
+
+def migrate_operational_schema():
+    """Adiciona vínculo ao catálogo preservando uma cópia do banco antes da alteração."""
+    inspector = inspect(db.engine)
+    if "extra_service_request" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("extra_service_request")}
+    if "service_id" in columns:
+        return
+
+    database_path = Path(db.engine.url.database)
+    backup_dir = database_path.parent / "backups"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.utcnow().strftime("%Y%m%dT%H%M%S%fZ")
+    backup_path = backup_dir / f"pre-operational-catalog-{stamp}.db"
+    source = sqlite3.connect(str(database_path))
+    destination = sqlite3.connect(str(backup_path))
+    try:
+        source.backup(destination)
+        destination.commit()
+    finally:
+        destination.close()
+        source.close()
+
+    with db.engine.begin() as connection:
+        connection.execute(text(
+            "ALTER TABLE extra_service_request ADD COLUMN service_id INTEGER"
+        ))
+    print(f"Backup anterior à migração operacional criado em: {backup_path}")
 
 
 def migrate_financial_ledger():
@@ -433,6 +455,7 @@ def create_app():
     with app.app_context():
         migrate_legacy_database()
         db.create_all()
+        migrate_operational_schema()
         migrate_financial_ledger()
         # Índice parcial: CPF é opcional, mas não pode ser repetido quando informado.
         with db.engine.begin() as connection:
