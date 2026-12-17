@@ -42,7 +42,7 @@
         {% elif sale.delivered %}<span class="status status-active">Entregue</span>
         {% else %}<span class="status status-sold">Vendidos</span>{% endif %}
       </td>
-      <td class="order-actions"><a class="table-action" href="{{ url_for('sales.detail', sale_id=sale.id) }}">Visualizar pedido</a>{% if current_user.is_admin or sale.seller_id == current_user.id %}{% if sale.status != 'cancelled' and not sale.commission_paid %}<a class="table-action" href="{{ url_for('sales.edit_sale', sale_id=sale.id) }}">Editar</a>{% endif %}{% endif %}</td>
+      <td class="order-actions"><a class="table-action" href="{{ url_for('sales.detail', sale_id=sale.id) }}">Visualizar pedido</a>{% if current_user.is_admin or sale.seller_id == current_user.id %}{% if sale.status == 'open' and not sale.commission_paid %}<a class="table-action" href="{{ url_for('sales.edit_sale', sale_id=sale.id) }}">Editar</a>{% endif %}{% endif %}</td>
     </tr>
   {% else %}<tr><td colspan="9" class="empty-cell">Nenhum pedido encontrado para esse filtro.</td></tr>{% endfor %}
   </tbody></table></div>
