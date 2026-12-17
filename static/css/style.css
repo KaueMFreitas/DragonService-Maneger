@@ -152,7 +152,7 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .service-choice { grid-column: 1 / -1; min-width: 0; }
 .courtesy-field { min-width: 110px; }
 .courtesy-field .checkbox-label { min-height: 42px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-.courtesy-field input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--orange); }
+.courtesy-field input[type="checkbox"] { width: 17px; min-width: 17px; height: 17px; min-height: 17px; padding: 0; margin: 0; flex: 0 0 17px; accent-color: var(--orange); }
 .service-row .field { min-width: 0; }
 .service-row .field input { width: 100%; min-width: 0; }
 .service-row .line-preview { min-width: 90px; }
@@ -221,8 +221,12 @@ h2 { font-size: 18px; margin-bottom: 14px; }
   .form-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .span-2 { grid-column: span 2; }
   .service-row { grid-template-columns: minmax(220px,2fr) 72px minmax(150px,1.2fr) 112px minmax(95px,.7fr) 36px; }
-  .service-choice { grid-column: auto; }
-  .line-preview { grid-column: auto; }
+  .service-choice,
+  .discount-field,
+  .courtesy-field,
+  .line-preview,
+  .remove-row { grid-column: auto; }
+  .remove-row { justify-self: end; }
   .settings-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .service-create-form { grid-template-columns: 1.2fr 1.5fr .8fr auto; }
   .service-admin-row { grid-template-columns: 1.2fr 1.5fr .8fr auto auto; }
