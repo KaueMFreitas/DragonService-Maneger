@@ -441,3 +441,104 @@ h2 { font-size: 18px; margin-bottom: 14px; }
   .order-filter-form .filter-actions .filter-submit { width: 100%; min-width: 0; }
   .orders-table { min-width: 940px; }
 }
+
+
+/* Versão 2.0 — organização da seção de entrega comercial no pedido. */
+.delivery-panel {
+  min-width: 0;
+}
+.delivery-panel .section-heading {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.delivery-panel .section-heading > div {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.delivery-panel .section-heading .status {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+.delivery-panel .section-heading .eyebrow {
+  margin-bottom: 8px;
+}
+.delivery-panel .section-heading h2 {
+  margin-bottom: 7px;
+  line-height: 1.3;
+}
+.delivery-panel .section-heading .muted {
+  max-width: 620px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.delivery-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.delivery-summary-grid > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 76px;
+  padding: 13px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #15191d;
+}
+.delivery-summary-grid small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.delivery-summary-grid strong {
+  display: block;
+  max-width: 100%;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 700;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.delivery-date-form {
+  display: grid;
+  grid-template-columns: minmax(180px, 280px) auto;
+  align-items: end;
+  gap: 12px;
+  margin-top: 16px;
+}
+.delivery-date-form .field {
+  min-width: 0;
+}
+.delivery-date-form .button {
+  justify-self: start;
+}
+.delivery-panel > form.section-gap {
+  margin-top: 12px;
+}
+.delivery-panel > .field-help {
+  margin: 14px 0 0;
+  font-size: 11px;
+  line-height: 1.55;
+}
+@media (max-width: 599px) {
+  .delivery-summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .delivery-date-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .delivery-date-form .button {
+    width: 100%;
+  }
+}
