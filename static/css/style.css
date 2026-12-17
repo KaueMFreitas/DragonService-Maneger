@@ -337,3 +337,107 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .chart-bar { width: min(22px,28%); min-height: 2px; border-radius: 4px 4px 0 0; }
 .chart-month small { color: var(--muted); font-size: 9px; }
 .chart-footnote { color: var(--muted); font-size: 10px; margin-top: 10px; }
+
+
+/* Ajustes visuais da listagem de pedidos — versão 2.0. */
+.order-filter-form {
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(145px, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+.order-filter-form .field { min-width: 0; }
+.order-filter-form .field label {
+  min-height: 1.25em;
+  line-height: 1.35;
+  font-size: 12px;
+}
+.order-filter-form input,
+.order-filter-form select {
+  min-width: 0;
+  min-height: 44px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.order-filter-form .filter-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+}
+.order-filter-form .filter-actions .filter-submit {
+  width: auto;
+  min-width: 112px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.order-counts {
+  align-items: center;
+  gap: 9px 22px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.orders-table-wrap { width: 100%; }
+.orders-table {
+  min-width: 980px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.orders-table th {
+  padding: 13px 10px;
+  font-size: 10px;
+  line-height: 1.4;
+  letter-spacing: .55px;
+}
+.orders-table td {
+  padding: 13px 10px;
+  line-height: 1.45;
+  vertical-align: middle;
+}
+.orders-table td strong { font-size: 12px; }
+.orders-table .table-sub {
+  font-size: 10px;
+  line-height: 1.4;
+}
+.orders-table .status {
+  font-size: 11px;
+  line-height: 1.25;
+  padding: 6px 10px;
+}
+.orders-table .order-actions {
+  min-width: 125px;
+  gap: 8px;
+}
+.orders-table .table-action {
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+@media (min-width: 900px) {
+  .order-filter-form {
+    grid-template-columns: minmax(230px, 2fr) repeat(3, minmax(145px, 1fr));
+  }
+  .order-filter-form .search-field { grid-column: auto; }
+  .order-filter-form .seller-filter-field { grid-column: auto; }
+  .order-filter-form .filter-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+}
+@media (min-width: 1250px) {
+  .order-filter-form {
+    grid-template-columns: minmax(250px, 2fr) repeat(3, minmax(155px, 1fr)) auto;
+  }
+  .order-filter-form .filter-actions {
+    grid-column: auto;
+    align-self: end;
+    padding-bottom: 0;
+  }
+}
+@media (max-width: 599px) {
+  .order-filter-form { gap: 11px; }
+  .order-filter-form .filter-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .order-filter-form .filter-actions .filter-submit { width: 100%; min-width: 0; }
+  .orders-table { min-width: 940px; }
+}
