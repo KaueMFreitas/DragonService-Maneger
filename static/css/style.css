@@ -135,6 +135,17 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .summary-lines .summary-total strong { color: var(--orange-light); font-size: 19px; }
 .commission-note { margin-top: 14px; padding: 10px; border-radius: 8px; background: rgba(233,101,50,.08); color: #ffc0a5; font-size: 10px; }
 
+/* Distribuição equilibrada dos campos de serviço em telas pequenas. */
+.service-row .discount-field { grid-column: 1; }
+.service-row .courtesy-field { grid-column: 2; }
+.service-row .line-preview { grid-column: 1; }
+.service-row .remove-row { grid-column: 2; justify-self: end; }
+@media (min-width: 900px) {
+  .service-row .discount-field,
+  .service-row .courtesy-field,
+  .service-row .line-preview,
+  .service-row .remove-row { grid-column: auto; }
+}
 /* Linhas de serviços na venda. */
 .service-rows { display: grid; gap: 10px; }
 .service-row { display: grid; grid-template-columns: minmax(0,1fr) 72px; gap: 10px; align-items: end; padding: 14px; border-radius: 10px; border: 1px solid var(--border); background: #171a1e; }
