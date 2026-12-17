@@ -75,6 +75,7 @@ def index():
         pending_query = pending_query.filter(or_(OperationalJob.responsible_id == current_user.id, OperationalJob.responsible_id.is_(None)))
     jobs = query.order_by(OperationalJob.scheduled_at).all()
     pending = pending_query.order_by(Sale.delivery_date.asc(), Sale.id.desc()).all()
+    ready_jobs = pending_query.filter(OperationalJob.status == "ready").order_by(Sale.delivery_date.asc(), OperationalJob.ready_at.asc()).all()
 
     operators = User.query.filter_by(role="operador", active=True).order_by(User.full_name).all()
     metric_query = OperationalJob.query.join(Sale).filter(Sale.status == "sold")
@@ -96,7 +97,7 @@ def index():
             OperationalJob.delivered_at >= datetime.combine(cycle_start, time.min),
             OperationalJob.delivered_at < datetime.combine(cycle_end + timedelta(days=1), time.min)).count(),
     }
-    return render_template("operational/index.html", jobs=jobs, pending=pending, operators=operators,
+    return render_template("operational/index.html", jobs=jobs, pending=pending, ready_jobs=ready_jobs, operators=operators,
         selected=selected, mode=mode, start=start, end=end, metrics=metrics,
         cycle_start=cycle_start, cycle_end=cycle_end,
         can_operate=current_user.is_admin or current_user.is_operational)
