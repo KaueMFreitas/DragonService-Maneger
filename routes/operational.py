@@ -91,7 +91,7 @@ def index():
         "review": metric_query.filter_by(status="review").count(),
         "ready": metric_query.filter_by(status="ready").count(),
         "today": metric_query.filter(OperationalJob.scheduled_at >= today_start, OperationalJob.scheduled_at < tomorrow_start).count(),
-        "overdue": metric_query.join(Sale).filter(Sale.delivery_date < date.today(), Sale.delivered.is_(False)).count(),
+        "overdue": metric_query.filter(Sale.delivery_date < date.today(), Sale.delivered.is_(False)).count(),
         "delivered": metric_query.filter(
             OperationalJob.delivered_at >= datetime.combine(cycle_start, time.min),
             OperationalJob.delivered_at < datetime.combine(cycle_end + timedelta(days=1), time.min)).count(),
