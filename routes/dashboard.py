@@ -21,9 +21,6 @@ def home():
 @bp.route("/dashboard")
 @login_required
 def index():
-    if current_user.is_operational and not current_user.is_admin:
-        from flask import redirect, url_for
-        return redirect(url_for("operational.index"))
     cycle_start, cycle_end = get_cycle_period()
     month_start = cycle_start
     query = Sale.query.filter(Sale.status == "sold")
