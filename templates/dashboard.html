@@ -18,7 +18,7 @@
 {% include "_financial_chart.html" %}
 <div class="content-grid dashboard-lower">
   <section class="panel">
-    <div class="section-heading"><div><p class="eyebrow">AGENDA</p><h2>Próximas entregas</h2></div><a class="text-link" href="{{ url_for('finance.index') }}">Ver financeiro</a></div>
+    <div class="section-heading"><div><p class="eyebrow">PREVISÃO COMERCIAL</p><h2>Próximas entregas</h2></div><a class="text-link" href="{{ url_for('finance.index') }}">Ver financeiro</a></div>
     {% if deliveries %}
       <div class="stack-list">
       {% for sale in deliveries %}
@@ -29,7 +29,7 @@
         </a>
       {% endfor %}
       </div>
-    {% else %}<p class="empty-note">Nenhuma entrega futura cadastrada.</p>{% endif %}
+    {% else %}<p class="empty-note">Nenhuma previsão de entrega cadastrada.</p>{% endif %}
   </section>
   {% if current_user.is_admin %}
   <section class="panel">
