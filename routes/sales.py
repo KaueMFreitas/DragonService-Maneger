@@ -274,7 +274,7 @@ def list_sales():
     """Todos os usuários autenticados podem consultar pedidos."""
     search = request.args.get("q", "").strip()
     status_filter = request.args.get("status", "active")
-    seller_filter = request.args.get("seller", "")
+    seller_filter = request.args.get("seller", str(current_user.id) if not current_user.is_admin else "")
     category_filter = request.args.get("category", "").upper()
 
     query = Sale.query.join(Customer).join(Vehicle)
@@ -314,10 +314,14 @@ def list_sales():
     sales = query.order_by(Sale.created_at.desc(), Sale.id.desc()).limit(500).all()
     # Inclui vendedores inativos também, pois eles podem ter pedidos históricos.
     sellers = User.query.filter_by(role="vendedor").order_by(User.full_name, User.username).all()
+    count_query = Sale.query
+    if seller_filter.isdigit():
+        count_query = count_query.filter(Sale.seller_id == int(seller_filter))
     counts = {
-        "open": Sale.query.filter_by(status="open").count(),
-        "sold": Sale.query.filter_by(status="sold").count(),
-        "cancelled": Sale.query.filter_by(status="cancelled").count(),
+        "open": count_query.filter(Sale.status == "open").count(),
+        "sold": count_query.filter(Sale.status == "sold", Sale.delivered.is_(False)).count(),
+        "delivered": count_query.filter(Sale.status == "sold", Sale.delivered.is_(True)).count(),
+        "cancelled": count_query.filter(Sale.status == "cancelled").count(),
     }
     return render_template(
         "sales.html", sales=sales, search=search,
