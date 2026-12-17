@@ -409,6 +409,9 @@ def detail(sale_id):
     order = db.get_or_404(Sale, sale_id)
     sellers = User.query.filter_by(role="vendedor", active=True).order_by(User.full_name, User.username).all() if current_user.is_admin else []
     job = OperationalJob.query.filter_by(sale_id=order.id).first() if order.status == "sold" else None
+    if order.status == "sold" and job is None:
+        job = ensure_operational_job(order, current_user.id)
+        db.session.commit()
     approved_extras = []
     if order.status == "sold":
         from models import ExtraServiceRequest
