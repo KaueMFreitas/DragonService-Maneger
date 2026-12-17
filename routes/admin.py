@@ -101,6 +101,9 @@ def users():
 @admin_required
 def edit_user(user_id):
     target = db.get_or_404(User, user_id)
+    if target.is_operational:
+        flash("Esta conta pertence ao antigo setor operacional e foi desativada. O registro histórico foi preservado.", "warning")
+        return redirect(url_for("admin.users"))
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         full_name = request.form.get("full_name", "").strip()
