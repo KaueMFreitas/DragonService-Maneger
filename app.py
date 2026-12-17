@@ -19,7 +19,6 @@ from routes.sales import bp as sales_bp
 from routes.finance import bp as finance_bp
 from routes.admin import bp as admin_bp
 from routes.operational import bp as operational_bp
-from routes.operational import bp as operational_bp
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -353,7 +352,6 @@ def create_app():
     app.register_blueprint(sales_bp)
     app.register_blueprint(finance_bp)
     app.register_blueprint(admin_bp)
-    app.register_blueprint(operational_bp)
     app.register_blueprint(operational_bp)
 
     print(f"Pasta externa de dados: {data_dir}")
