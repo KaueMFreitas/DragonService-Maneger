@@ -40,6 +40,9 @@
         {% if sale.status == 'open' %}<span class="status status-pending">Em aberto</span>
         {% elif sale.status == 'cancelled' %}<span class="status status-cancelled">Cancelado</span>
         {% elif sale.delivered %}<span class="status status-active">Entregue</span>
+        {% elif sale.operational_job and sale.operational_job.status == 'ready' %}<span class="status status-ready">Pronto para entrega</span>
+        {% elif sale.operational_job and sale.operational_job.status == 'review' %}<span class="status status-review">Em revisão</span>
+        {% elif sale.operational_job and sale.operational_job.status == 'in_progress' %}<span class="status status-pending">Em preparação</span>
         {% else %}<span class="status status-sold">Vendido</span>{% endif %}
       </td>
       <td class="order-actions"><a class="table-action" href="{{ url_for('sales.detail', sale_id=sale.id) }}">Visualizar pedido</a>{% if current_user.is_admin or sale.seller_id == current_user.id %}{% if sale.status != 'cancelled' and not sale.commission_paid %}<a class="table-action" href="{{ url_for('sales.edit_sale', sale_id=sale.id) }}">Editar</a>{% endif %}{% endif %}</td>
