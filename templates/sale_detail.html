@@ -67,9 +67,7 @@
 </section>
 {% endif %}
 
-{% if approved_extras %}
-<section class="panel section-gap"><div class="section-heading"><h2>Serviços extras aprovados</h2><span class="muted">Separados dos itens e valores originais</span></div>
-<div class="approved-extra-list">{% for extra in approved_extras %}<article class="approved-extra-item"><div><strong>{{ extra.service_name }}</strong><small>Aprovado em {{ extra.decided_at.strftime('%d/%m/%Y %H:%M') if extra.decided_at else '—' }}{% if extra.decided_by %} por {{ extra.decided_by.display_name }}{% endif %}</small><p>{{ extra.reason }}</p></div><span class="status status-active">Aprovado</span></article>{% endfor %}</div>
+</small><p>{{ extra.reason }}</p></div><span class="status status-active">Aprovado</span></article>{% endfor %}</div>
 <p class="field-help">Os extras são registrados para execução e histórico. Não alteram automaticamente o total do pedido nem a comissão.</p></section>
 {% endif %}
 {% if can_edit and sale.status == 'sold' and not sale.delivered and job %}
