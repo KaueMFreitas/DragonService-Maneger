@@ -404,10 +404,15 @@ def create_app():
                 "profile.account", "profile.profile_photo", "static",
             }
             allowed_account_actions = {"profile.change_password", "auth.logout"}
+            allowed_operational_actions = {
+                "operational.schedule", "operational.task_status",
+                "operational.add_task", "operational.ready", "operational.extra_request",
+            }
             own_notification_read = request.endpoint == "operational.read_notification" and request.method == "POST"
             allowed_read_request = request.endpoint in allowed_read and request.method == "GET"
             allowed_account_request = request.endpoint in allowed_account_actions and request.method in ("GET", "POST")
-            if not (allowed_read_request or allowed_account_request or own_notification_read):
+            allowed_operational_request = request.endpoint in allowed_operational_actions and request.method == "POST"
+            if not (allowed_read_request or allowed_account_request or allowed_operational_request or own_notification_read):
                 abort(403)
         if current_user.is_authenticated and current_user.must_change_password:
             allowed = {"profile.change_password", "profile.profile_photo", "auth.logout", "static"}
