@@ -10,7 +10,7 @@ from flask import (
 from flask_login import login_required, current_user
 from sqlalchemy import or_
 
-from models import db, Sale, SaleItem, SalePayment, SaleRefund, Customer, Vehicle, Service, User
+from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, Customer, Vehicle, Service, User
 from services.financials import sale_amounts, refresh_sale_financial_state
 from utils import money, admin_required
 from services.settings import get_setting
@@ -399,20 +399,42 @@ def edit_sale(sale_id):
     order = db.get_or_404(Sale, sale_id)
     if not can_manage_order(order):
         abort(403)
+    approved_reopen = SaleReopenRequest.query.filter_by(
+        sale_id=order.id, status="approved", applied_at=None
+    ).order_by(SaleReopenRequest.reviewed_at.desc()).first()
     if order.status == "cancelled":
         flash("Pedidos cancelados não podem ser editados.", "warning")
         return redirect(url_for("sales.detail", sale_id=order.id))
-    if order.payment_status == "paid" or order.payments or order.refunds:
-        flash("Este pedido já possui pagamento ou movimentação financeira. Para preservar o histórico, não é mais possível editar seus serviços ou valores.", "warning")
+    if order.status == "sold" and not approved_reopen:
+        flash("Para ajustar um pedido vendido, solicite uma reabertura e aguarde a autorização da gerência.", "warning")
+        return redirect(url_for("sales.detail", sale_id=order.id))
+    if (order.payment_status == "paid" or order.payments or order.refunds) and not approved_reopen:
+        flash("Este pedido possui movimentação financeira. Solicite autorização de reabertura para ajustar os valores preservando os lançamentos.", "warning")
         return redirect(url_for("sales.detail", sale_id=order.id))
     if order.commission_paid:
-        flash("Este pedido já teve a comissão baixada e não pode mais ser alterado.", "warning")
+        flash("A comissão já foi paga. Este pedido não pode receber ajustes de valor.", "warning")
         return redirect(url_for("sales.detail", sale_id=order.id))
 
     if request.method == "POST":
+        previous_total = money(order.total)
+        previous_commission = money(order.commission_amount)
         try:
             _save_order_from_form(order)
-            flash("Pedido atualizado com sucesso.", "success")
+            if approved_reopen:
+                refresh_sale_financial_state(order)
+                db.session.add(SaleCommissionHistory(
+                    sale_id=order.id,
+                    created_by_id=current_user.id,
+                    reason="Ajuste autorizado após reabertura: " + approved_reopen.reason,
+                    commission_rate=money(order.commission_rate),
+                    previous_total=previous_total,
+                    new_total=money(order.total),
+                    previous_amount=previous_commission,
+                    new_amount=money(order.commission_amount),
+                ))
+                approved_reopen.applied_at = datetime.utcnow()
+                db.session.commit()
+            flash("Pedido atualizado com sucesso. O histórico financeiro e a comissão foram recalculados sem apagar lançamentos anteriores.", "success")
             return redirect(url_for("sales.detail", sale_id=order.id))
         except (ValueError, TypeError, ArithmeticError) as error:
             db.session.rollback()
@@ -428,8 +450,11 @@ def detail(sale_id):
     """Qualquer funcionário autenticado pode visualizar o pedido."""
     order = db.get_or_404(Sale, sale_id)
     sellers = User.query.filter_by(role="vendedor", active=True).order_by(User.full_name, User.username).all() if current_user.is_admin else []
+    pending_reopen = SaleReopenRequest.query.filter_by(sale_id=order.id, status="pending").first()
+    approved_reopen = SaleReopenRequest.query.filter_by(sale_id=order.id, status="approved", applied_at=None).first()
     return render_template(
         "sale_detail.html", sale=order, can_edit=can_manage_order(order),
+        pending_reopen=pending_reopen, approved_reopen=approved_reopen,
         sellers=sellers, financial=sale_amounts(order),
     )
 
@@ -645,3 +670,74 @@ def pdf(sale_id):
         as_attachment=True,
         download_name=filename,
     )
+
+
+def can_review_reopen():
+    return current_user.is_admin or bool(current_user.can_manage_reopens)
+
+
+@bp.route("/reaberturas")
+@login_required
+def reopen_requests():
+    if not can_review_reopen():
+        abort(403)
+    requests_list = SaleReopenRequest.query.order_by(
+        SaleReopenRequest.status.asc(), SaleReopenRequest.requested_at.desc()
+    ).all()
+    return render_template("reopen_requests.html", reopen_requests=requests_list)
+
+
+@bp.route("/<int:sale_id>/solicitar-reabertura", methods=["POST"])
+@login_required
+def request_reopen(sale_id):
+    order = db.get_or_404(Sale, sale_id)
+    if not (current_user.is_admin or order.seller_id == current_user.id):
+        abort(403)
+    reason = request.form.get("reason", "").strip()
+    pending = SaleReopenRequest.query.filter_by(sale_id=order.id, status="pending").first()
+    if order.status != "sold":
+        flash("Somente pedidos vendidos ou entregues podem solicitar reabertura.", "warning")
+    elif order.commission_paid:
+        flash("A comissão já foi paga. Não é possível reabrir este pedido para alterar valores.", "danger")
+    elif pending:
+        flash("Este pedido já possui uma solicitação de reabertura pendente.", "warning")
+    elif len(reason) < 5:
+        flash("Explique o motivo da reabertura com pelo menos 5 caracteres.", "danger")
+    else:
+        db.session.add(SaleReopenRequest(
+            sale_id=order.id, requested_by_id=current_user.id, reason=reason
+        ))
+        db.session.commit()
+        flash("Solicitação enviada para aprovação da gerência.", "success")
+    return redirect(url_for("sales.detail", sale_id=order.id))
+
+
+@bp.route("/reaberturas/<int:request_id>/decidir", methods=["POST"])
+@login_required
+def decide_reopen(request_id):
+    if not can_review_reopen():
+        abort(403)
+    reopen = db.get_or_404(SaleReopenRequest, request_id)
+    if reopen.status != "pending":
+        flash("Esta solicitação já foi analisada.", "warning")
+        return redirect(url_for("sales.reopen_requests"))
+    decision = request.form.get("decision")
+    note = request.form.get("decision_note", "").strip()
+    order = reopen.sale
+    if decision not in ("approve", "reject"):
+        flash("Decisão inválida.", "danger")
+    elif decision == "approve" and (order.status != "sold" or order.commission_paid):
+        flash("O pedido não pode ser reaberto porque seu estado mudou ou a comissão já foi paga.", "danger")
+    else:
+        reopen.status = "approved" if decision == "approve" else "rejected"
+        reopen.reviewed_by_id = current_user.id
+        reopen.reviewed_at = datetime.utcnow()
+        reopen.decision_note = note or None
+        if decision == "approve":
+            order.status = "sold"
+            order.delivered = False
+            flash("Reabertura aprovada. O pedido voltou para Vendido e recebeu autorização para um ajuste.", "success")
+        else:
+            flash("Solicitação de reabertura recusada.", "info")
+        db.session.commit()
+    return redirect(url_for("sales.reopen_requests"))
