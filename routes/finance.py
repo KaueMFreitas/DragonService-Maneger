@@ -1,5 +1,5 @@
 from decimal import Decimal
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required, current_user
 from sqlalchemy import func
@@ -51,7 +51,7 @@ def index():
     )
 
     cycle_start_dt = datetime.combine(cycle_start, datetime.min.time())
-    cycle_end_dt = datetime.combine(cycle_end + __import__("datetime").timedelta(days=1), datetime.min.time())
+    cycle_end_dt = datetime.combine(cycle_end + timedelta(days=1), datetime.min.time())
     payment_query = SalePayment.query.join(Sale).filter(SalePayment.paid_at >= cycle_start_dt, SalePayment.paid_at < cycle_end_dt)
     refund_query = SaleRefund.query.join(Sale).filter(SaleRefund.refunded_at >= cycle_start_dt, SaleRefund.refunded_at < cycle_end_dt)
     if not current_user.is_admin:
