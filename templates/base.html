@@ -23,7 +23,7 @@
             <a href="{{ url_for('customers.list_customers') }}">Clientes</a>
             <a href="{{ url_for('sales.list_sales') }}">Pedidos</a>
             <a href="{{ url_for('finance.index') }}">Financeiro</a>
-            {% if current_user.is_admin or current_user.is_operational %}<a href="{{ url_for('operational.index') }}">Operacional</a>{% endif %}
+            {% if current_user.is_admin or current_user.is_operational or current_user.role == "vendedor" %}<a href="{{ url_for('operational.index') }}">Operacional</a>{% endif %}
             {% if current_user.is_admin %}
             <a href="{{ url_for('admin.settings') }}">Configurações</a>
             <a href="{{ url_for('admin.users') }}">Usuários</a>
@@ -34,7 +34,7 @@
                 {% if current_user.profile_photo %}
                     <img src="{{ url_for('profile.profile_photo') }}" alt="Foto de perfil">
                 {% else %}<span class="avatar-placeholder">{{ current_user.username[:1]|upper }}</span>{% endif %}
-                <span><strong>{{ current_user.display_name }}</strong><small>{{ 'Administrador' if current_user.is_admin else ('Responsável operacional' if current_user.is_operational else 'Vendedor') }}</small></span>
+                <span><strong>{{ current_user.display_name }}</strong><small>{{ 'Administrador' if current_user.is_admin else ('Operador' if current_user.is_operational else 'Vendedor') }}</small></span>
             </a>
             <form action="{{ url_for('auth.logout') }}" method="POST">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -43,6 +43,20 @@
         </div>
     </aside>
     <main class="main-content">
+        <div class="global-notifications"><details class="notification-dropdown">
+            <summary aria-label="Notificações">Notificações {% if global_unread_count %}<span class="notification-count">{{ global_unread_count }}</span>{% endif %}</summary>
+            <div class="notification-menu">
+                {% for notice in global_notifications %}
+                <div class="notification-entry {% if not notice.read_at %}is-unread{% endif %}">
+                    <div><strong>{{ notice.title }}</strong><p>{{ notice.message }}</p><small>{{ notice.created_at.strftime('%d/%m/%Y %H:%M') }}</small></div>
+                    <div class="notification-actions">
+                        {% if notice.sale_id %}<a class="button button-small button-secondary" href="{{ url_for('sales.detail', sale_id=notice.sale_id) }}">Abrir pedido</a>{% endif %}
+                        {% if not notice.read_at %}<form method="POST" action="{{ url_for('operational.read_notification', notification_id=notice.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="button button-small button-quiet">Marcar lida</button></form>{% endif %}
+                    </div>
+                </div>
+                {% else %}<p class="empty-note">Nenhuma notificação no momento.</p>{% endfor %}
+            </div>
+        </details></div>
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}{% for category, message in messages %}
                 <div class="flash flash-{{ category }}">{{ message }}</div>
