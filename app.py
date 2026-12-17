@@ -18,6 +18,7 @@ from routes.customers import bp as customers_bp
 from routes.sales import bp as sales_bp
 from routes.finance import bp as finance_bp
 from routes.admin import bp as admin_bp
+from routes.operational import bp as operational_bp
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -351,6 +352,7 @@ def create_app():
     app.register_blueprint(sales_bp)
     app.register_blueprint(finance_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(operational_bp)
 
     print(f"Pasta externa de dados: {data_dir}")
     print(f"Banco de dados: {database_path}")
@@ -363,6 +365,16 @@ def create_app():
         if current_user.is_authenticated and not current_user.is_active:
             logout_user()
             return redirect(url_for("auth.login"))
+        if current_user.is_authenticated and current_user.is_operational and not current_user.is_admin:
+            allowed_operator = {
+                "operational.index", "operational.detail", "operational.schedule",
+                "operational.task_status", "operational.add_task", "operational.ready",
+                "operational.deliver", "operational.extra_request", "operational.read_notification",
+                "profile.account", "profile.change_password", "profile.profile_photo",
+                "auth.logout", "static",
+            }
+            if request.endpoint not in allowed_operator:
+                abort(403)
         if current_user.is_authenticated and current_user.must_change_password:
             allowed = {"profile.change_password", "profile.profile_photo", "auth.logout", "static"}
             if request.endpoint not in allowed:
