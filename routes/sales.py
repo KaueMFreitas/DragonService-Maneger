@@ -304,6 +304,7 @@ def list_sales():
             Vehicle.model.ilike(term),
             Vehicle.plate.ilike(term),
             Sale.items.any(SaleItem.service_name.ilike(term)),
+            Sale.seller.has(or_(User.full_name.ilike(term), User.username.ilike(term))),
             Sale.id == (int(search) if search.isdigit() else -1),
         ))
 
@@ -316,7 +317,9 @@ def list_sales():
     # Inclui vendedores inativos também, pois eles podem ter pedidos históricos.
     sellers = User.query.filter_by(role="vendedor").order_by(User.full_name, User.username).all()
     count_query = Sale.query
-    if seller_filter.isdigit():
+    if not current_user.is_admin:
+        count_query = count_query.filter(Sale.seller_id == current_user.id)
+    elif seller_filter.isdigit():
         count_query = count_query.filter(Sale.seller_id == int(seller_filter))
     counts = {
         "open": count_query.filter(Sale.status == "open").count(),
@@ -387,7 +390,7 @@ def new_sale():
             db.session.rollback()
             flash(str(error) or "Confira os dados informados.", "danger")
             return _initial_form_context(form_data=request.form)
-    return _initial_form_context()
+    return _initial_form_context(form_data=request.args)
 
 
 @bp.route("/<int:sale_id>/editar", methods=["GET", "POST"])
