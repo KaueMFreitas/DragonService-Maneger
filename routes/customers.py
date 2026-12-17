@@ -103,7 +103,8 @@ def new_customer():
 @login_required
 def detail(customer_id):
     customer = db.get_or_404(Customer, customer_id)
-    return render_template("customer_detail.html", customer=customer)
+    last_sale = next((sale for sale in customer.sales if sale.status == "sold"), None)
+    return render_template("customer_detail.html", customer=customer, last_seller_sale=last_sale)
 
 
 @bp.route("/<int:customer_id>/editar", methods=["GET", "POST"])
