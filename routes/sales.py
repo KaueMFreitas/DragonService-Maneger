@@ -582,8 +582,11 @@ def confirm_delivery(sale_id):
     if not can_manage_order(order):
         abort(403)
     job = OperationalJob.query.filter_by(sale_id=order.id).first()
+    unfinished = [task for task in job.tasks if task.required and task.status != "done"] if job else []
     if order.status != "sold" or not job or job.status != "ready":
         flash("A operação precisa marcar o veículo como pronto para entrega antes da confirmação comercial.", "danger")
+    elif unfinished:
+        flash("Há etapas obrigatórias pendentes. A operação precisa concluir a preparação novamente.", "danger")
     elif order.delivered:
         flash("A entrega deste veículo já foi confirmada.", "warning")
     else:
