@@ -134,9 +134,9 @@
 <section class="panel section-gap">
   <div class="section-heading"><div><p class="eyebrow">RASTREABILIDADE</p><h2>Histórico de ajustes de comissão</h2></div></div>
   <div class="table-wrap"><table class="data-table">
-    <thead><tr><th>Data</th><th>Responsável</th><th>Total anterior</th><th>Novo total</th><th>Comissão anterior</th><th>Nova comissão</th><th>Motivo</th></tr></thead>
+    <thead><tr><th>Data</th><th>Responsável</th><th>Total anterior</th><th>Novo total</th><th>Taxa</th><th>Comissão anterior</th><th>Nova comissão</th><th>Motivo</th></tr></thead>
     <tbody>{% for entry in sale.commission_history %}
-      <tr><td>{{ entry.created_at.strftime('%d/%m/%Y %H:%M') }}</td><td>{{ entry.created_by.display_name if entry.created_by else 'Sistema' }}</td><td>{{ entry.previous_total|brl }}</td><td>{{ entry.new_total|brl }}</td><td>{{ entry.previous_amount|brl }}</td><td>{{ entry.new_amount|brl }}</td><td>{{ entry.reason }}</td></tr>
+      <tr><td>{{ entry.created_at.strftime('%d/%m/%Y %H:%M') }}</td><td>{{ entry.created_by.display_name if entry.created_by else 'Sistema' }}</td><td>{{ entry.previous_total|brl }}</td><td>{{ entry.new_total|brl }}</td><td>{{ entry.commission_rate }}%</td><td>{{ entry.previous_amount|brl }}</td><td>{{ entry.new_amount|brl }}</td><td>{{ entry.reason }}</td></tr>
     {% endfor %}</tbody>
   </table></div>
 </section>
