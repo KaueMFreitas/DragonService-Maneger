@@ -16,6 +16,7 @@ from utils import money, admin_required
 from services.settings import get_setting
 from services.pdf_generator import create_sale_pdf
 from services.operational import ensure_operational_job
+from services.operational import ensure_operational_job
 
 bp = Blueprint("sales", __name__, url_prefix="/vendas")
 PAYMENT_METHODS = {"cash", "pix", "credit", "debit"}
