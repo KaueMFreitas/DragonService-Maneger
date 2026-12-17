@@ -3,7 +3,7 @@ from datetime import date, datetime, time, timedelta
 from sqlalchemy import or_
 from flask import Blueprint, render_template, request, redirect, url_for, flash, abort
 from flask_login import login_required, current_user
-from models import db, Sale, User, Service, OperationalJob, OperationalTask, ExtraServiceRequest, OperationalNotification
+from models import db, Sale, User, OperationalJob, OperationalTask, OperationalNotification
 from services.operational import ensure_operational_job, record_event, notify_user
 from services.settings import get_cycle_period
 
@@ -202,57 +202,6 @@ def ready(sale_id):
         db.session.commit()
         flash("Veículo marcado como pronto para entrega. O vendedor deverá confirmar a entrega no pedido.", "success")
     return redirect(url_for("operational.detail", sale_id=sale.id))
-
-
-@bp.route("/pedidos/<int:sale_id>/extras", methods=["POST"])
-@login_required
-def extra_request(sale_id):
-    guard(); operator_write_required()
-    sale, job = get_job(sale_id); assigned(job)
-    service_id = request.form.get("service_id", type=int)
-    service = db.session.get(Service, service_id) if service_id else None
-    reason = request.form.get("reason", "").strip()
-    if not service or not service.active or len(reason) < 8:
-        flash("Selecione um serviço ativo do catálogo e informe uma justificativa (mínimo de 8 caracteres).", "danger")
-    else:
-        req = ExtraServiceRequest(sale_id=sale.id, service_id=service.id,
-            service_name=service.name, reason=reason, requested_by_id=current_user.id)
-        db.session.add(req)
-        record_event(job, current_user.id, "extra_requested", f'Solicitado serviço extra "{service.name}".')
-        notify_user(sale.seller_id, sale.id, "Aprovação de serviço extra",
-            f"Há uma solicitação de {service.name} no pedido #{sale.id}.", "warning")
-        db.session.commit()
-        flash("Solicitação encaminhada ao vendedor responsável.", "success")
-    return redirect(url_for("operational.detail", sale_id=sale.id))
-
-
-@bp.route("/extras/<int:request_id>/decidir", methods=["POST"])
-@login_required
-def decide_extra(request_id):
-    req = db.get_or_404(ExtraServiceRequest, request_id)
-    if not (current_user.is_admin or req.sale.seller_id == current_user.id):
-        abort(403)
-    if req.status != "pending":
-        flash("Solicitação já decidida.", "warning")
-    else:
-        decision = request.form.get("decision")
-        if decision not in ("approved", "rejected"):
-            abort(400)
-        req.status = decision; req.decided_by_id = current_user.id; req.decided_at = datetime.utcnow()
-        req.decision_note = request.form.get("decision_note", "").strip() or None
-        job = ensure_operational_job(req.sale, current_user.id)
-        if decision == "approved":
-            if job.status == "ready":
-                job.status = "in_progress"; job.ready_at = None
-            db.session.add(OperationalTask(job_id=job.id, title=req.service_name,
-                quantity=1, position=len(job.tasks)+1, required=True, created_by_id=current_user.id))
-        message = f'Serviço extra "{req.service_name}" {"aprovado" if decision == "approved" else "recusado"}.'
-        record_event(job, current_user.id, "extra_decision", message)
-        notify_user(req.requested_by_id, req.sale_id, "Decisão de serviço extra", message,
-            "success" if decision == "approved" else "warning")
-        db.session.commit()
-        flash(message, "success")
-    return redirect(url_for("operational.detail", sale_id=req.sale_id))
 
 
 @bp.route("/notificacoes/<int:notification_id>/ler", methods=["POST"])
