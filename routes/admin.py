@@ -215,12 +215,7 @@ def settings():
             "ETN": get_setting("commission_etn"),
             "ETR": get_setting("commission_etr"),
         },
-        cycle_dates={
-            "financial_start": get_setting("financial_cycle_start") or date.today().replace(day=1).isoformat(),
-            "financial_end": get_setting("financial_cycle_end") or date.today().isoformat(),
-            "operational_start": get_setting("operational_cycle_start") or date.today().replace(day=1).isoformat(),
-            "operational_end": get_setting("operational_cycle_end") or date.today().isoformat(),
-        },
+        cycle_start_day=get_setting("cycle_start_day") or "1",
     )
 
 
