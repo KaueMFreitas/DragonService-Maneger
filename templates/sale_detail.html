@@ -11,7 +11,7 @@
   </div>
   <div class="header-actions">
     <a class="button button-secondary" href="{{ url_for('sales.pdf', sale_id=sale.id) }}">Baixar PDF</a>
-    {% if can_edit and sale.status != 'cancelled' and not sale.commission_paid %}<a class="button button-primary" href="{{ url_for('sales.edit_sale', sale_id=sale.id) }}">Editar pedido</a>{% endif %}
+    {% if can_edit and not sale.commission_paid and (sale.status == 'open' or approved_reopen) %}<a class="button button-primary" href="{{ url_for('sales.edit_sale', sale_id=sale.id) }}">Editar pedido</a>{% endif %}
     <a class="button button-quiet" href="{{ url_for('sales.list_sales') }}">Voltar</a>
   </div>
 </header>
@@ -50,6 +50,28 @@
 {% if sale.status == 'open' and can_edit %}
 <section class="panel section-gap action-panel"><h2>Confirmar pedido</h2><p class="muted">Ao confirmar, o pedido passa a ser uma venda, entra nos indicadores financeiros e a comissão é calculada automaticamente.</p>
   <form method="POST" action="{{ url_for('sales.confirm_sale', sale_id=sale.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="button button-primary" type="submit" onclick="return confirm('Confirmar este pedido como vendido?')">Confirmar como vendido</button></form>
+</section>
+{% endif %}
+
+{% if sale.status == 'sold' %}
+<section class="panel section-gap">
+  <h2>Reabertura e ajustes</h2>
+  {% if pending_reopen %}
+    <p class="muted">Existe uma solicitação aguardando análise da gerência, enviada em {{ pending_reopen.requested_at.strftime('%d/%m/%Y %H:%M') }}.</p>
+  {% elif approved_reopen %}
+    <p class="field-help">Reabertura aprovada. O pedido permanece como Vendido e está liberado para uma única edição autorizada.</p>
+    {% if can_edit %}<a class="button button-primary" href="{{ url_for('sales.edit_sale', sale_id=sale.id) }}">Realizar ajuste autorizado</a>{% endif %}
+  {% elif can_edit and not sale.commission_paid %}
+    <p class="muted">Para alterar serviços ou valores de uma venda confirmada, solicite autorização. A aprovação libera uma edição e mantém pagamentos e histórico.</p>
+    <form method="POST" action="{{ url_for('sales.request_reopen', sale_id=sale.id) }}" class="form-stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Motivo da reabertura *</label>
+      <textarea name="reason" rows="3" minlength="5" required placeholder="Explique o ajuste necessário"></textarea>
+      <button class="button button-secondary" type="submit">Solicitar reabertura</button>
+    </form>
+  {% elif sale.commission_paid %}
+    <p class="field-help">A comissão já foi paga. Os valores deste pedido estão bloqueados para preservar a baixa realizada.</p>
+  {% endif %}
 </section>
 {% endif %}
 
@@ -106,6 +128,18 @@
     {% endif %}
   </section>
 </div>
+{% endif %}
+
+{% if sale.commission_history %}
+<section class="panel section-gap">
+  <div class="section-heading"><div><p class="eyebrow">RASTREABILIDADE</p><h2>Histórico de ajustes de comissão</h2></div></div>
+  <div class="table-wrap"><table class="data-table">
+    <thead><tr><th>Data</th><th>Responsável</th><th>Total anterior</th><th>Novo total</th><th>Comissão anterior</th><th>Nova comissão</th><th>Motivo</th></tr></thead>
+    <tbody>{% for entry in sale.commission_history %}
+      <tr><td>{{ entry.created_at.strftime('%d/%m/%Y %H:%M') }}</td><td>{{ entry.created_by.display_name if entry.created_by else 'Sistema' }}</td><td>{{ entry.previous_total|brl }}</td><td>{{ entry.new_total|brl }}</td><td>{{ entry.previous_amount|brl }}</td><td>{{ entry.new_amount|brl }}</td><td>{{ entry.reason }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
 {% endif %}
 
 {% if sale.payments or sale.refunds %}
