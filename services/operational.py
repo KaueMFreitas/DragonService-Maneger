@@ -9,7 +9,7 @@ def ensure_operational_job(sale, actor_id=None):
     if job:
         return job
     job = OperationalJob(sale_id=sale.id, status="delivered" if sale.delivered else "queued",
-        delivered_at=datetime.utcnow() if sale.delivered else None, created_by_id=actor_id, updated_by_id=actor_id)
+        delivered_at=None, created_by_id=actor_id, updated_by_id=actor_id)
     db.session.add(job)
     db.session.flush()
     for position, item in enumerate(sale.items, 1):
