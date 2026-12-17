@@ -4,7 +4,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
-from models import db, Customer, Vehicle
+from models import db, Customer, Vehicle, Sale
 from utils import normalize_document, normalize_identifier
 
 bp = Blueprint("customers", __name__, url_prefix="/clientes")
@@ -103,7 +103,7 @@ def new_customer():
 @login_required
 def detail(customer_id):
     customer = db.get_or_404(Customer, customer_id)
-    last_sale = next((sale for sale in customer.sales if sale.status == "sold"), None)
+    last_sale = Sale.query.filter_by(customer_id=customer.id, status="sold").order_by(Sale.sold_at.desc().nullslast(), Sale.purchase_date.desc(), Sale.id.desc()).first()
     return render_template("customer_detail.html", customer=customer, last_seller_sale=last_sale)
 
 
