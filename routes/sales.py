@@ -285,7 +285,9 @@ def list_sales():
         category_filter = ""
     if status_filter == "active":
         query = query.filter(Sale.status != "cancelled")
-    elif status_filter in {"open", "sold", "cancelled"}:
+    elif status_filter == "sold":
+        query = query.filter(Sale.status == "sold", Sale.delivered.is_(False))
+    elif status_filter in {"open", "cancelled"}:
         query = query.filter(Sale.status == status_filter)
     elif status_filter == "delivered":
         query = query.filter(Sale.status == "sold", Sale.delivered.is_(True))
