@@ -7,7 +7,7 @@ from sqlalchemy import func, or_, and_
 from models import db, Sale, SalePayment, SaleRefund, User
 from services.financials import sale_amounts, build_monthly_chart_data
 from utils import money
-from services.settings import get_setting
+from services.settings import get_cycle_period
 
 bp = Blueprint("dashboard", __name__)
 
@@ -21,14 +21,7 @@ def home():
 @bp.route("/dashboard")
 @login_required
 def index():
-    today = date.today()
-    try:
-        cycle_start = date.fromisoformat(get_setting("financial_cycle_start") or today.replace(day=1).isoformat())
-        cycle_end = date.fromisoformat(get_setting("financial_cycle_end") or today.isoformat())
-        if cycle_start > cycle_end:
-            raise ValueError
-    except ValueError:
-        cycle_start, cycle_end = today.replace(day=1), today
+    cycle_start, cycle_end = get_cycle_period()
     month_start = cycle_start
     query = Sale.query.filter(Sale.status == "sold")
     if not current_user.is_admin:
