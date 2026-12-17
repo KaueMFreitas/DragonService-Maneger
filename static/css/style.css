@@ -542,3 +542,47 @@ h2 { font-size: 18px; margin-bottom: 14px; }
     width: 100%;
   }
 }
+
+
+/* Bloco 2 — campos de valor e desconto alinhados sem o campo de quantidade. */
+.service-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.service-row .service-choice {
+  grid-column: 1 / -1;
+}
+.service-row .price-field,
+.service-row .discount-field {
+  grid-column: auto;
+  min-width: 0;
+}
+.service-row .price-field input,
+.service-row .discount-field input {
+  min-height: 43px;
+  font-variant-numeric: tabular-nums;
+}
+.service-row .courtesy-field {
+  grid-column: 1;
+}
+.service-row .line-preview {
+  grid-column: 1;
+  align-self: center;
+}
+.service-row .remove-row {
+  grid-column: 2;
+  justify-self: end;
+  align-self: center;
+}
+@media (min-width: 900px) {
+  .service-row {
+    grid-template-columns: minmax(190px, 1.8fr) minmax(125px, 1fr) minmax(125px, 1fr) minmax(105px, .8fr) minmax(100px, .8fr) 36px;
+  }
+  .service-row .service-choice,
+  .service-row .price-field,
+  .service-row .discount-field,
+  .service-row .courtesy-field,
+  .service-row .line-preview,
+  .service-row .remove-row {
+    grid-column: auto;
+  }
+}
