@@ -41,8 +41,8 @@
 </div>
 
 <section class="panel section-gap"><div class="section-heading"><h2>Serviços incluídos no pedido</h2><span class="muted">{{ sale.items|length }} item(ns)</span></div>
-  <div class="table-wrap"><table class="data-table"><thead><tr><th>Serviço</th><th>Qtd.</th><th>Valor unitário</th><th>Desconto</th><th>Total</th></tr></thead><tbody>
-    {% for item in sale.items %}<tr><td>{{ item.service_name }}{% if item.is_courtesy %}<br><span class="status status-active">CORTESIA</span>{% endif %}</td><td>{{ item.quantity }}</td><td>{{ item.unit_price|brl }}</td><td>{{ item.discount_amount|brl }}</td><td><strong>{{ item.line_total|brl }}</strong></td></tr>{% endfor %}
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Serviço</th><th>Valor</th><th>Desconto</th><th>Total</th></tr></thead><tbody>
+    {% for item in sale.items %}<tr><td>{{ item.service_name }}{% if item.is_courtesy %}<br><span class="status status-active">CORTESIA</span>{% endif %}</td><td>{{ item.unit_price|brl }}</td><td>{{ item.discount_amount|brl }}</td><td><strong>{{ item.line_total|brl }}</strong></td></tr>{% endfor %}
   </tbody></table></div>
   {% if sale.notes %}<div class="order-notes"><strong>Observações:</strong><p>{{ sale.notes }}</p></div>{% endif %}
 </section>
