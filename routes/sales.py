@@ -15,6 +15,7 @@ from services.financials import sale_amounts, refresh_sale_financial_state
 from utils import money, admin_required
 from services.settings import get_setting
 from services.pdf_generator import create_sale_pdf
+from services.operational import ensure_operational_job
 
 bp = Blueprint("sales", __name__, url_prefix="/vendas")
 PAYMENT_METHODS = {"cash", "pix", "credit", "debit"}
@@ -430,8 +431,10 @@ def confirm_sale(sale_id):
         order.commission_amount = Decimal("0.00")
         order.status = "sold"
         order.sold_at = datetime.utcnow()
+        db.session.flush()
+        ensure_operational_job(order, current_user.id)
         db.session.commit()
-        flash("Pedido confirmado como vendido. A comissão foi calculada automaticamente.", "success")
+        flash("Pedido confirmado como vendido. A ficha de preparação foi criada no módulo Operacional.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 
@@ -570,7 +573,7 @@ def refund_sale(sale_id):
 @login_required
 def update_delivery(sale_id):
     order = db.get_or_404(Sale, sale_id)
-    if not can_manage_order(order):
+    if not (current_user.is_admin or current_user.is_operational):
         abort(403)
     if order.status != "sold":
         flash("A entrega só pode ser atualizada depois da confirmação da venda.", "warning")
