@@ -377,6 +377,10 @@ def create_app():
             }
             if request.endpoint not in allowed_operator:
                 abort(403)
+        if current_user.is_authenticated and current_user.role == "operador" and not current_user.is_admin:
+            allowed_operator = {"operational.index", "operational.detail", "operational.schedule", "operational.task_status", "operational.add_task", "operational.ready", "operational.deliver", "operational.extra_request", "operational.read_notification", "profile.account", "profile.change_password", "profile.profile_photo", "auth.logout", "static"}
+            if request.endpoint not in allowed_operator:
+                abort(403)
         if current_user.is_authenticated and current_user.must_change_password:
             allowed = {"profile.change_password", "profile.profile_photo", "auth.logout", "static"}
             if request.endpoint not in allowed:
