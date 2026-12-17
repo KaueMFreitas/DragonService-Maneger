@@ -1,4 +1,4 @@
-"""Geração do pedido/comprovante do cliente em PDF com papel timbrado em todas as páginas."""
+"""Geração do pedido do cliente com papel timbrado claro e faixa DragonService em todas as páginas."""
 from io import BytesIO
 from pathlib import Path
 from reportlab.lib import colors
@@ -27,19 +27,22 @@ def create_sale_pdf(sale, logo_path=None):
 
     def letterhead():
         pdf.setFillColor(dark)
-        pdf.rect(0, height - 96, width, 96, fill=1, stroke=0)
+        pdf.setFillColor(colors.HexColor("#F4F5F6"))
+        pdf.rect(0, height - 104, width, 104, fill=1, stroke=0)
+        pdf.setFillColor(orange)
+        pdf.rect(0, height - 108, width, 4, fill=1, stroke=0)
         if logo and logo.exists():
             try:
                 pdf.drawImage(ImageReader(str(logo)), left, height - 83, width=52, height=52, preserveAspectRatio=True, mask="auto")
             except Exception:
                 pass
-        pdf.setFillColor(colors.white)
+        pdf.setFillColor(dark)
         pdf.setFont("Helvetica-Bold", 16)
         pdf.drawString(left + 62, height - 42, "DragonService - Estética automotiva")
-        pdf.setFillColor(orange)
+        pdf.setFillColor(colors.HexColor("#B84D28"))
         pdf.setFont("Helvetica", 8)
         pdf.drawString(left + 62, height - 59, "PEDIDO DE CONTRATAÇÃO DE SERVIÇOS")
-        pdf.setFillColor(colors.white)
+        pdf.setFillColor(dark)
         pdf.setFont("Helvetica-Bold", 10)
         pdf.drawRightString(right, height - 42, f"Pedido #{sale.id}")
         pdf.setFont("Helvetica", 8)
@@ -120,7 +123,6 @@ def create_sale_pdf(sale, logo_path=None):
         if courtesy:
             original = float(item.unit_price or 0) * int(item.quantity or 1)
             line(f"CORTESIA — valor original: {brl(original)} | desconto integral: {brl(item.discount_amount)} | valor cobrado: {brl(item.line_total)}", color=colors.HexColor("#B84D28"), size=7.5, indent=10)
-            line(f"Motivo: {getattr(item, 'courtesy_reason', None) or 'Não informado'}", color=colors.HexColor("#666666"), size=7.5, indent=10)
         elif item.discount_amount:
             line(f"Desconto comercial: {brl(item.discount_amount)}", color=colors.HexColor("#666666"), size=7.5, indent=10)
 
