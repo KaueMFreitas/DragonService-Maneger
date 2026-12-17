@@ -15,6 +15,7 @@ class User(UserMixin, db.Model):
     cpf = db.Column(db.String(20), nullable=True)
     role = db.Column(db.String(20), nullable=False, default="vendedor")
     active = db.Column(db.Boolean, nullable=False, default=True)
+    can_manage_reopens = db.Column(db.Boolean, nullable=False, default=False)
     must_change_password = db.Column(db.Boolean, nullable=False, default=True)
     profile_photo = db.Column(db.String(255), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
