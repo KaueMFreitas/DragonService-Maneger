@@ -1,27 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Pedido #{{ sale.id }} | DragonServiceManeger
-{% if current_user.is_admin and sale.status in ('sold', 'cancelled') and financial.net_received > 0 %}
-<section class="panel section-gap cancellation-panel">
-  <h2>Registrar estorno</h2>
-  <p class="muted">Use para registrar uma devolução parcial ou total sem apagar os pagamentos originais.</p>
-  <form method="POST" action="{{ url_for('sales.refund_sale', sale_id=sale.id) }}" class="form-stack">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label>Valor do estorno (R$)</label><input type="number" name="refund_amount" min="0.01" max="{{ financial.net_received }}" step="0.01" required>
-    <label>Motivo do estorno *</label><textarea name="refund_reason" rows="2" minlength="5" required></textarea>
-    <p class="field-help">Saldo disponível para devolução: {{ financial.net_received|brl }}.</p>
-    <button class="button button-danger" type="submit" onclick="return confirm('Registrar este estorno? O lançamento não poderá ser apagado.')">Registrar estorno</button>
-  </form>
-</section>
-{% endif %}
-
-{% endblock %}
+{% block title %}Pedido #{{ sale.id }} | DragonServiceManeger{% endblock %}
 {% block content %}
+
 <header class="page-header page-header-wrap">
   <div>
     <p class="eyebrow">DETALHES DO PEDIDO</p>
     <h1>Pedido #{{ sale.id }}</h1>
     <p class="muted">Criado em {{ sale.created_at.strftime('%d/%m/%Y %H:%M') }} · Responsável: {{ sale.seller.display_name }}</p>
-    {% if sale.status == 'open' %}<span class="status status-pending">Em aberto</span>{% elif sale.status == 'cancelled' %}<span class="status status-cancelled">Cancelado</span>{% elif sale.delivered %}<span class="status status-active">Entregue</span>{% else %}<span class="status status-sold">Vendido</span>{% endif %}
+    {% if sale.status == 'open' %}<span class="status status-pending">Em aberto</span>{% elif sale.status == 'cancelled' %}<span class="status status-cancelled">Cancelado</span>{% elif sale.delivered %}<span class="status status-active">Entregue</span>{% elif job and job.status == 'ready' %}<span class="status status-ready">Pronto para entrega</span>{% else %}<span class="status status-sold">Vendido</span>{% endif %}
   </div>
   <div class="header-actions">
     <a class="button button-secondary" href="{{ url_for('sales.pdf', sale_id=sale.id) }}">Baixar PDF</a>
@@ -56,7 +42,7 @@
 
 <section class="panel section-gap"><div class="section-heading"><h2>Serviços incluídos no pedido</h2><span class="muted">{{ sale.items|length }} item(ns)</span></div>
   <div class="table-wrap"><table class="data-table"><thead><tr><th>Serviço</th><th>Qtd.</th><th>Valor unitário</th><th>Desconto</th><th>Total</th></tr></thead><tbody>
-    {% for item in sale.items %}<tr><td>{{ item.service_name }}</td><td>{{ item.quantity }}</td><td>{{ item.unit_price|brl }}</td><td>{{ item.discount_amount|brl }}</td><td><strong>{{ item.line_total|brl }}</strong></td></tr>{% endfor %}
+    {% for item in sale.items %}<tr><td>{{ item.service_name }}{% if item.is_courtesy %}<br><span class="status status-active">CORTESIA</span>{% endif %}</td><td>{{ item.quantity }}</td><td>{{ item.unit_price|brl }}</td><td>{{ item.discount_amount|brl }}</td><td><strong>{{ item.line_total|brl }}</strong></td></tr>{% endfor %}
   </tbody></table></div>
   {% if sale.notes %}<div class="order-notes"><strong>Observações:</strong><p>{{ sale.notes }}</p></div>{% endif %}
 </section>
@@ -68,6 +54,42 @@
 {% endif %}
 
 {% if sale.status == 'sold' %}
+<section class="panel section-gap delivery-panel">
+  <div class="section-heading"><div><p class="eyebrow">LOGÍSTICA E LIBERAÇÃO</p><h2>Entrega do veículo</h2><p class="muted">Defina o dia previsto de saída e acompanhe a liberação da operação.</p></div>
+  {% if sale.delivered %}<span class="status status-active">Entregue</span>{% elif job and job.status == 'ready' %}<span class="status status-ready">Pronto para entrega</span>{% elif job and job.status == 'review' %}<span class="status status-review">Em revisão</span>{% elif job and job.status == 'in_progress' %}<span class="status status-pending">Em preparação</span>{% else %}<span class="status status-pending">Aguardando preparação</span>{% endif %}
+  </div>
+  <div class="delivery-summary-grid">
+    <div><small>Dia que vai sair</small><strong>{{ sale.delivery_date|date_br if sale.delivery_date else 'Não definido' }}</strong></div>
+    <div><small>Situação na operação</small><strong>{{ {'queued':'Na fila','in_progress':'Em preparação','review':'Em revisão','ready':'Pronto para entrega','delivered':'Entregue'}.get(job.status, job.status) if job else 'Aguardando confirmação da venda' }}</strong></div>
+    <div><small>Preparação concluída em</small><strong>{{ job.ready_at.strftime('%d/%m/%Y %H:%M') if job and job.ready_at else '—' }}</strong></div>
+  </div>
+  {% if can_edit and not sale.delivered %}
+  <form method="POST" action="{{ url_for('sales.update_delivery', sale_id=sale.id) }}" class="delivery-date-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field"><label>Dia previsto para saída</label><input type="date" name="delivery_date" value="{{ sale.delivery_date.isoformat() if sale.delivery_date else '' }}"></div>
+    <button class="button button-secondary" type="submit">Salvar dia de saída</button>
+  </form>
+  {% endif %}
+  {% if sale.delivered %}
+    <p class="field-help">Entrega real confirmada pelo vendedor. O histórico financeiro e a comissão permanecem preservados.</p>
+  {% elif can_edit and job and job.status == 'ready' %}
+    <div class="delivery-decision-grid">
+      <form method="POST" action="{{ url_for('sales.request_operational_review', sale_id=sale.id) }}" class="form-stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Se precisar de ajuste, informe o que deve ser revisado</label>
+        <textarea name="reason" minlength="8" rows="2" required placeholder="Descreva o ponto que precisa de revisão"></textarea>
+        <button class="button button-secondary" type="submit">Solicitar revisão</button>
+      </form>
+      <form method="POST" action="{{ url_for('sales.confirm_delivery', sale_id=sale.id) }}" class="delivery-confirm-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <p class="field-help">Se conferiu o veículo e ele saiu para o cliente, confirme a entrega real.</p>
+        <button class="button button-primary" type="submit" onclick="return confirm('Confirmar que o veículo foi entregue ao cliente?')">Confirmar como entregue</button>
+      </form>
+    </div>
+  {% else %}
+    <p class="field-help">Quando todas as etapas obrigatórias forem concluídas, a operação marcará o veículo como pronto. A partir daí, você poderá solicitar revisão ou confirmar a entrega.</p>
+  {% endif %}
+</section>
 <div class="content-grid two-col section-gap">
   <section class="panel">
     <h2>Pagamentos da venda</h2>
@@ -96,20 +118,6 @@
       <button class="button button-primary" type="submit">Adicionar pagamento</button>
     </form>
     {% endif %}
-  </section>
-  <section class="panel">
-    <h2>Entrega do veículo</h2>
-    <p class="muted">Previsão: {{ sale.delivery_date|date_br }}</p>
-    {% if sale.delivered %}<span class="status status-active">Veículo entregue</span>{% endif %}
-    {% if can_edit %}
-    <form method="POST" action="{{ url_for('sales.update_delivery', sale_id=sale.id) }}" class="form-stack compact-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label>Previsão de entrega</label>
-      <input type="date" name="delivery_date" value="{{ sale.delivery_date.isoformat() if sale.delivery_date else '' }}">
-      <label class="checkbox-label"><input type="checkbox" name="delivered" {% if sale.delivered %}checked{% endif %}> Veículo já foi entregue</label>
-      <button class="button button-primary" type="submit">Salvar entrega</button>
-    </form>
-    {% else %}<p class="field-help">Somente o administrador ou o vendedor responsável pode alterar a entrega.</p>{% endif %}
   </section>
 </div>
 {% endif %}

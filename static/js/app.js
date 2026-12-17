@@ -126,15 +126,16 @@
         const search = row.querySelector(".service-search");
         const qty = row.querySelector('input[name="quantity[]"]');
         const discount = row.querySelector('input[name="item_discount[]"]');
+        const courtesy = row.querySelector(".courtesy-toggle");
         const price = numberValue({ value: search ? search.dataset.price : "0" });
         const quantity = Math.max(1, Math.min(100, numberValue(qty)));
         const gross = price * quantity;
-        const rowDiscount = Math.max(0, Math.min(gross, numberValue(discount)));
+        const rowDiscount = courtesy && courtesy.checked ? gross : Math.max(0, Math.min(gross, numberValue(discount)));
         subtotal += gross;
         discounts += rowDiscount;
         const lineLabel = row.querySelector(".line-preview strong");
         if (lineLabel) lineLabel.textContent = formatBRL(Math.max(0, gross - rowDiscount));
-        if (discount) discount.max = gross.toFixed(2);
+        if (discount) { discount.max = gross.toFixed(2); discount.readOnly = !!(courtesy && courtesy.checked); if (courtesy && courtesy.checked) discount.value = gross.toFixed(2); }
       });
       const beforeGeneral = Math.max(0, subtotal - discounts);
       const globalDiscount = Math.max(0, Math.min(beforeGeneral, numberValue(globalDiscountInput)));
@@ -192,6 +193,20 @@
         field.addEventListener("input", recalculate);
         field.addEventListener("change", recalculate);
       });
+      const courtesy = row.querySelector(".courtesy-toggle");
+      const courtesyValue = row.querySelector(".courtesy-value");
+      if (courtesy) {
+        courtesy.checked = !!(initial && initial.is_courtesy);
+        if (courtesyValue) courtesyValue.value = courtesy.checked ? "1" : "0";
+        courtesy.addEventListener("change", function () {
+          if (courtesyValue) courtesyValue.value = courtesy.checked ? "1" : "0";
+          const search = row.querySelector(".service-search");
+          const qty = row.querySelector('input[name="quantity[]"]');
+          const discount = row.querySelector('input[name="item_discount[]"]');
+          if (discount) discount.value = courtesy.checked ? (numberValue({value: search.dataset.price}) * numberValue(qty)).toFixed(2) : "0";
+          recalculate();
+        });
+      }
     }
 
     function addRow(initial) {

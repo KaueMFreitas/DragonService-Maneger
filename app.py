@@ -10,7 +10,7 @@ from flask_login import current_user, logout_user
 from sqlalchemy import inspect, text
 
 from extensions import db, login_manager, csrf
-from models import User
+from models import User, OperationalNotification
 from routes.auth import bp as auth_bp
 from routes.profile import bp as profile_bp
 from routes.dashboard import bp as dashboard_bp
@@ -18,6 +18,7 @@ from routes.customers import bp as customers_bp
 from routes.sales import bp as sales_bp
 from routes.finance import bp as finance_bp
 from routes.admin import bp as admin_bp
+from routes.operational import bp as operational_bp
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -174,6 +175,69 @@ def migrate_legacy_database():
                 "CREATE UNIQUE INDEX IF NOT EXISTS uq_user_cpf_nonempty "
                 "ON user(cpf) WHERE cpf IS NOT NULL AND cpf <> ''"
             ))
+
+
+def migrate_operational_schema():
+    """Adiciona vínculo ao catálogo preservando uma cópia do banco antes da alteração."""
+    inspector = inspect(db.engine)
+    if "extra_service_request" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("extra_service_request")}
+    if "service_id" in columns:
+        return
+
+    database_path = Path(db.engine.url.database)
+    backup_dir = database_path.parent / "backups"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.utcnow().strftime("%Y%m%dT%H%M%S%fZ")
+    backup_path = backup_dir / f"pre-operational-catalog-{stamp}.db"
+    source = sqlite3.connect(str(database_path))
+    destination = sqlite3.connect(str(backup_path))
+    try:
+        source.backup(destination)
+        destination.commit()
+    finally:
+        destination.close()
+        source.close()
+
+    with db.engine.begin() as connection:
+        connection.execute(text(
+            "ALTER TABLE extra_service_request ADD COLUMN service_id INTEGER"
+        ))
+    print(f"Backup anterior à migração operacional criado em: {backup_path}")
+
+
+
+def migrate_courtesy_schema():
+    """Adiciona campos de cortesia sem alterar linhas ou valores históricos."""
+    inspector = inspect(db.engine)
+    if "sale_item" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("sale_item")}
+    missing = []
+    if "is_courtesy" not in columns:
+        missing.append(("is_courtesy", "BOOLEAN NOT NULL DEFAULT 0"))
+    if "courtesy_reason" not in columns:
+        missing.append(("courtesy_reason", "TEXT"))
+    if not missing:
+        return
+    database_path = Path(db.engine.url.database)
+    backup_dir = database_path.parent / "backups"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.utcnow().strftime("%Y%m%dT%H%M%S%fZ")
+    backup_path = backup_dir / f"pre-courtesy-schema-{stamp}.db"
+    source = sqlite3.connect(str(database_path))
+    destination = sqlite3.connect(str(backup_path))
+    try:
+        source.backup(destination)
+        destination.commit()
+    finally:
+        destination.close()
+        source.close()
+    with db.engine.begin() as connection:
+        for column_name, definition in missing:
+            connection.execute(text(f"ALTER TABLE sale_item ADD COLUMN {column_name} {definition}"))
+    print(f"Backup anterior à migração de cortesias criado em: {backup_path}")
 
 
 def migrate_financial_ledger():
@@ -351,6 +415,7 @@ def create_app():
     app.register_blueprint(sales_bp)
     app.register_blueprint(finance_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(operational_bp)
 
     print(f"Pasta externa de dados: {data_dir}")
     print(f"Banco de dados: {database_path}")
@@ -363,6 +428,25 @@ def create_app():
         if current_user.is_authenticated and not current_user.is_active:
             logout_user()
             return redirect(url_for("auth.login"))
+        if current_user.is_authenticated and current_user.is_operational and not current_user.is_admin:
+            # Operador consulta clientes, veículos e pedidos, mas não cria nem altera cadastros.
+            allowed_read = {
+                "customers.list_customers", "customers.detail", "dashboard.index",
+                "sales.list_sales", "sales.detail",
+                "operational.index", "operational.detail",
+                "profile.account", "profile.profile_photo", "static",
+            }
+            allowed_account_actions = {"profile.change_password", "auth.logout"}
+            allowed_operational_actions = {
+                "operational.schedule", "operational.task_status",
+                "operational.add_task", "operational.ready",
+            }
+            own_notification_read = request.endpoint == "operational.read_notification" and request.method == "POST"
+            allowed_read_request = request.endpoint in allowed_read and request.method == "GET"
+            allowed_account_request = request.endpoint in allowed_account_actions and request.method in ("GET", "POST")
+            allowed_operational_request = request.endpoint in allowed_operational_actions and request.method == "POST"
+            if not (allowed_read_request or allowed_account_request or allowed_operational_request or own_notification_read):
+                abort(403)
         if current_user.is_authenticated and current_user.must_change_password:
             allowed = {"profile.change_password", "profile.profile_photo", "auth.logout", "static"}
             if request.endpoint not in allowed:
@@ -370,7 +454,20 @@ def create_app():
 
     @app.context_processor
     def inject_globals():
-        return {"current_year": __import__("datetime").date.today().year}
+        if current_user.is_authenticated:
+            notices = OperationalNotification.query.filter_by(
+                recipient_id=current_user.id
+            ).order_by(OperationalNotification.created_at.desc()).limit(8).all()
+            unread = OperationalNotification.query.filter_by(
+                recipient_id=current_user.id, read_at=None
+            ).count()
+        else:
+            notices, unread = [], 0
+        return {
+            "current_year": __import__("datetime").date.today().year,
+            "global_notifications": notices,
+            "global_unread_count": unread,
+        }
 
     @app.template_filter("brl")
     def brl_filter(value):
@@ -396,6 +493,8 @@ def create_app():
     with app.app_context():
         migrate_legacy_database()
         db.create_all()
+        migrate_operational_schema()
+        migrate_courtesy_schema()
         migrate_financial_ledger()
         # Índice parcial: CPF é opcional, mas não pode ser repetido quando informado.
         with db.engine.begin() as connection:

@@ -60,6 +60,8 @@ class SaleItem(db.Model):
     quantity = db.Column(db.Integer, nullable=False, default=1)
     unit_price = db.Column(db.Numeric(12, 2), nullable=False)
     discount_amount = db.Column(db.Numeric(12, 2), nullable=False, default=0)
+    is_courtesy = db.Column(db.Boolean, nullable=False, default=False)
+    courtesy_reason = db.Column(db.Text, nullable=True)
     line_total = db.Column(db.Numeric(12, 2), nullable=False)
 
     sale = db.relationship("Sale", back_populates="items")

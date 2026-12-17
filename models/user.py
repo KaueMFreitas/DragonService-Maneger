@@ -30,6 +30,10 @@ class User(UserMixin, db.Model):
         return self.role == "admin"
 
     @property
+    def is_operational(self):
+        return self.role == "operador"
+
+    @property
     def display_name(self):
         return self.full_name or self.username
 

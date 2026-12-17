@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Financeiro | DragonServiceManeger{% endblock %}
 {% block content %}
-<header class="page-header"><p class="eyebrow">CONTROLE FINANCEIRO</p><h1>Financeiro</h1><p class="muted">{{ 'Visão geral das vendas confirmadas e comissões da equipe.' if current_user.is_admin else 'Resumo das suas vendas confirmadas e da comissão gerada no mês.' }}</p></header>
+<header class="page-header"><p class="eyebrow">CONTROLE FINANCEIRO</p><h1>Financeiro</h1><p class="muted">Período financeiro: {{ cycle_start|date_br }} a {{ cycle_end|date_br }}.</p><p class="muted">{{ 'Visão geral das vendas confirmadas e comissões da equipe.' if current_user.is_admin else 'Resumo das suas vendas confirmadas e recebimentos.' }}</p></header>
 <section class="metric-grid">
-  <article class="metric-card"><span>Vendido no mês</span><strong>{{ sales_total_month|brl }}</strong><small>Pedidos confirmados neste mês</small></article>
+  <article class="metric-card"><span>Vendido no ciclo</span><strong>{{ sales_total_month|brl }}</strong><small>Pedidos confirmados dentro do ciclo</small></article>
   <article class="metric-card"><span>Total vendido</span><strong>{{ total_sold|brl }}</strong><small>Histórico de pedidos vendidos</small></article>
-  <article class="metric-card"><span>Recebido no mês</span><strong>{{ received_month|brl }}</strong><small>Pagamentos menos estornos deste mês</small></article>
+  <article class="metric-card"><span>Recebido no ciclo</span><strong>{{ received_month|brl }}</strong><small>Pagamentos menos estornos dentro do ciclo</small></article>
   <article class="metric-card"><span>Recebido líquido total</span><strong>{{ total_paid|brl }}</strong><small>Histórico de todas as movimentações</small></article>
   <article class="metric-card"><span>Estornado total</span><strong>{{ total_refunded|brl }}</strong><small>Devoluções registradas</small></article>
   <article class="metric-card"><span>A receber</span><strong>{{ total_receivable|brl }}</strong><small>Vendas ainda pendentes</small></article>

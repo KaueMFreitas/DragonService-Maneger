@@ -10,11 +10,12 @@ from flask import (
 from flask_login import login_required, current_user
 from sqlalchemy import or_
 
-from models import db, Sale, SaleItem, SalePayment, SaleRefund, Customer, Vehicle, Service, User
+from models import db, Sale, SaleItem, SalePayment, SaleRefund, Customer, Vehicle, Service, User, OperationalJob, OperationalNotification
 from services.financials import sale_amounts, refresh_sale_financial_state
 from utils import money, admin_required
 from services.settings import get_setting
 from services.pdf_generator import create_sale_pdf
+from services.operational import ensure_operational_job, record_event, notify_user
 
 bp = Blueprint("sales", __name__, url_prefix="/vendas")
 PAYMENT_METHODS = {"cash", "pix", "credit", "debit"}
@@ -58,7 +59,8 @@ def _initial_form_context(order=None, form_data=None):
         labels = form_data.getlist("service_label[]")
         quantities = form_data.getlist("quantity[]")
         discounts = form_data.getlist("item_discount[]")
-        count = max(len(service_ids), len(item_ids), len(labels), len(quantities), len(discounts))
+        courtesies = form_data.getlist("item_courtesy[]")
+        count = max(len(service_ids), len(item_ids), len(labels), len(quantities), len(discounts) , len(courtesies))
         initial_items = []
         for index in range(count):
             sid = service_ids[index] if index < len(service_ids) else ""
@@ -73,6 +75,7 @@ def _initial_form_context(order=None, form_data=None):
                 "unit_price": str(existing.unit_price if existing and (not sid or str(existing.service_id or "") == sid) else service.price if service else 0),
                 "quantity": quantities[index] if index < len(quantities) else "1",
                 "discount_amount": discounts[index] if index < len(discounts) else "0",
+                "is_courtesy": index < len(courtesies) and courtesies[index] in ("1", "on", "true"),
             })
     elif order:
         initial_items = [{
@@ -82,6 +85,8 @@ def _initial_form_context(order=None, form_data=None):
             "unit_price": str(item.unit_price),
             "quantity": item.quantity,
             "discount_amount": str(item.discount_amount),
+            "is_courtesy": bool(getattr(item, "is_courtesy", False)),
+            "courtesy_reason": getattr(item, "courtesy_reason", "") or "",
         } for item in order.items]
     else:
         initial_items = []
@@ -112,8 +117,9 @@ def _read_order_lines(form, order=None):
     labels = form.getlist("service_label[]")
     quantities = form.getlist("quantity[]")
     discounts = form.getlist("item_discount[]")
+    courtesies = form.getlist("item_courtesy[]")
 
-    lengths = {len(service_ids), len(item_ids), len(labels), len(quantities), len(discounts)}
+    lengths = {len(service_ids), len(item_ids), len(labels), len(quantities), len(discounts), len(courtesies)}
     if len(lengths) != 1:
         raise ValueError("As linhas de serviços estão incompletas. Confira o pedido.")
 
@@ -123,9 +129,9 @@ def _read_order_lines(form, order=None):
     subtotal = Decimal("0.00")
     discounts_total = Decimal("0.00")
 
-    for item_id_text, service_id_text, service_label, quantity_text, discount_text in zip(
+    for row_index, (item_id_text, service_id_text, service_label, quantity_text, discount_text) in enumerate(zip(
         item_ids, service_ids, labels, quantities, discounts
-    ):
+    )):
         item_id_text = item_id_text.strip()
         service_id_text = service_id_text.strip()
         service_label = service_label.strip()
@@ -170,6 +176,10 @@ def _read_order_lines(form, order=None):
             raise ValueError("A quantidade de cada serviço deve ficar entre 1 e 100.")
         discount = money(discount_text)
         gross = money(unit_price * quantity)
+        is_courtesy = courtesies[row_index] in ("1", "on", "true")
+        courtesy_reason = None
+        if is_courtesy:
+            discount = gross
         if discount < 0 or discount > gross:
             raise ValueError(f"Desconto inválido para {service_name}.")
         line_total = money(gross - discount)
@@ -182,6 +192,8 @@ def _read_order_lines(form, order=None):
             "quantity": quantity,
             "unit_price": unit_price,
             "discount": discount,
+            "is_courtesy": is_courtesy,
+            "courtesy_reason": courtesy_reason,
             "line_total": line_total,
         })
 
@@ -246,6 +258,8 @@ def _save_order_from_form(order=None):
         item.quantity = line["quantity"]
         item.unit_price = line["unit_price"]
         item.discount_amount = line["discount"]
+        item.is_courtesy = line["is_courtesy"]
+        item.courtesy_reason = line["courtesy_reason"]
         item.line_total = line["line_total"]
         if item not in order.items:
             order.items.append(item)
@@ -407,9 +421,13 @@ def detail(sale_id):
     """Qualquer funcionário autenticado pode visualizar o pedido."""
     order = db.get_or_404(Sale, sale_id)
     sellers = User.query.filter_by(role="vendedor", active=True).order_by(User.full_name, User.username).all() if current_user.is_admin else []
+    job = OperationalJob.query.filter_by(sale_id=order.id).first() if order.status == "sold" else None
+    if order.status == "sold" and job is None:
+        job = ensure_operational_job(order, current_user.id)
+        db.session.commit()
     return render_template(
         "sale_detail.html", sale=order, can_edit=can_manage_order(order),
-        sellers=sellers, financial=sale_amounts(order),
+        sellers=sellers, financial=sale_amounts(order), job=job,
     )
 
 
@@ -430,8 +448,10 @@ def confirm_sale(sale_id):
         order.commission_amount = Decimal("0.00")
         order.status = "sold"
         order.sold_at = datetime.utcnow()
+        db.session.flush()
+        ensure_operational_job(order, current_user.id)
         db.session.commit()
-        flash("Pedido confirmado como vendido. A comissão foi calculada automaticamente.", "success")
+        flash("Pedido confirmado como vendido. A ficha de preparação foi criada no módulo Operacional.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 
@@ -566,23 +586,83 @@ def refund_sale(sale_id):
         flash("Estorno registrado. O pagamento original foi mantido no histórico.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
+@bp.route("/<int:sale_id>/entrega/confirmar", methods=["POST"])
+@login_required
+def confirm_delivery(sale_id):
+    order = db.get_or_404(Sale, sale_id)
+    if not can_manage_order(order):
+        abort(403)
+    job = OperationalJob.query.filter_by(sale_id=order.id).first()
+    unfinished = [task for task in job.tasks if task.required and task.status != "done"] if job else []
+    if order.status != "sold" or not job or job.status != "ready":
+        flash("A operação precisa marcar o veículo como pronto para entrega antes da confirmação comercial.", "danger")
+    elif unfinished:
+        flash("Há etapas obrigatórias pendentes. A operação precisa concluir a preparação novamente.", "danger")
+    elif order.delivered:
+        flash("A entrega deste veículo já foi confirmada.", "warning")
+    else:
+        order.delivered = True
+        job.status = "delivered"
+        job.delivered_at = datetime.utcnow()
+        job.updated_by_id = current_user.id
+        record_event(job, current_user.id, "delivered", "Entrega real confirmada pelo vendedor no pedido.")
+        if job.responsible_id:
+            notify_user(job.responsible_id, order.id, "Entrega confirmada",
+                f"O vendedor confirmou a entrega do pedido #{order.id}.", "success")
+        db.session.commit()
+        flash("Entrega confirmada. Os valores e a comissão do pedido foram preservados.", "success")
+    return redirect(url_for("sales.detail", sale_id=order.id))
+
+
+@bp.route("/<int:sale_id>/revisar", methods=["POST"])
+@login_required
+def request_operational_review(sale_id):
+    order = db.get_or_404(Sale, sale_id)
+    if not can_manage_order(order):
+        abort(403)
+    reason = request.form.get("reason", "").strip()
+    if order.status != "sold" or order.delivered:
+        flash("Somente pedidos vendidos e ainda não entregues podem voltar para revisão.", "danger")
+    elif len(reason) < 8:
+        flash("Informe o motivo da revisão com pelo menos 8 caracteres.", "danger")
+    else:
+        from models import OperationalJob
+        job = OperationalJob.query.filter_by(sale_id=order.id).first()
+        if not job:
+            job = ensure_operational_job(order, current_user.id)
+        job.status = "review"
+        job.ready_at = None
+        job.updated_by_id = current_user.id
+        record_event(job, current_user.id, "review_requested", f"Pedido reenviado para revisão: {reason}")
+        if job.responsible_id:
+            notify_user(job.responsible_id, order.id, "Pedido reenviado para revisão",
+                f"Pedido #{order.id}: {reason}", "warning")
+        else:
+            operators = User.query.filter_by(role="operador", active=True).all()
+            for operator in operators:
+                notify_user(operator.id, order.id, "Pedido reenviado para revisão",
+                    f"Pedido #{order.id}: {reason}", "warning")
+        db.session.commit()
+        flash("Pedido reenviado para a operação revisar.", "success")
+    return redirect(url_for("sales.detail", sale_id=order.id))
+
+
 @bp.route("/<int:sale_id>/entrega", methods=["POST"])
 @login_required
 def update_delivery(sale_id):
     order = db.get_or_404(Sale, sale_id)
-    if not can_manage_order(order):
+    if not (current_user.is_admin or order.seller_id == current_user.id):
         abort(403)
     if order.status != "sold":
-        flash("A entrega só pode ser atualizada depois da confirmação da venda.", "warning")
+        flash("A previsão só pode ser atualizada depois da confirmação da venda.", "warning")
         return redirect(url_for("sales.detail", sale_id=order.id))
     try:
         order.delivery_date = parse_date(request.form.get("delivery_date"))
     except ValueError:
         flash("Data de entrega inválida.", "danger")
         return redirect(url_for("sales.detail", sale_id=order.id))
-    order.delivered = request.form.get("delivered") == "on"
     db.session.commit()
-    flash("Previsão e situação da entrega atualizadas.", "success")
+    flash("Previsão comercial atualizada. A entrega real deve ser registrada no módulo Operacional.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 

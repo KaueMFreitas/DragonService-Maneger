@@ -8,20 +8,22 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <!-- Estilos específicos do formulário de transferência de pedidos. -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/transfer-order.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/operational.css') }}">
 </head>
 <body>
 {% if current_user.is_authenticated %}
 <div class="app-shell">
     <aside class="sidebar">
-        <a class="brand" href="{{ url_for('dashboard.index') }}">
+        <a class="brand" href="{{ url_for('operational.index') if current_user.is_operational else url_for('dashboard.index') }}">
             <img src="{{ url_for('static', filename='img/dragonservice-logo.png') }}" alt="DragonService" class="brand-logo">
             <span><strong>DragonService</strong><small>MANEGER</small></span>
         </a>
         <nav class="navigation" aria-label="Menu principal">
-            <a href="{{ url_for('dashboard.index') }}">Painel</a>
+            {% if not current_user.is_operational %}<a href="{{ url_for('dashboard.index') }}">Painel</a>{% endif %}
             <a href="{{ url_for('customers.list_customers') }}">Clientes</a>
             <a href="{{ url_for('sales.list_sales') }}">Pedidos</a>
-            <a href="{{ url_for('finance.index') }}">Financeiro</a>
+            {% if not current_user.is_operational %}<a href="{{ url_for('finance.index') }}">Financeiro</a>{% endif %}
+            {% if current_user.is_admin or current_user.is_operational or current_user.role == "vendedor" %}<a href="{{ url_for('operational.index') }}">Operacional</a>{% endif %}
             {% if current_user.is_admin %}
             <a href="{{ url_for('admin.settings') }}">Configurações</a>
             <a href="{{ url_for('admin.users') }}">Usuários</a>
@@ -32,7 +34,7 @@
                 {% if current_user.profile_photo %}
                     <img src="{{ url_for('profile.profile_photo') }}" alt="Foto de perfil">
                 {% else %}<span class="avatar-placeholder">{{ current_user.username[:1]|upper }}</span>{% endif %}
-                <span><strong>{{ current_user.display_name }}</strong><small>{{ 'Administrador' if current_user.is_admin else 'Vendedor' }}</small></span>
+                <span><strong>{{ current_user.display_name }}</strong><small>{{ 'Administrador' if current_user.is_admin else ('Operador' if current_user.is_operational else 'Vendedor') }}</small></span>
             </a>
             <form action="{{ url_for('auth.logout') }}" method="POST">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -41,6 +43,21 @@
         </div>
     </aside>
     <main class="main-content">
+        <div class="global-notifications"><details class="notification-dropdown">
+            <summary aria-label="Notificações">Notificações {% if global_unread_count %}<span class="notification-count">{{ global_unread_count }}</span>{% endif %}</summary>
+            <div class="notification-menu">
+                {% if global_notifications %}<div class="notification-menu-header"><strong>Suas notificações</strong><form method="POST" action="{{ url_for('operational.clear_notifications') }}" onsubmit="return confirm('Limpar todas as suas notificações?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="button button-small button-quiet" type="submit">Limpar notificações</button></form></div>{% endif %}
+                {% for notice in global_notifications %}
+                <div class="notification-entry {% if not notice.read_at %}is-unread{% endif %}">
+                    <div><strong>{{ notice.title }}</strong><p>{{ notice.message }}</p><small>{{ notice.created_at.strftime('%d/%m/%Y %H:%M') }}</small></div>
+                    <div class="notification-actions">
+                        {% if notice.sale_id %}<a class="button button-small button-secondary" href="{{ url_for('sales.detail', sale_id=notice.sale_id) }}">Abrir pedido</a>{% endif %}
+                        {% if not notice.read_at %}<form method="POST" action="{{ url_for('operational.read_notification', notification_id=notice.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="button button-small button-quiet">Marcar lida</button></form>{% endif %}
+                    </div>
+                </div>
+                {% else %}<p class="empty-note">Nenhuma notificação no momento.</p>{% endfor %}
+            </div>
+        </details></div>
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}{% for category, message in messages %}
                 <div class="flash flash-{{ category }}">{{ message }}</div>
