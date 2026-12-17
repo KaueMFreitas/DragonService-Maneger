@@ -136,8 +136,6 @@
         const lineLabel = row.querySelector(".line-preview strong");
         if (lineLabel) lineLabel.textContent = formatBRL(Math.max(0, gross - rowDiscount));
         if (discount) { discount.max = gross.toFixed(2); discount.readOnly = !!(courtesy && courtesy.checked); if (courtesy && courtesy.checked) discount.value = gross.toFixed(2); }
-        const reason = row.querySelector(".courtesy-reason");
-        if (reason) { reason.readOnly = !(courtesy && courtesy.checked); reason.required = !!(courtesy && courtesy.checked); }
       });
       const beforeGeneral = Math.max(0, subtotal - discounts);
       const globalDiscount = Math.max(0, Math.min(beforeGeneral, numberValue(globalDiscountInput)));
@@ -191,7 +189,7 @@
       search.addEventListener("blur", function () {
         window.setTimeout(function () { clearResults(results); }, 180);
       });
-      row.querySelectorAll('input[name="quantity[]"], input[name="item_discount[]"], input[name="courtesy_reason[]"]').forEach(function (field) {
+      row.querySelectorAll('input[name="quantity[]"], input[name="item_discount[]"]').forEach(function (field) {
         field.addEventListener("input", recalculate);
         field.addEventListener("change", recalculate);
       });
@@ -209,8 +207,6 @@
           recalculate();
         });
       }
-      const reason = row.querySelector(".courtesy-reason");
-      if (reason) reason.value = initial && initial.courtesy_reason ? initial.courtesy_reason : "";
     }
 
     function addRow(initial) {
