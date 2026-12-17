@@ -60,7 +60,7 @@
           <input type="hidden" class="item-id" name="item_id[]">
           <div class="autocomplete-results service-results"></div>
         </div>
-        <div class="field quantity-field"><label>Qtd.</label><input name="quantity[]" type="number" min="1" max="100" value="1" required></div>
+        <input type="hidden" name="quantity[]" value="1"><div class="field price-field"><label>Valor do serviço (R$) *</label><input name="unit_price[]" type="number" min="0" step="0.01" value="0" required></div>
         <div class="field discount-field"><label>Desconto comercial (R$)</label><input name="item_discount[]" type="number" min="0" step="0.01" value="0"></div>
         <div class="field courtesy-field"><label class="checkbox-label"><input type="checkbox" class="courtesy-toggle"> Cortesia</label><input type="hidden" name="item_courtesy[]" value="0" class="courtesy-value"></div>
         <div class="line-preview"><small>Total da linha</small><strong>R$ 0,00</strong></div>
