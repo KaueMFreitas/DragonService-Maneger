@@ -626,10 +626,14 @@ def request_operational_review(sale_id):
         job.ready_at = None
         job.updated_by_id = current_user.id
         record_event(job, current_user.id, "review_requested", f"Pedido reenviado para revisão: {reason}")
-        operators = User.query.filter_by(role="operador", active=True).all()
-        for operator in operators:
-            notify_user(operator.id, order.id, "Pedido reenviado para revisão",
+        if job.responsible_id:
+            notify_user(job.responsible_id, order.id, "Pedido reenviado para revisão",
                 f"Pedido #{order.id}: {reason}", "warning")
+        else:
+            operators = User.query.filter_by(role="operador", active=True).all()
+            for operator in operators:
+                notify_user(operator.id, order.id, "Pedido reenviado para revisão",
+                    f"Pedido #{order.id}: {reason}", "warning")
         db.session.commit()
         flash("Pedido reenviado para a operação revisar.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
