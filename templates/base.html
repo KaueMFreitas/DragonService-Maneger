@@ -46,6 +46,7 @@
         <div class="global-notifications"><details class="notification-dropdown">
             <summary aria-label="Notificações">Notificações {% if global_unread_count %}<span class="notification-count">{{ global_unread_count }}</span>{% endif %}</summary>
             <div class="notification-menu">
+                {% if global_notifications %}<div class="notification-menu-header"><strong>Suas notificações</strong><form method="POST" action="{{ url_for('operational.clear_notifications') }}" onsubmit="return confirm('Limpar todas as suas notificações?')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="button button-small button-quiet" type="submit">Limpar notificações</button></form></div>{% endif %}
                 {% for notice in global_notifications %}
                 <div class="notification-entry {% if not notice.read_at %}is-unread{% endif %}">
                     <div><strong>{{ notice.title }}</strong><p>{{ notice.message }}</p><small>{{ notice.created_at.strftime('%d/%m/%Y %H:%M') }}</small></div>
