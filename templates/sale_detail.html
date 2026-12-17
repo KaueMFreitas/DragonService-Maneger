@@ -101,15 +101,14 @@
     <h2>Entrega do veículo</h2>
     <p class="muted">Previsão: {{ sale.delivery_date|date_br }}</p>
     {% if sale.delivered %}<span class="status status-active">Veículo entregue</span>{% endif %}
-    {% if can_edit %}
+    {% if current_user.is_admin %}
     <form method="POST" action="{{ url_for('sales.update_delivery', sale_id=sale.id) }}" class="form-stack compact-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label>Previsão de entrega</label>
       <input type="date" name="delivery_date" value="{{ sale.delivery_date.isoformat() if sale.delivery_date else '' }}">
-      <label class="checkbox-label"><input type="checkbox" name="delivered" {% if sale.delivered %}checked{% endif %}> Veículo já foi entregue</label>
       <button class="button button-primary" type="submit">Salvar entrega</button>
     </form>
-    {% else %}<p class="field-help">Somente o administrador ou o vendedor responsável pode alterar a entrega.</p>{% endif %}
+    {% else %}<p class="field-help">A entrega real é registrada no módulo Operacional. Esta tela mantém apenas a previsão comercial.</p>{% endif %}
   </section>
 </div>
 {% endif %}
