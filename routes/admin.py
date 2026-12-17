@@ -148,18 +148,15 @@ def settings():
         action = request.form.get("action")
         if action == "save_cycles":
             try:
-                for prefix in ("financial", "operational"):
-                    start = date.fromisoformat(request.form.get(f"{prefix}_cycle_start", ""))
-                    end = date.fromisoformat(request.form.get(f"{prefix}_cycle_end", ""))
-                    if start > end:
-                        raise ValueError
-                    set_setting(f"{prefix}_cycle_start", start.isoformat())
-                    set_setting(f"{prefix}_cycle_end", end.isoformat())
+                cycle_day = int(request.form.get("cycle_start_day", "1"))
+                if cycle_day < 1 or cycle_day > 31:
+                    raise ValueError
+                set_setting("cycle_start_day", cycle_day)
                 db.session.commit()
-                flash("Períodos dos ciclos atualizados. Os lançamentos e suas datas originais não foram alterados.", "success")
+                flash("Dia de início do ciclo mensal atualizado para o financeiro e o operacional.", "success")
             except (ValueError, TypeError):
                 db.session.rollback()
-                flash("Informe datas válidas e confira se o início não é posterior ao fim.", "danger")
+                flash("Informe um dia válido entre 1 e 31.", "danger")
         elif action == "save_commissions":
             try:
                 rates = {
