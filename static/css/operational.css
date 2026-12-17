@@ -45,3 +45,7 @@
 .delivery-decision-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(220px,.8fr); gap: 16px; align-items: end; margin-top: 16px; padding-top: 15px; border-top: 1px solid var(--border); }
 .delivery-confirm-form { display: grid; gap: 10px; align-content: end; padding: 13px; background: rgba(79,193,141,.07); border: 1px solid rgba(79,193,141,.22); border-radius: 10px; }
 @media (max-width: 650px) { .delivery-decision-grid { grid-template-columns: 1fr; } .delivery-date-form .button { width: 100%; } }
+
+.notification-menu-header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px 12px;border-bottom:1px solid var(--border);margin-bottom:4px}
+.notification-menu-header strong{font-size:12px}
+.notification-menu-header form{margin:0}
