@@ -111,7 +111,11 @@ def task_status(task_id):
     status = request.form.get("status")
     if status not in ("pending", "in_progress", "done"):
         abort(400)
+    if status == "done":
+        unfinished_others = [t for t in job.tasks if t.id != task.id and t.required and t.status != "done"]
     task.status = status
+    if status == "in_progress" and job.status == "queued":
+        job.status = "in_progress"
     task.completed_by_id = current_user.id if status == "done" else None
     task.completed_at = datetime.utcnow() if status == "done" else None
     job.updated_by_id = current_user.id
@@ -126,7 +130,7 @@ def add_task(sale_id):
     guard()
     sale, job = get_job(sale_id); assigned(job)
     title = request.form.get("title", "").strip()
-    if not title or len(title) > 160 or job.status == "delivered":
+    if not title or len(title) > 160 or job.status in ("ready", "delivered"):
         flash("Não foi possível adicionar a etapa.", "danger")
     else:
         db.session.add(OperationalTask(job_id=job.id, title=title, position=len(job.tasks)+1,
@@ -161,8 +165,11 @@ def ready(sale_id):
 def deliver(sale_id):
     guard()
     sale, job = get_job(sale_id); assigned(job)
+    unfinished = [t for t in job.tasks if t.required and t.status != "done"]
     if job.status != "ready":
         flash("Libere a preparação antes de registrar a entrega.", "danger")
+    elif unfinished:
+        flash("Existem etapas obrigatórias pendentes. Reabra a preparação e conclua-as antes da entrega.", "danger")
     else:
         sale.delivered = True
         job.status = "delivered"; job.delivered_at = datetime.utcnow(); job.updated_by_id = current_user.id
@@ -203,6 +210,9 @@ def decide_extra(request_id):
         req.decision_note = request.form.get("decision_note", "").strip() or None
         job = ensure_operational_job(req.sale, current_user.id)
         if decision == "approved":
+            if job.status == "ready":
+                job.status = "in_progress"
+                job.ready_at = None
             db.session.add(OperationalTask(job_id=job.id, title=req.service_name,
                 position=len(job.tasks)+1, required=True, created_by_id=current_user.id))
         message = f'Serviço extra "{req.service_name}" {"aprovado" if decision == "approved" else "recusado"}.'
