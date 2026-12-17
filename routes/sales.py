@@ -208,7 +208,7 @@ def _read_order_lines(form, order=None):
     return new_lines, subtotal, discounts_total, global_discount, total, used_existing_ids
 
 
-def _save_order_from_form(order=None):
+def _save_order_from_form(order=None, commit=True):
     try:
         customer_id = int(request.form.get("customer_id", "0"))
         vehicle_id = int(request.form.get("vehicle_id", "0"))
@@ -265,7 +265,8 @@ def _save_order_from_form(order=None):
             order.items.append(item)
         kept_objects.append(item)
 
-    db.session.commit()
+    if commit:
+        db.session.commit()
     return order
 
 
@@ -421,7 +422,7 @@ def edit_sale(sale_id):
         previous_total = money(order.total)
         previous_commission = money(order.commission_amount)
         try:
-            _save_order_from_form(order)
+            _save_order_from_form(order, commit=False)
             if approved_reopen:
                 refresh_sale_financial_state(order)
                 db.session.add(SaleCommissionHistory(
@@ -435,7 +436,7 @@ def edit_sale(sale_id):
                     new_amount=money(order.commission_amount),
                 ))
                 approved_reopen.applied_at = datetime.utcnow()
-                db.session.commit()
+            db.session.commit()
             flash("Pedido atualizado com sucesso. O histórico financeiro e a comissão foram recalculados sem apagar lançamentos anteriores.", "success")
             return redirect(url_for("sales.detail", sale_id=order.id))
         except (ValueError, TypeError, ArithmeticError) as error:
