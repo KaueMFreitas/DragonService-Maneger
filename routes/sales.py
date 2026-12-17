@@ -695,12 +695,13 @@ def request_reopen(sale_id):
         abort(403)
     reason = request.form.get("reason", "").strip()
     pending = SaleReopenRequest.query.filter_by(sale_id=order.id, status="pending").first()
+    unused_approval = SaleReopenRequest.query.filter_by(sale_id=order.id, status="approved", applied_at=None).first()
     if order.status != "sold":
         flash("Somente pedidos vendidos ou entregues podem solicitar reabertura.", "warning")
     elif order.commission_paid:
         flash("A comissão já foi paga. Não é possível reabrir este pedido para alterar valores.", "danger")
-    elif pending:
-        flash("Este pedido já possui uma solicitação de reabertura pendente.", "warning")
+    elif pending or unused_approval:
+        flash("Este pedido já possui uma solicitação pendente ou uma autorização de ajuste ainda não utilizada.", "warning")
     elif len(reason) < 5:
         flash("Explique o motivo da reabertura com pelo menos 5 caracteres.", "danger")
     else:
@@ -734,6 +735,7 @@ def decide_reopen(request_id):
         reopen.reviewed_at = datetime.utcnow()
         reopen.decision_note = note or None
         if decision == "approve":
+            reopen.was_delivered = bool(order.delivered)
             order.status = "sold"
             order.delivered = False
             flash("Reabertura aprovada. O pedido voltou para Vendido e recebeu autorização para um ajuste.", "success")
