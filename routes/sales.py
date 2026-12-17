@@ -10,13 +10,12 @@ from flask import (
 from flask_login import login_required, current_user
 from sqlalchemy import or_
 
-from models import db, Sale, SaleItem, SalePayment, SaleRefund, Customer, Vehicle, Service, User
+from models import db, Sale, SaleItem, SalePayment, SaleRefund, Customer, Vehicle, Service, User, OperationalJob, OperationalNotification
 from services.financials import sale_amounts, refresh_sale_financial_state
 from utils import money, admin_required
 from services.settings import get_setting
 from services.pdf_generator import create_sale_pdf
-from services.operational import ensure_operational_job
-from services.operational import ensure_operational_job
+from services.operational import ensure_operational_job, record_event, notify_user
 
 bp = Blueprint("sales", __name__, url_prefix="/vendas")
 PAYMENT_METHODS = {"cash", "pix", "credit", "debit"}
@@ -409,9 +408,15 @@ def detail(sale_id):
     """Qualquer funcionário autenticado pode visualizar o pedido."""
     order = db.get_or_404(Sale, sale_id)
     sellers = User.query.filter_by(role="vendedor", active=True).order_by(User.full_name, User.username).all() if current_user.is_admin else []
+    job = OperationalJob.query.filter_by(sale_id=order.id).first() if order.status == "sold" else None
+    approved_extras = []
+    if order.status == "sold":
+        from models import ExtraServiceRequest
+        approved_extras = ExtraServiceRequest.query.filter_by(sale_id=order.id, status="approved").order_by(ExtraServiceRequest.decided_at).all()
     return render_template(
         "sale_detail.html", sale=order, can_edit=can_manage_order(order),
-        sellers=sellers, financial=sale_amounts(order),
+        sellers=sellers, financial=sale_amounts(order), job=job,
+        approved_extras=approved_extras,
     )
 
 
@@ -570,14 +575,68 @@ def refund_sale(sale_id):
         flash("Estorno registrado. O pagamento original foi mantido no histórico.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
+@bp.route("/<int:sale_id>/entrega/confirmar", methods=["POST"])
+@login_required
+def confirm_delivery(sale_id):
+    order = db.get_or_404(Sale, sale_id)
+    if not can_manage_order(order):
+        abort(403)
+    job = OperationalJob.query.filter_by(sale_id=order.id).first()
+    if order.status != "sold" or not job or job.status != "ready":
+        flash("A operação precisa marcar o veículo como pronto para entrega antes da confirmação comercial.", "danger")
+    elif order.delivered:
+        flash("A entrega deste veículo já foi confirmada.", "warning")
+    else:
+        order.delivered = True
+        job.status = "delivered"
+        job.delivered_at = datetime.utcnow()
+        job.updated_by_id = current_user.id
+        record_event(job, current_user.id, "delivered", "Entrega real confirmada pelo vendedor no pedido.")
+        if job.responsible_id:
+            notify_user(job.responsible_id, order.id, "Entrega confirmada",
+                f"O vendedor confirmou a entrega do pedido #{order.id}.", "success")
+        db.session.commit()
+        flash("Entrega confirmada. Os valores e a comissão do pedido foram preservados.", "success")
+    return redirect(url_for("sales.detail", sale_id=order.id))
+
+
+@bp.route("/<int:sale_id>/revisar", methods=["POST"])
+@login_required
+def request_operational_review(sale_id):
+    order = db.get_or_404(Sale, sale_id)
+    if not can_manage_order(order):
+        abort(403)
+    reason = request.form.get("reason", "").strip()
+    if order.status != "sold" or order.delivered:
+        flash("Somente pedidos vendidos e ainda não entregues podem voltar para revisão.", "danger")
+    elif len(reason) < 8:
+        flash("Informe o motivo da revisão com pelo menos 8 caracteres.", "danger")
+    else:
+        from models import OperationalJob
+        job = OperationalJob.query.filter_by(sale_id=order.id).first()
+        if not job:
+            job = ensure_operational_job(order, current_user.id)
+        job.status = "review"
+        job.ready_at = None
+        job.updated_by_id = current_user.id
+        record_event(job, current_user.id, "review_requested", f"Pedido reenviado para revisão: {reason}")
+        operators = User.query.filter_by(role="operador", active=True).all()
+        for operator in operators:
+            notify_user(operator.id, order.id, "Pedido reenviado para revisão",
+                f"Pedido #{order.id}: {reason}", "warning")
+        db.session.commit()
+        flash("Pedido reenviado para a operação revisar.", "success")
+    return redirect(url_for("sales.detail", sale_id=order.id))
+
+
 @bp.route("/<int:sale_id>/entrega", methods=["POST"])
 @login_required
 def update_delivery(sale_id):
     order = db.get_or_404(Sale, sale_id)
-    if not (current_user.is_admin or current_user.is_operational):
+    if not (current_user.is_admin or order.seller_id == current_user.id):
         abort(403)
     if order.status != "sold":
-        flash("A entrega só pode ser atualizada depois da confirmação da venda.", "warning")
+        flash("A previsão só pode ser atualizada depois da confirmação da venda.", "warning")
         return redirect(url_for("sales.detail", sale_id=order.id))
     try:
         order.delivery_date = parse_date(request.form.get("delivery_date"))
