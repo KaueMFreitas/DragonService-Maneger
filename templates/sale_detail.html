@@ -21,7 +21,7 @@
     <p class="eyebrow">DETALHES DO PEDIDO</p>
     <h1>Pedido #{{ sale.id }}</h1>
     <p class="muted">Criado em {{ sale.created_at.strftime('%d/%m/%Y %H:%M') }} · Responsável: {{ sale.seller.display_name }}</p>
-    {% if sale.status == 'open' %}<span class="status status-pending">Em aberto</span>{% elif sale.status == 'cancelled' %}<span class="status status-cancelled">Cancelado</span>{% elif sale.delivered %}<span class="status status-active">Entregue</span>{% else %}<span class="status status-sold">Vendido</span>{% endif %}
+    {% if sale.status == 'open' %}<span class="status status-pending">Em aberto</span>{% elif sale.status == 'cancelled' %}<span class="status status-cancelled">Cancelado</span>{% elif sale.delivered %}<span class="status status-active">Entregue</span>{% elif job and job.status == 'ready' %}<span class="status status-active">Pronto para entrega</span>{% else %}<span class="status status-sold">Vendido</span>{% endif %}
   </div>
   <div class="header-actions">
     <a class="button button-secondary" href="{{ url_for('sales.pdf', sale_id=sale.id) }}">Baixar PDF</a>
