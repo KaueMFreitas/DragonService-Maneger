@@ -71,7 +71,7 @@ def index():
         pending_query = pending_query.filter(Sale.seller_id == current_user.id)
     if current_user.is_operational and not current_user.is_admin:
         query = query.filter(or_(OperationalJob.responsible_id == current_user.id, OperationalJob.responsible_id.is_(None)))
-        pending_query = pending_query.filter(db.or_(OperationalJob.responsible_id == current_user.id, OperationalJob.responsible_id.is_(None)))
+        pending_query = pending_query.filter(or_(OperationalJob.responsible_id == current_user.id, OperationalJob.responsible_id.is_(None)))
     jobs = query.order_by(OperationalJob.scheduled_at).all()
     pending = pending_query.order_by(Sale.delivery_date.asc(), Sale.id.desc()).all()
 
