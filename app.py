@@ -207,6 +207,39 @@ def migrate_operational_schema():
     print(f"Backup anterior à migração operacional criado em: {backup_path}")
 
 
+
+def migrate_courtesy_schema():
+    """Adiciona campos de cortesia sem alterar linhas ou valores históricos."""
+    inspector = inspect(db.engine)
+    if "sale_item" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("sale_item")}
+    missing = []
+    if "is_courtesy" not in columns:
+        missing.append(("is_courtesy", "BOOLEAN NOT NULL DEFAULT 0"))
+    if "courtesy_reason" not in columns:
+        missing.append(("courtesy_reason", "TEXT"))
+    if not missing:
+        return
+    database_path = Path(db.engine.url.database)
+    backup_dir = database_path.parent / "backups"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.utcnow().strftime("%Y%m%dT%H%M%S%fZ")
+    backup_path = backup_dir / f"pre-courtesy-schema-{stamp}.db"
+    source = sqlite3.connect(str(database_path))
+    destination = sqlite3.connect(str(backup_path))
+    try:
+        source.backup(destination)
+        destination.commit()
+    finally:
+        destination.close()
+        source.close()
+    with db.engine.begin() as connection:
+        for column_name, definition in missing:
+            connection.execute(text(f"ALTER TABLE sale_item ADD COLUMN {column_name} {definition}"))
+    print(f"Backup anterior à migração de cortesias criado em: {backup_path}")
+
+
 def migrate_financial_ledger():
     """Cria lançamentos iniciais e converte categorias antigas sem duplicar dados."""
     inspector = inspect(db.engine)
@@ -461,6 +494,7 @@ def create_app():
         migrate_legacy_database()
         db.create_all()
         migrate_operational_schema()
+        migrate_courtesy_schema()
         migrate_financial_ledger()
         # Índice parcial: CPF é opcional, mas não pode ser repetido quando informado.
         with db.engine.begin() as connection:
