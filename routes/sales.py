@@ -584,9 +584,8 @@ def update_delivery(sale_id):
     except ValueError:
         flash("Data de entrega inválida.", "danger")
         return redirect(url_for("sales.detail", sale_id=order.id))
-    order.delivered = request.form.get("delivered") == "on"
     db.session.commit()
-    flash("Previsão e situação da entrega atualizadas.", "success")
+    flash("Previsão comercial atualizada. A entrega real deve ser registrada no módulo Operacional.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 
