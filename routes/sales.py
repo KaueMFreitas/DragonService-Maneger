@@ -33,12 +33,21 @@ def can_manage_order(order):
 
 
 def _ensure_etr_commission_notification(order):
-    """Mantém um lembrete por pedido ETR até a comissão ser quitada."""
-    if order.customer_type != "ETR" or order.commission_paid or money(order.commission_amount) <= 0:
-        return
+    """Sincroniza lembretes ETR com a situação financeira atual do pedido."""
+    eligible = (
+        order.customer_type == "ETR"
+        and order.status in ("sold", "cancelled")
+        and order.payment_confirmed
+        and not order.commission_paid
+        and money(order.commission_amount) > 0
+    )
     existing = OperationalNotification.query.filter_by(
         sale_id=order.id, kind="etr_commission_pending", resolved_at=None
-    ).first()
+    ).all()
+    if not eligible:
+        for notification in existing:
+            notification.resolved_at = datetime.utcnow()
+        return
     if existing:
         return
     recipients = User.query.filter(
