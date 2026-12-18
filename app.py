@@ -583,8 +583,16 @@ def create_app():
         if current_user.is_authenticated:
             unread_reopen_notification_count = OperationalNotification.query.filter(
                 OperationalNotification.recipient_id == current_user.id,
-                OperationalNotification.kind.in_(("reopen_approved", "reopen_requested")),
-                OperationalNotification.read_at.is_(None),
+                db.or_(
+                    db.and_(
+                        OperationalNotification.kind.in_(("reopen_approved", "reopen_requested")),
+                        OperationalNotification.read_at.is_(None),
+                    ),
+                    db.and_(
+                        OperationalNotification.kind == "etr_commission_pending",
+                        OperationalNotification.resolved_at.is_(None),
+                    ),
+                ),
             ).count()
         return {
             "current_year": __import__("datetime").date.today().year,
