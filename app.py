@@ -605,23 +605,22 @@ def create_app():
     @app.context_processor
     def inject_globals():
         unread_reopen_notification_count = 0
+        unresolved_etr_commission_notification_count = 0
         if current_user.is_authenticated:
             unread_reopen_notification_count = OperationalNotification.query.filter(
                 OperationalNotification.recipient_id == current_user.id,
-                or_(
-                    and_(
-                        OperationalNotification.kind.in_(("reopen_approved", "reopen_requested")),
-                        OperationalNotification.read_at.is_(None),
-                    ),
-                    and_(
-                        OperationalNotification.kind == "etr_commission_pending",
-                        OperationalNotification.resolved_at.is_(None),
-                    ),
-                ),
+                OperationalNotification.kind.in_(("reopen_approved", "reopen_requested")),
+                OperationalNotification.read_at.is_(None),
+            ).count()
+            unresolved_etr_commission_notification_count = OperationalNotification.query.filter(
+                OperationalNotification.recipient_id == current_user.id,
+                OperationalNotification.kind == "etr_commission_pending",
+                OperationalNotification.resolved_at.is_(None),
             ).count()
         return {
             "current_year": __import__("datetime").date.today().year,
             "unread_reopen_notification_count": unread_reopen_notification_count,
+            "unresolved_etr_commission_notification_count": unresolved_etr_commission_notification_count,
         }
 
     @app.template_filter("brl")
