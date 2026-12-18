@@ -117,11 +117,11 @@
     <p class="field-help">O crédito líquido dos meses anteriores é aproveitado automaticamente, sem apagar o histórico.</p>
     <p><span class="status {{ 'status-active' if sale.payment_confirmed else 'status-pending' }}">{{ 'Pagamento confirmado' if sale.payment_confirmed else ('Crédito anterior aplicado · saldo pendente' if financial.credit_applied > 0 else ('Parcial' if financial.net_received > 0 else 'A receber')) }}</span></p>
     <div class="summary-lines">
-      <div><span>Forma de pagamento neste ciclo</span><strong>{% if sale.payment_method == 'cash' %}Dinheiro/à vista{% elif sale.payment_method == 'pix' %}Pix{% elif sale.payment_method == 'credit' %}Crédito {{ sale.credit_installments or '' }}x{% elif sale.payment_method == 'debit' %}Débito{% else %}Ainda não registrada{% endif %}</strong></div>
-      <div><span>Crédito dos ciclos anteriores aplicado</span><strong>{{ financial.credit_applied|brl }}</strong></div>
-      <div><span>Recebido neste ciclo</span><strong>{{ financial.gross_paid|brl }}</strong></div>
-      <div><span>Estornado neste ciclo</span><strong>{{ financial.refunded|brl }}</strong></div>
-      <div><span>Recebido líquido em todos os ciclos</span><strong>{{ financial.lifetime_net_received|brl }}</strong></div>
+      <div><span>Forma de pagamento neste mês</span><strong>{% if sale.payment_method == 'cash' %}Dinheiro/à vista{% elif sale.payment_method == 'pix' %}Pix{% elif sale.payment_method == 'credit' %}Crédito {{ sale.credit_installments or '' }}x{% elif sale.payment_method == 'debit' %}Débito{% else %}Ainda não registrada{% endif %}</strong></div>
+      <div><span>Crédito dos meses anteriores aplicado</span><strong>{{ financial.credit_applied|brl }}</strong></div>
+      <div><span>Recebido neste mês</span><strong>{{ financial.gross_paid|brl }}</strong></div>
+      <div><span>Estornado neste mês</span><strong>{{ financial.refunded|brl }}</strong></div>
+      <div><span>Recebido líquido em todos os meses</span><strong>{{ financial.lifetime_net_received|brl }}</strong></div>
       {% if financial.credit_remaining > 0 %}<div><span>Crédito excedente disponível</span><strong>{{ financial.credit_remaining|brl }}</strong></div>{% endif %}
       <div class="summary-total"><span>Saldo restante do pedido</span><strong>{{ financial.balance|brl }}</strong></div>
     </div>
@@ -148,7 +148,7 @@
 </div>
 {% endif %}
 
-{% if current_user.is_admin and (sale.commission_history or sale.reopen_requests or sale.payments or sale.refunds) %}
+{% if (current_user.is_admin and (sale.commission_history or sale.payments or sale.refunds)) or sale.reopen_requests %}
 <details id="history-section" class="details-box section-gap">
   <summary>Histórico</summary>
   <div class="details-content">
@@ -164,7 +164,7 @@
 </section>
 {% endif %}
 
-{% if current_user.is_admin and sale.reopen_requests %}
+{% if sale.reopen_requests %}
 <section class="history-group">
   <div class="history-group-heading"><div><p class="eyebrow">REABERTURAS</p><h3>Histórico de solicitações</h3><p class="history-description">Motivos, decisões e confirmações registradas antes de cada reabertura.</p></div></div>
   <div class="table-wrap"><table class="data-table">
@@ -199,22 +199,22 @@
 </section>
 {% endif %}
 
-{% if sale.payments or sale.refunds %}
+{% if current_user.is_admin and (sale.payments or sale.refunds) %}
 <section class="history-group">
-  <div class="history-group-heading"><div><p class="eyebrow">FINANCEIRO</p><h3>Movimentações financeiras</h3><p class="history-description">Pagamentos e estornos de todos os ciclos do pedido, sem exclusão dos registros anteriores.</p></div></div>
+  <div class="history-group-heading"><div><p class="eyebrow">FINANCEIRO</p><h3>Movimentações financeiras</h3><p class="history-description">Pagamentos e estornos de todos os meses do pedido, sem exclusão dos registros anteriores.</p></div></div>
   {% if sale.payments %}
   <h3>Pagamentos registrados</h3>
-  <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Ciclo</th><th>Forma</th><th>Valor</th><th>Observação</th><th>Registrado por</th></tr></thead><tbody>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Mês</th><th>Forma</th><th>Valor</th><th>Observação</th><th>Registrado por</th></tr></thead><tbody>
   {% for payment in sale.payments %}
-    <tr><td>{{ payment.paid_at.strftime('%d/%m/%Y %H:%M') if payment.paid_at else '—' }}</td><td><span class="history-cycle">Ciclo {{ payment.payment_cycle }}</span></td><td>{% if payment.method == 'cash' %}Dinheiro/à vista{% elif payment.method == 'pix' %}Pix{% elif payment.method == 'credit' %}Crédito {{ payment.credit_installments or '' }}x{% elif payment.method == 'debit' %}Débito{% else %}Registro anterior{% endif %}</td><td>{{ payment.amount|brl }}</td><td>{{ payment.notes or '—' }}</td><td>{{ payment.created_by.display_name if payment.created_by else 'Migração / sistema' }}</td></tr>
+    <tr><td>{{ payment.paid_at.strftime('%d/%m/%Y %H:%M') if payment.paid_at else '—' }}</td><td><span class="history-cycle">{{ (payment.paid_at or payment.created_at)|month_br }}</span></td><td>{% if payment.method == 'cash' %}Dinheiro/à vista{% elif payment.method == 'pix' %}Pix{% elif payment.method == 'credit' %}Crédito {{ payment.credit_installments or '' }}x{% elif payment.method == 'debit' %}Débito{% else %}Registro anterior{% endif %}</td><td>{{ payment.amount|brl }}</td><td>{{ payment.notes or '—' }}</td><td>{{ payment.created_by.display_name if payment.created_by else 'Migração / sistema' }}</td></tr>
   {% endfor %}
   </tbody></table></div>
   {% endif %}
   {% if sale.refunds %}
   <h3 class="section-gap">Estornos registrados</h3>
-  <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Ciclo</th><th>Valor</th><th>Motivo</th><th>Registrado por</th></tr></thead><tbody>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Mês</th><th>Valor</th><th>Motivo</th><th>Registrado por</th></tr></thead><tbody>
   {% for refund in sale.refunds %}
-    <tr><td>{{ refund.refunded_at.strftime('%d/%m/%Y %H:%M') if refund.refunded_at else '—' }}</td><td><span class="history-cycle">Ciclo {{ refund.payment_cycle }}</span></td><td>{{ refund.amount|brl }}</td><td>{{ refund.reason }}</td><td>{{ refund.created_by.display_name if refund.created_by else 'Sistema' }}</td></tr>
+    <tr><td>{{ refund.refunded_at.strftime('%d/%m/%Y %H:%M') if refund.refunded_at else '—' }}</td><td><span class="history-cycle">{{ (refund.refunded_at or refund.created_at)|month_br }}</span></td><td>{{ refund.amount|brl }}</td><td>{{ refund.reason }}</td><td>{{ refund.created_by.display_name if refund.created_by else 'Sistema' }}</td></tr>
   {% endfor %}
   </tbody></table></div>
   {% endif %}
@@ -282,7 +282,7 @@
 <button type="button" class="button button-danger" data-order-panel="cancel-section">Cancelar pedido</button>
 {% endif %}
 {% if is_finalized and can_edit %}<button type="button" class="button button-secondary" data-order-panel="reopen-section">Reabertura</button>{% endif %}
-{% if current_user.is_admin and (sale.commission_history or sale.reopen_requests or sale.payments or sale.refunds) %}<button type="button" class="button button-secondary" data-order-panel="history-section">Histórico</button>{% endif %}
+{% if (current_user.is_admin and (sale.commission_history or sale.payments or sale.refunds)) or sale.reopen_requests %}<button type="button" class="button button-secondary" data-order-panel="history-section">Histórico</button>{% endif %}
 </div>
 <div id="order-action-panels" class="order-action-panels"></div>
 <script>
