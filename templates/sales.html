@@ -13,7 +13,7 @@
     <a class="reopen-approved-item" href="{{ url_for('sales.open_notification', notification_id=notification.id) }}">
       <span class="notification-dot" aria-hidden="true"></span>
       <span><strong>{{ notification.title }}</strong><small>{{ notification.message }}</small><small>{{ notification.created_at.strftime('%d/%m/%Y %H:%M') }}</small></span>
-      <span class="notification-open">Ver pedido →</span>
+      <span class="notification-open">{{ 'Analisar solicitação →' if notification.kind == 'reopen_requested' else 'Ver pedido →' }}</span>
     </a>
     {% endfor %}
   </div>
