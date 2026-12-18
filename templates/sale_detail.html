@@ -53,7 +53,7 @@
 </section>
 {% endif %}
 
-{% if is_finalized or pending_reopen or approved_reopen or (sale.status == 'open' and sale.reopen_requests) %}
+{% if pending_reopen or approved_reopen or (is_finalized and can_edit) or (sale.status == 'open' and sale.reopen_requests and can_edit) %}
 <details class="details-box section-gap">
   <summary>Reabertura</summary>
   <div class="details-content">
