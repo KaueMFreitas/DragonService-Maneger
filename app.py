@@ -210,10 +210,9 @@ def migrate_legacy_database():
                         ),
                         reviewed_at=COALESCE(reviewed_at, CURRENT_TIMESTAMP)
                     WHERE status='approved' AND applied_at IS NULL
-                      AND sale_id IN (
-                        SELECT id FROM sale
-                        WHERE status != 'sold' OR delivered=0
-                           OR payment_confirmed=0 OR commission_paid=1
+                      AND (
+                        was_delivered=0 OR was_payment_confirmed=0
+                        OR sale_id IN (SELECT id FROM sale WHERE commission_paid=1)
                       )
                 """))
                 if "sale_commission_history" in tables:
