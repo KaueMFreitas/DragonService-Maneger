@@ -507,7 +507,7 @@ def confirm_sale(sale_id):
         order.payment_confirmed = False
         order.sold_at = datetime.utcnow()
         db.session.commit()
-        flash("Pedido aberto. Agora confirme o pagamento e a entrega para finalizá-lo.", "success")
+        flash("Pedido aberto. Registre o pagamento e confirme a entrega para finalizá-lo.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 
