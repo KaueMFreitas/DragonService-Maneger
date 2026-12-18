@@ -63,10 +63,18 @@ def list_customers():
     if search:
         clean = normalize_document(search)
         term = f"%{search}%"
-        query = query.filter(or_(
-            Customer.full_name.ilike(term), Customer.phone.ilike(term),
-            Customer.email.ilike(term), Customer.document.ilike(f"%{clean}%")
-        ))
+        search_filters = [
+            Customer.full_name.ilike(term),
+            Customer.phone.ilike(term),
+            Customer.email.ilike(term),
+        ]
+        # Só consulta documento quando há dígitos. Antes, uma busca por nome
+        # gerava LIKE '%%' e fazia o filtro retornar praticamente todos os clientes.
+        if clean:
+            search_filters.append(Customer.document.ilike(f"%{clean}%"))
+        if search.isdigit():
+            search_filters.append(Customer.id == int(search))
+        query = query.filter(or_(*search_filters))
     customers = query.order_by(Customer.full_name.asc()).all()
     return render_template("customers.html", customers=customers, search=search)
 
@@ -103,8 +111,23 @@ def new_customer():
 @login_required
 def detail(customer_id):
     customer = db.get_or_404(Customer, customer_id)
-    last_sale = Sale.query.filter_by(customer_id=customer.id, status="sold").order_by(func.coalesce(Sale.sold_at, Sale.created_at).desc(), Sale.purchase_date.desc(), Sale.id.desc()).first()
-    return render_template("customer_detail.html", customer=customer, last_seller_sale=last_sale)
+    last_sale = (
+        Sale.query.filter_by(customer_id=customer.id, status="sold")
+        .order_by(func.coalesce(Sale.sold_at, Sale.created_at).desc(), Sale.created_at.desc(), Sale.id.desc())
+        .first()
+    )
+    last_seller_name = last_sale.seller.display_name if last_sale and last_sale.seller else None
+    last_seller_date = (
+        (last_sale.sold_at.date() if last_sale.sold_at else last_sale.purchase_date)
+        if last_sale else None
+    )
+    return render_template(
+        "customer_detail.html",
+        customer=customer,
+        last_seller_sale=last_sale,
+        last_seller_name=last_seller_name,
+        last_seller_date=last_seller_date,
+    )
 
 
 @bp.route("/<int:customer_id>/editar", methods=["GET", "POST"])
