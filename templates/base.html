@@ -20,7 +20,7 @@
         <nav class="navigation" aria-label="Menu principal">
             <a href="{{ url_for('dashboard.index') }}">Painel</a>
             <a href="{{ url_for('customers.list_customers') }}">Clientes</a>
-            <a href="{{ url_for('sales.list_sales') }}">Pedidos</a>
+            <a href="{{ url_for('sales.list_sales') }}" class="navigation-orders-link">Pedidos{% if unread_reopen_notification_count %}<span class="navigation-notification-count">{{ unread_reopen_notification_count }}</span>{% endif %}</a>
             <a href="{{ url_for('finance.index') }}">Financeiro</a>
             {% if current_user.is_admin %}
             <a href="{{ url_for('admin.settings') }}">Configurações</a>
