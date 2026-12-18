@@ -27,6 +27,8 @@ def refresh_sale_financial_state(sale):
     amounts = sale_amounts(sale)
     total = money(sale.total)
     sale.payment_status = "paid" if total > 0 and amounts["balance"] == 0 else "pending"
+    if amounts["balance"] > 0:
+        sale.payment_confirmed = False
 
     if sale.payments:
         latest_payment = max(
