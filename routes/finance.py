@@ -17,13 +17,20 @@ from services.settings import get_cycle_period
 bp = Blueprint("finance", __name__, url_prefix="/financeiro")
 
 
-def _parse_filter_date(value):
-    if not value:
-        return None
+def _parse_month_year(month_value, year_value):
+    today = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
     try:
-        return date.fromisoformat(value)
+        month = int(month_value) if month_value else today.month
+        year = int(year_value) if year_value else today.year
+        if month < 1 or month > 12 or year < 2000 or year > 2100:
+            raise ValueError
+        start = date(year, month, 1)
+        end = date(year + (month == 12), 1 if month == 12 else month + 1, 1)
+        return month, year, start, end
     except (TypeError, ValueError):
-        return None
+        start = date(today.year, today.month, 1)
+        end = date(today.year + (today.month == 12), 1 if today.month == 12 else today.month + 1, 1)
+        return today.month, today.year, start, end
 
 
 def _commission_date(sale):
