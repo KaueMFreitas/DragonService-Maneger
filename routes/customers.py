@@ -72,6 +72,14 @@ def list_customers():
         # gerava LIKE '%%' e fazia o filtro retornar praticamente todos os clientes.
         if clean:
             search_filters.append(Customer.document.ilike(f"%{clean}%"))
+            phone_digits = func.replace(
+                func.replace(
+                    func.replace(func.replace(Customer.phone, "(", ""), ")", ""),
+                    "-", "",
+                ),
+                " ", "",
+            )
+            search_filters.append(phone_digits.ilike(f"%{clean}%"))
         if search.isdigit():
             search_filters.append(Customer.id == int(search))
         query = query.filter(or_(*search_filters))
