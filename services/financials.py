@@ -1,5 +1,5 @@
 """Cálculos financeiros compartilhados pelas telas e rotas."""
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from models import Sale, SalePayment, SaleRefund
@@ -16,7 +16,7 @@ def _local_month_key(value):
     from zoneinfo import ZoneInfo
     local_zone = ZoneInfo(LOCAL_TIMEZONE)
     if value.tzinfo is None:
-        value = value.replace(tzinfo=__import__("datetime").timezone.utc)
+        value = value.replace(tzinfo=timezone.utc)
     return (value.astimezone(local_zone).year, value.astimezone(local_zone).month)
 
 
