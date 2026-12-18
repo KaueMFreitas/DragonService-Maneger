@@ -205,13 +205,32 @@ def index():
         ).order_by(OperationalNotification.created_at.desc())
         etr_notifications = notification_query.all()
 
+    # Paginação da lista de pedidos vendidos recentes (10 por página).
+    sales_page = max(request.args.get("sales_page", 1, type=int) or 1, 1)
+    sales_per_page = 10
+    sales_count = len(sales)
+    sales_pages = max((sales_count + sales_per_page - 1) // sales_per_page, 1)
+    sales_page = min(sales_page, sales_pages)
+    sales_offset = (sales_page - 1) * sales_per_page
+    recent_sales = sales[sales_offset:sales_offset + sales_per_page]
+
+    etr_notification_sellers = {}
+    if etr_notifications:
+        etr_sale_ids = [n.sale_id for n in etr_notifications if n.sale_id]
+        if etr_sale_ids:
+            etr_notification_sellers = {
+                sale.id: sale.seller
+                for sale in Sale.query.filter(Sale.id.in_(etr_sale_ids)).all()
+            }
+
     chart_data = build_monthly_chart_data(
         seller_id=None if current_user.is_admin else current_user.id,
         month_count=6,
     )
     return render_template(
         "finance.html",
-        sales=sales[:100], total_sold=total_sold,
+        sales=recent_sales, sales_page=sales_page, sales_pages=sales_pages,
+        sales_count=sales_count, total_sold=total_sold,
         sales_total_month=sales_total_month, received_month=received_month,
         total_paid=total_paid, total_refunded=total_refunded,
         total_receivable=total_receivable, top_services=top_services,
@@ -221,6 +240,7 @@ def index():
         selected_seller_id=selected_seller_id,
         seller_options=seller_options, commission_employees=commission_employees,
         commission_history=commission_history, etr_notifications=etr_notifications,
+        etr_notification_sellers=etr_notification_sellers,
         commission_acquired=commission_acquired,
         commission_paid=commission_paid,
         commission_pending=commission_pending,
