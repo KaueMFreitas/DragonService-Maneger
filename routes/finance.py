@@ -395,11 +395,6 @@ def mark_etr_commission_paid(sale_id):
         return redirect(url_for("finance.index"))
 
     amount = money(order.commission_amount)
-
-    if CommissionPaymentItem.query.filter_by(sale_id=order.id).first():
-        flash("Este pedido já possui registro de quitação no histórico. Verifique os dados antes de continuar.", "danger")
-        return redirect(url_for("finance.index"))
-
     timestamp = datetime.utcnow()
     payment = CommissionPayment(
         employee_id=order.seller_id,
