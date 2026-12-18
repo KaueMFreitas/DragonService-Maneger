@@ -189,10 +189,11 @@ def index():
         pending_by_employee = {}
         for order in pending_orders:
             bucket = pending_by_employee.setdefault(order.seller_id, {
-                "seller": order.seller, "amount": Decimal("0.00"), "count": 0,
+                "seller": order.seller, "amount": Decimal("0.00"), "count": 0, "orders": [],
             })
             bucket["amount"] += money(order.commission_amount)
             bucket["count"] += 1
+            bucket["orders"].append(order)
         commission_employees = sorted(
             pending_by_employee.values(),
             key=lambda item: (item["seller"].full_name or item["seller"].username or "").lower()
