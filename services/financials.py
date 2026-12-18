@@ -6,31 +6,54 @@ from models import Sale, SalePayment, SaleRefund
 from utils import money
 
 MONTH_LABELS = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
+LOCAL_TIMEZONE = "America/Sao_Paulo"
+
+
+def _local_month_key(value):
+    """Retorna ano/mês no horário de São Paulo para uma data armazenada em UTC."""
+    if not value:
+        return None
+    from zoneinfo import ZoneInfo
+    local_zone = ZoneInfo(LOCAL_TIMEZONE)
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=__import__("datetime").timezone.utc)
+    return (value.astimezone(local_zone).year, value.astimezone(local_zone).month)
+
+
+def _current_month_key():
+    from zoneinfo import ZoneInfo
+    now = datetime.now(ZoneInfo(LOCAL_TIMEZONE))
+    return (now.year, now.month)
 
 
 def sale_amounts(sale):
-    """Calcula o saldo usando pagamentos líquidos de todos os ciclos.
+    """Calcula saldo e crédito usando o mês-calendário das movimentações.
 
-    Ao reabrir um pedido, o valor líquido já recebido nos ciclos anteriores
-    passa a funcionar como crédito. Pagamentos e estornos continuam separados
-    por ciclo no histórico, mas todos compõem o saldo atual do pedido.
+    O campo payment_cycle legado continua armazenado para compatibilidade e
+    auditoria, mas não define mais o período financeiro. Cada pagamento e
+    estorno pertence ao mês em que foi registrado, sem apagar o histórico.
     """
-    cycle = getattr(sale, "payment_cycle", 1) or 1
+    current_month = _current_month_key()
+
+    def movement_month(movement, primary_date):
+        value = getattr(movement, primary_date, None) or getattr(movement, "created_at", None)
+        return _local_month_key(value)
+
     current_payments = [
         payment for payment in sale.payments
-        if (getattr(payment, "payment_cycle", 1) or 1) == cycle
+        if movement_month(payment, "paid_at") == current_month
     ]
     current_refunds = [
         refund for refund in sale.refunds
-        if (getattr(refund, "payment_cycle", 1) or 1) == cycle
+        if movement_month(refund, "refunded_at") == current_month
     ]
     prior_payments = [
         payment for payment in sale.payments
-        if (getattr(payment, "payment_cycle", 1) or 1) < cycle
+        if movement_month(payment, "paid_at") and movement_month(payment, "paid_at") < current_month
     ]
     prior_refunds = [
         refund for refund in sale.refunds
-        if (getattr(refund, "payment_cycle", 1) or 1) < cycle
+        if movement_month(refund, "refunded_at") and movement_month(refund, "refunded_at") < current_month
     ]
 
     gross_paid = sum((money(payment.amount) for payment in current_payments), Decimal("0.00"))
@@ -42,9 +65,9 @@ def sale_amounts(sale):
     prior_refunded = sum((money(refund.amount) for refund in prior_refunds), Decimal("0.00"))
     prior_net_signed = money(prior_gross - prior_refunded)
 
-    lifetime_gross = money(prior_gross + gross_paid)
-    lifetime_refunded = money(prior_refunded + refunded)
-    lifetime_net = max(money(prior_net_signed + current_net_signed), Decimal("0.00"))
+    lifetime_gross = sum((money(payment.amount) for payment in sale.payments), Decimal("0.00"))
+    lifetime_refunded = sum((money(refund.amount) for refund in sale.refunds), Decimal("0.00"))
+    lifetime_net = max(money(lifetime_gross - lifetime_refunded), Decimal("0.00"))
     total = money(sale.total)
     balance = max(money(total - lifetime_net), Decimal("0.00"))
     credit_applied = min(
@@ -68,7 +91,7 @@ def sale_amounts(sale):
 
 
 def refresh_sale_financial_state(sale):
-    """Atualiza os campos-resumo com o crédito histórico e o ciclo atual."""
+    """Atualiza os campos-resumo com crédito histórico e movimentações do mês."""
     amounts = sale_amounts(sale)
     total = money(sale.total)
     sale.payment_status = "paid" if total > 0 and amounts["balance"] == 0 else "pending"
@@ -76,14 +99,14 @@ def refresh_sale_financial_state(sale):
     if amounts["balance"] > 0:
         sale.payment_confirmed = False
     elif total > 0 and amounts["prior_net_received"] > 0:
-        # Se o crédito dos ciclos anteriores já cobre o novo valor, não há
+        # Se o crédito dos meses anteriores já cobre o novo valor, não há
         # cobrança adicional nem necessidade de inventar um novo recebimento.
         sale.payment_confirmed = True
 
-    cycle = getattr(sale, "payment_cycle", 1) or 1
+    current_month = _current_month_key()
     current_payments = [
         payment for payment in sale.payments
-        if (getattr(payment, "payment_cycle", 1) or 1) == cycle
+        if _local_month_key(payment.paid_at or payment.created_at) == current_month
     ]
     if current_payments:
         latest_payment = max(
@@ -99,8 +122,6 @@ def refresh_sale_financial_state(sale):
         sale.credit_installments = None
         sale.paid_at = None
 
-    # A comissão é calculada sobre o valor atualizado quando o valor líquido
-    # recebido, somando todos os ciclos, cobre o pedido.
     if not sale.commission_paid and sale.payment_confirmed:
         sale.commission_amount = (
             money(total * money(sale.commission_rate) / Decimal("100"))
@@ -111,7 +132,11 @@ def refresh_sale_financial_state(sale):
 
 
 def start_new_payment_cycle(sale):
-    """Abre um novo ciclo sem apagar pagamentos, estornos ou crédito anterior."""
+    """Registra nova reabertura mantendo o histórico financeiro intacto.
+
+    O contador antigo é mantido apenas para compatibilidade com bancos já
+    existentes; a competência financeira passa a ser o mês das movimentações.
+    """
     sale.payment_cycle = (getattr(sale, "payment_cycle", 1) or 1) + 1
     sale.payment_confirmed = False
     sale.payment_status = "pending"
