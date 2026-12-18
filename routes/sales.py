@@ -329,7 +329,17 @@ def list_sales():
     if search_phone:
         phone_digits = re.sub(r"\D", "", search_phone)
         normalized_phone = func.replace(
-            func.replace(func.replace(func.replace(Customer.phone, "(", ""), ")", ""), "-", ""), " ", ""
+            func.replace(
+                func.replace(
+                    func.replace(
+                        func.replace(func.replace(Customer.phone, "(", ""), ")", ""),
+                        "-", ""
+                    ),
+                    " ", ""
+                ),
+                "+", ""
+            ),
+            ".", ""
         )
         query = query.filter(or_(
             Customer.phone.ilike(f"%{search_phone}%"),
@@ -338,7 +348,14 @@ def list_sales():
     if search_document:
         document_digits = re.sub(r"\D", "", search_document)
         normalized_document = func.replace(
-            func.replace(func.replace(Customer.document, ".", ""), "/", ""), "-", ""
+            func.replace(
+                func.replace(
+                    func.replace(func.replace(Customer.document, ".", ""), "/", ""),
+                    "-", ""
+                ),
+                " ", ""
+            ),
+            "+", ""
         )
         query = query.filter(or_(
             Customer.document.ilike(f"%{search_document}%"),
