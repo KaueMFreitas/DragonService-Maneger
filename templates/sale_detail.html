@@ -122,9 +122,9 @@
     <div class="summary-lines">
       <div><span>Forma de pagamento atual</span><strong>{% if sale.payment_method == 'cash' %}Dinheiro/à vista{% elif sale.payment_method == 'pix' %}Pix{% elif sale.payment_method == 'credit' %}Crédito {{ sale.credit_installments or '' }}x{% elif sale.payment_method == 'debit' %}Débito{% else %}Não selecionada{% endif %}</strong></div>
       <div><span>Total recebido neste ciclo</span><strong>{{ financial.gross_paid|brl }}</strong></div>
-      <div><span>Total estornado</span><strong>{{ financial.refunded|brl }}</strong></div>
-      <div><span>Recebido líquido</span><strong>{{ financial.net_received|brl }}</strong></div>
-      <div class="summary-total"><span>Saldo a receber</span><strong>{{ financial.balance|brl }}</strong></div>
+      <div><span>Total estornado neste ciclo</span><strong>{{ financial.refunded|brl }}</strong></div>
+      <div><span>Recebido líquido neste ciclo</span><strong>{{ financial.net_received|brl }}</strong></div>
+      <div class="summary-total"><span>Saldo a receber neste ciclo</span><strong>{{ financial.balance|brl }}</strong></div>
     </div>
     {% if can_edit and financial.balance > 0 %}
     <form method="POST" action="{{ url_for('sales.update_payment', sale_id=sale.id) }}" class="form-stack compact-form section-gap">
