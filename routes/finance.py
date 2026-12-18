@@ -1,5 +1,6 @@
 from decimal import Decimal
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required, current_user
@@ -27,6 +28,21 @@ def _parse_filter_date(value):
 
 def _commission_date(sale):
     return sale.commission_earned_at or sale.sold_at or sale.created_at
+
+
+def _local_day_start_utc(day):
+    local_start = datetime.combine(day, datetime.min.time()).replace(
+        tzinfo=ZoneInfo("America/Sao_Paulo")
+    )
+    return local_start.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def _local_date(value):
+    if not value:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(ZoneInfo("America/Sao_Paulo")).date()
 
 
 @bp.route("/")
@@ -106,7 +122,8 @@ def index():
     def in_range(value):
         if not value:
             return False
-        return (date_from is None or value.date() >= date_from) and (date_to is None or value.date() <= date_to)
+        local_date = _local_date(value)
+        return (date_from is None or local_date >= date_from) and (date_to is None or local_date <= date_to)
 
     def earned_in_range(sale):
         return in_range(_commission_date(sale))
@@ -142,15 +159,15 @@ def index():
             history_query = history_query.filter(CommissionPayment.employee_id == selected_seller_id)
         if period_mode == "payment":
             if date_from:
-                history_query = history_query.filter(CommissionPayment.paid_at >= datetime.combine(date_from, datetime.min.time()))
+                history_query = history_query.filter(CommissionPayment.paid_at >= _local_day_start_utc(date_from))
             if date_to:
-                history_query = history_query.filter(CommissionPayment.paid_at < datetime.combine(date_to + timedelta(days=1), datetime.min.time()))
+                history_query = history_query.filter(CommissionPayment.paid_at < _local_day_start_utc(date_to + timedelta(days=1)))
         else:
             history_query = history_query.join(CommissionPaymentItem).join(Sale)
             if date_from:
-                history_query = history_query.filter(Sale.commission_earned_at >= datetime.combine(date_from, datetime.min.time()))
+                history_query = history_query.filter(Sale.commission_earned_at >= _local_day_start_utc(date_from))
             if date_to:
-                history_query = history_query.filter(Sale.commission_earned_at < datetime.combine(date_to + timedelta(days=1), datetime.min.time()))
+                history_query = history_query.filter(Sale.commission_earned_at < _local_day_start_utc(date_to + timedelta(days=1)))
         commission_history = history_query.order_by(
             CommissionPayment.paid_at.desc(), CommissionPayment.id.desc()
         ).limit(100).all()
