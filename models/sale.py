@@ -24,6 +24,9 @@ class Sale(db.Model):
     global_discount = db.Column(db.Numeric(12, 2), nullable=False, default=0)
     total = db.Column(db.Numeric(12, 2), nullable=False, default=0)
     payment_status = db.Column(db.String(20), nullable=False, default="pending")
+    # Confirmação explícita do pagamento no ciclo atual do pedido.
+    # O livro financeiro (pagamentos/estornos) permanece histórico e não é apagado na reabertura.
+    payment_confirmed = db.Column(db.Boolean, nullable=False, default=False)
     payment_method = db.Column(db.String(20), nullable=True)
     credit_installments = db.Column(db.Integer, nullable=True)
     paid_at = db.Column(db.DateTime, nullable=True)
