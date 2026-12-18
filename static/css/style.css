@@ -779,3 +779,83 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .reopen-reason-meta { display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:16px; color:var(--muted); font-size:12px; }
 .dialog-footer { display:flex; justify-content:flex-end; margin-top:20px; }
 @media (max-width:600px) { .orders-pagination { gap:5px; } .pagination-link { min-width:32px; min-height:34px; padding:6px 8px; font-size:12px; } .reopen-reason-dialog { padding:17px; } }
+
+
+/* Ajustes da validação do Bloco 3: busca segmentada e botão de motivo. */
+.customer-search-form {
+  display: grid;
+  grid-template-columns: minmax(100px, .65fr) minmax(180px, 1.5fr) minmax(150px, 1fr) minmax(170px, 1.1fr) auto;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.customer-search-form .field { min-width: 0; }
+.customer-search-form .field label {
+  display: block;
+  margin-bottom: 6px;
+  color: #dedede;
+  font-size: 11px;
+  font-weight: 650;
+}
+.customer-search-form .field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 43px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #111418;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+.customer-search-form .field input:focus {
+  outline: none;
+  border-color: var(--orange);
+  box-shadow: 0 0 0 2px rgba(233,101,50,.12);
+}
+.customer-search-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 1px;
+}
+.customer-search-actions .button { min-height: 43px; white-space: nowrap; }
+.reopen-reason-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 7px 12px;
+  border: 1px solid rgba(233,101,50,.48);
+  border-radius: 8px;
+  background: rgba(233,101,50,.11);
+  color: var(--orange-light);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .18s ease, border-color .18s ease, transform .18s ease;
+}
+.reopen-reason-trigger:hover {
+  border-color: var(--orange);
+  background: rgba(233,101,50,.2);
+  color: #fff;
+}
+.reopen-reason-trigger:focus-visible {
+  outline: 2px solid var(--orange-light);
+  outline-offset: 2px;
+}
+@media (max-width: 1050px) {
+  .customer-search-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .customer-search-actions { grid-column: 1 / -1; justify-content: flex-end; }
+}
+@media (max-width: 520px) {
+  .customer-search-form { grid-template-columns: minmax(0, 1fr); }
+  .customer-search-actions { grid-column: 1; }
+  .customer-search-actions .button { flex: 1; justify-content: center; }
+}
