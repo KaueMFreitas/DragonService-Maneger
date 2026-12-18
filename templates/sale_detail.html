@@ -11,6 +11,9 @@
   </div>
   <div class="header-actions">
     <a class="button button-secondary" href="{{ url_for('sales.pdf', sale_id=sale.id) }}">Baixar PDF</a>
+    {% if pending_reopen or approved_reopen or (is_finalized and can_edit) or (sale.status == 'open' and sale.reopen_requests and can_edit) %}
+    <a class="button button-secondary button-small" href="#reopen-section" onclick="document.getElementById('reopen-section').open = true">Reabertura</a>
+    {% endif %}
     {% if can_edit and not sale.commission_paid and (sale.status == 'open' or approved_reopen) %}<a class="button button-primary" href="{{ url_for('sales.edit_sale', sale_id=sale.id) }}">Editar pedido</a>{% endif %}
     <a class="button button-quiet" href="{{ url_for('sales.list_sales') }}">Voltar</a>
   </div>
@@ -53,7 +56,7 @@
 </section>
 {% endif %}
 
-{% if is_finalized and can_edit %}
+{% if pending_reopen or approved_reopen or (is_finalized and can_edit) or (sale.status == 'open' and sale.reopen_requests and can_edit) %}
 <details id="reopen-section" class="details-box section-gap">
   <summary>Reabertura</summary>
   <div class="details-content">
@@ -146,8 +149,8 @@
 </div>
 {% endif %}
 
-{% if current_user.is_admin and (sale.commission_history or sale.payments or sale.refunds or sale.reopen_requests) %}
-<details id="history-section" class="details-box section-gap">
+{% if sale.commission_history or sale.payments or sale.refunds or sale.reopen_requests %}
+<details class="details-box section-gap">
   <summary>Histórico</summary>
   <div class="details-content">
 {% if sale.commission_history %}
@@ -246,7 +249,7 @@
 {% endif %}
 
 {% if can_edit and sale.status != 'cancelled' and not sale.delivered and (sale.payment_status != 'paid' or current_user.is_admin) %}
-<section id="cancel-section" class="panel section-gap cancellation-panel"><h2>Cancelar pedido</h2><p class="muted">O pedido será marcado como cancelado e sairá dos indicadores de vendas ativas. Informe o motivo e o valor que deverá ser devolvido. O padrão é não registrar estorno; você pode informar um valor parcial ou total.</p>
+<section class="panel section-gap cancellation-panel"><h2>Cancelar pedido</h2><p class="muted">O pedido será marcado como cancelado e sairá dos indicadores de vendas ativas. Informe o motivo e o valor que deverá ser devolvido. O padrão é não registrar estorno; você pode informar um valor parcial ou total.</p>
   <form method="POST" action="{{ url_for('sales.cancel_sale', sale_id=sale.id) }}" class="form-stack">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="cancel_reason">Motivo do cancelamento *</label>
@@ -260,40 +263,4 @@
   </form>
 </section>
 {% endif %}
-<div class="order-bottom-controls section-gap">
-{% if can_edit and sale.status != 'cancelled' and not sale.delivered and (sale.payment_status != 'paid' or current_user.is_admin) %}
-<button type="button" class="button button-danger" data-order-panel="cancel-section">Cancelar pedido</button>
-{% endif %}
-{% if is_finalized and can_edit %}<button type="button" class="button button-secondary" data-order-panel="reopen-section">Reabertura</button>{% endif %}
-{% if current_user.is_admin and (sale.commission_history or sale.payments or sale.refunds or sale.reopen_requests) %}<button type="button" class="button button-secondary" data-order-panel="history-section">Histórico</button>{% endif %}
-</div>
-<div id="order-action-panels" class="order-action-panels"></div>
-<script>
-document.addEventListener("DOMContentLoaded", function () {
-  const container = document.getElementById("order-action-panels");
-  const ids = ["cancel-section", "reopen-section", "history-section"];
-  ids.forEach(function (id) {
-    const panel = document.getElementById(id);
-    if (!panel) return;
-    container.appendChild(panel);
-    panel.hidden = true;
-    const summary = panel.querySelector(":scope > summary");
-    if (summary) summary.hidden = true;
-    if (panel.tagName === "DETAILS") panel.open = true;
-  });
-  document.querySelectorAll("[data-order-panel]").forEach(function (button) {
-    button.addEventListener("click", function () {
-      const target = document.getElementById(button.dataset.orderPanel);
-      if (!target) return;
-      const shouldOpen = target.hidden;
-      ids.forEach(function (id) {
-        const panel = document.getElementById(id);
-        if (panel) panel.hidden = true;
-      });
-      target.hidden = !shouldOpen;
-      if (shouldOpen) target.scrollIntoView({behavior:"smooth",block:"start"});
-    });
-  });
-});
-</script>
 {% endblock %}

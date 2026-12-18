@@ -158,6 +158,8 @@ def migrate_legacy_database():
             if "cpf" not in columns:
                 connection.execute(text("ALTER TABLE user ADD COLUMN cpf VARCHAR(20)"))
             connection.execute(text("UPDATE user SET full_name=username WHERE full_name IS NULL OR full_name=''"))
+            # Converte a antiga permissão de gerência para o novo cargo, uma única vez.
+            connection.execute(text("UPDATE user SET role='gerencia', can_manage_reopens=0 WHERE can_manage_reopens=1 AND role='vendedor'"))
 
     if "sale" in tables:
         sale_columns = {c["name"] for c in inspector.get_columns("sale")}
