@@ -8,7 +8,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from flask import Flask, render_template, redirect, url_for, abort, request
 from flask_login import current_user, logout_user
-from sqlalchemy import inspect, text
+from sqlalchemy import and_, inspect, or_, text
 
 from extensions import db, login_manager, csrf
 from models import User, OperationalNotification
@@ -608,12 +608,12 @@ def create_app():
         if current_user.is_authenticated:
             unread_reopen_notification_count = OperationalNotification.query.filter(
                 OperationalNotification.recipient_id == current_user.id,
-                db.or_(
-                    db.and_(
+                or_(
+                    and_(
                         OperationalNotification.kind.in_(("reopen_approved", "reopen_requested")),
                         OperationalNotification.read_at.is_(None),
                     ),
-                    db.and_(
+                    and_(
                         OperationalNotification.kind == "etr_commission_pending",
                         OperationalNotification.resolved_at.is_(None),
                     ),
