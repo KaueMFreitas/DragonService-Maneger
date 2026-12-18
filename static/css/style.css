@@ -938,3 +938,25 @@ h2 { font-size: 18px; margin-bottom: 14px; }
   .reopen-approved-item { align-items: flex-start; }
   .notification-open { display: none; }
 }
+
+
+.navigation-orders-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.navigation-notification-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--orange);
+  color: #17191d;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
