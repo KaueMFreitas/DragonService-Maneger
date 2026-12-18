@@ -173,8 +173,9 @@ def migrate_legacy_database():
                 connection.execute(text("ALTER TABLE sale ADD COLUMN cancel_reason TEXT"))
             if "payment_confirmed" not in sale_columns:
                 connection.execute(text("ALTER TABLE sale ADD COLUMN payment_confirmed BOOLEAN NOT NULL DEFAULT 0"))
-            # Pagamentos já quitados em versões anteriores continuam reconhecidos.
-            connection.execute(text("UPDATE sale SET payment_confirmed=1 WHERE payment_status='paid' AND payment_confirmed=0"))
+                # Backfill executado somente na criação da coluna. Em reinicializações
+                # futuras, não reativa a confirmação de pedidos que foram reabertos.
+                connection.execute(text("UPDATE sale SET payment_confirmed=1 WHERE payment_status='paid'"))
 
     if "sale_reopen_request" in tables:
         reopen_columns = {c["name"] for c in inspector.get_columns("sale_reopen_request")}
