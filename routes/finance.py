@@ -230,7 +230,25 @@ def index():
             OperationalNotification.kind == "etr_commission_pending",
             OperationalNotification.resolved_at.is_(None),
         ).order_by(OperationalNotification.created_at.desc())
-        etr_notifications = notification_query.all()
+        active_notifications = notification_query.all()
+        now = datetime.utcnow()
+        for notification in active_notifications:
+            order = notification.sale
+            eligible = bool(
+                order
+                and order.customer_type == "ETR"
+                and order.status in ("sold", "cancelled")
+                and order.payment_confirmed
+                and not order.commission_paid
+                and money(order.commission_amount) > 0
+            )
+            if eligible:
+                etr_notifications.append(notification)
+            else:
+                # Fecha lembretes antigos que não correspondem mais a uma comissão ETR válida.
+                notification.resolved_at = now
+        if len(etr_notifications) != len(active_notifications):
+            db.session.commit()
 
     # Paginação da lista de pedidos vendidos recentes (10 por página).
     sales_page = max(request.args.get("sales_page", 1, type=int) or 1, 1)
@@ -345,21 +363,38 @@ def mark_etr_commission_paid(sale_id):
     """Quita somente a comissão ETR do pedido selecionado."""
     order = Sale.query.filter(
         Sale.id == sale_id,
-        Sale.customer_type == "ETR",
-        Sale.status.in_(("sold", "cancelled")),
     ).with_for_update().first()
     if not order:
-        flash("Pedido ETR não encontrado para quitação.", "warning")
+        flash("Pedido não encontrado. Nenhuma quitação foi registrada.", "warning")
         return redirect(url_for("finance.index"))
 
-    if order.commission_paid:
-        flash(f"A comissão ETR do pedido #{order.id} já está quitada.", "info")
+    eligible = (
+        order.customer_type == "ETR"
+        and order.status in ("sold", "cancelled")
+        and order.payment_confirmed
+        and not order.commission_paid
+        and money(order.commission_amount) > 0
+    )
+    if not eligible:
+        # Uma chamada antiga nunca deve criar pagamento para pedido que deixou de ser ETR elegível.
+        OperationalNotification.query.filter(
+            OperationalNotification.sale_id == order.id,
+            OperationalNotification.kind == "etr_commission_pending",
+            OperationalNotification.resolved_at.is_(None),
+        ).update({"resolved_at": datetime.utcnow()}, synchronize_session=False)
+        db.session.commit()
+        flash(
+            f"O pedido #{order.id} não possui mais uma comissão ETR elegível para quitação. "
+            "Nenhum pagamento ou histórico foi alterado.",
+            "warning",
+        )
+        return redirect(url_for("finance.index"))
+
+    if CommissionPaymentItem.query.filter_by(sale_id=order.id).first():
+        flash("Este pedido já possui registro de quitação no histórico. Verifique os dados antes de continuar.", "danger")
         return redirect(url_for("finance.index"))
 
     amount = money(order.commission_amount)
-    if amount <= 0:
-        flash(f"O pedido #{order.id} não possui comissão pendente para quitar.", "warning")
-        return redirect(url_for("finance.index"))
 
     if CommissionPaymentItem.query.filter_by(sale_id=order.id).first():
         flash("Este pedido já possui registro de quitação no histórico. Verifique os dados antes de continuar.", "danger")
