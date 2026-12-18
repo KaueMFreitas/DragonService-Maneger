@@ -123,11 +123,15 @@ def refresh_sale_financial_state(sale):
         sale.paid_at = None
 
     if not sale.commission_paid and sale.payment_confirmed:
-        sale.commission_amount = (
+        previous_amount = money(sale.commission_amount)
+        calculated_amount = (
             money(total * money(sale.commission_rate) / Decimal("100"))
             if amounts["lifetime_net_received"] >= total and total > 0
             else Decimal("0.00")
         )
+        sale.commission_amount = calculated_amount
+        if calculated_amount > 0 and previous_amount <= 0:
+            sale.commission_earned_at = datetime.utcnow()
     return amounts
 
 
