@@ -1183,3 +1183,20 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 
 .finance-page > .section-gap { margin-top: 0 !important; }
 .finance-page > .content-grid { margin-top: 0; }
+
+
+/* Histórico de quitações com filtros e paginação própria. */
+.finance-history-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:0 0 16px;padding:14px;border:1px solid var(--border);border-radius:11px;background:var(--surface-2)}
+.finance-history-filters .field{min-width:150px;flex:1}
+.finance-history-filters .button{min-height:42px}
+.finance-history-section .finance-pagination{margin-top:14px}
+/* Seleção de funcionário com área de clique clara e acessível. */
+.commission-select-control{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:106px;padding:8px 11px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);cursor:pointer;color:var(--text);font-size:11px;font-weight:700}
+.commission-select-control:has(input:checked){border-color:var(--orange);background:rgba(233,101,50,.14);color:var(--orange-light)}
+.commission-select-control input{width:16px;height:16px;margin:0;accent-color:var(--orange)}
+.finance-settlement-section .data-table td:first-child{width:132px}
+.finance-settlement-section .data-table tbody tr:has(.commission-select-control input:checked){background:rgba(233,101,50,.055)}
+.finance-all-services-button{width:100%;margin-top:14px}
+.finance-services-dialog .finance-dialog-order .rank-number{font-weight:800}
+.finance-top-services .list-row{gap:12px}
+@media(max-width:560px){.finance-history-filters{display:grid;grid-template-columns:1fr}.finance-history-filters .field{min-width:0}.commission-select-control{min-width:0}}
