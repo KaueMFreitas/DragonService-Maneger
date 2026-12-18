@@ -114,8 +114,9 @@ def index():
     period_mode = request.args.get("period_mode", "competence")
     if period_mode not in ("competence", "payment"):
         period_mode = "competence"
-    date_from = _parse_filter_date(request.args.get("date_from"))
-    date_to = _parse_filter_date(request.args.get("date_to"))
+    selected_month, selected_year, date_from, date_until = _parse_month_year(
+        request.args.get("month"), request.args.get("year")
+    )
     selected_seller_id = request.args.get("seller_id", type=int) if current_user.is_admin else current_user.id
 
     commission_query = Sale.query.filter(
@@ -130,7 +131,7 @@ def index():
         if not value:
             return False
         local_date = _local_date(value)
-        return (date_from is None or local_date >= date_from) and (date_to is None or local_date <= date_to)
+        return date_from <= local_date < date_until
 
     def earned_in_range(sale):
         return in_range(_commission_date(sale))
@@ -139,13 +140,14 @@ def index():
         paid_date = sale.commission_paid_at or (_commission_date(sale) if sale.commission_paid else None)
         return in_range(paid_date)
 
-    if date_from or date_to:
-        if period_mode == "payment":
-            filtered_sales = [s for s in commission_sales if (s.commission_paid and paid_in_range(s)) or (not s.commission_paid and earned_in_range(s))]
-        else:
-            filtered_sales = [s for s in commission_sales if earned_in_range(s)]
+    if period_mode == "payment":
+        filtered_sales = [
+            s for s in commission_sales
+            if (s.commission_paid and paid_in_range(s))
+            or (not s.commission_paid and earned_in_range(s))
+        ]
     else:
-        filtered_sales = commission_sales
+        filtered_sales = [s for s in commission_sales if earned_in_range(s)]
 
     commission_acquired = sum((money(s.commission_amount) for s in filtered_sales), Decimal("0.00"))
     commission_paid = sum((money(s.commission_amount) for s in filtered_sales if s.commission_paid), Decimal("0.00"))
@@ -153,28 +155,46 @@ def index():
     employee_count = len({s.seller_id for s in filtered_sales if money(s.commission_amount) > 0})
 
     seller_options = []
-    commission_orders = []
+    commission_employees = []
     commission_history = []
     etr_notifications = []
     if current_user.is_admin:
         seller_options = User.query.filter(
             User.role == "vendedor", User.active.is_(True)
         ).order_by(User.full_name, User.username).all()
-        commission_orders = [s for s in filtered_sales if not s.commission_paid]
+        pending_query = Sale.query.filter(
+            Sale.status.in_(("sold", "cancelled")),
+            Sale.commission_paid.is_(False),
+            Sale.commission_amount > 0,
+        )
+        if selected_seller_id:
+            pending_query = pending_query.filter(Sale.seller_id == selected_seller_id)
+        pending_orders = pending_query.order_by(Sale.seller_id, Sale.id).all()
+        pending_by_employee = {}
+        for order in pending_orders:
+            bucket = pending_by_employee.setdefault(order.seller_id, {
+                "seller": order.seller, "amount": Decimal("0.00"), "count": 0,
+            })
+            bucket["amount"] += money(order.commission_amount)
+            bucket["count"] += 1
+        commission_employees = sorted(
+            pending_by_employee.values(),
+            key=lambda item: (item["seller"].full_name or item["seller"].username or "").lower()
+        )
         history_query = CommissionPayment.query
         if selected_seller_id:
             history_query = history_query.filter(CommissionPayment.employee_id == selected_seller_id)
         if period_mode == "payment":
-            if date_from:
-                history_query = history_query.filter(CommissionPayment.paid_at >= _local_day_start_utc(date_from))
-            if date_to:
-                history_query = history_query.filter(CommissionPayment.paid_at < _local_day_start_utc(date_to + timedelta(days=1)))
+            history_query = history_query.filter(
+                CommissionPayment.paid_at >= _local_day_start_utc(date_from),
+                CommissionPayment.paid_at < _local_day_start_utc(date_until),
+            )
         else:
             history_query = history_query.join(CommissionPaymentItem).join(Sale)
-            if date_from:
-                history_query = history_query.filter(Sale.commission_earned_at >= _local_day_start_utc(date_from))
-            if date_to:
-                history_query = history_query.filter(Sale.commission_earned_at < _local_day_start_utc(date_to + timedelta(days=1)))
+            history_query = history_query.filter(
+                func.coalesce(Sale.commission_earned_at, Sale.sold_at, Sale.created_at) >= _local_day_start_utc(date_from),
+                func.coalesce(Sale.commission_earned_at, Sale.sold_at, Sale.created_at) < _local_day_start_utc(date_until),
+            )
         commission_history = history_query.order_by(
             CommissionPayment.paid_at.desc(), CommissionPayment.id.desc()
         ).limit(100).all()
@@ -197,9 +217,9 @@ def index():
         total_receivable=total_receivable, top_services=top_services,
         chart_data=chart_data, sale_financials=financial_by_sale,
         cycle_start=cycle_start, cycle_end=cycle_end,
-        period_mode=period_mode, date_from=date_from, date_to=date_to,
+        period_mode=period_mode, selected_month=selected_month, selected_year=selected_year,
         selected_seller_id=selected_seller_id,
-        seller_options=seller_options, commission_orders=commission_orders,
+        seller_options=seller_options, commission_employees=commission_employees,
         commission_history=commission_history, etr_notifications=etr_notifications,
         commission_acquired=commission_acquired,
         commission_paid=commission_paid,
@@ -211,45 +231,35 @@ def index():
 @bp.route("/comissoes/baixar", methods=["POST"])
 @admin_required
 def mark_commissions_paid():
-    ids = []
-    for value in request.form.getlist("sale_ids[]"):
-        try:
-            ids.append(int(value))
-        except (TypeError, ValueError):
-            continue
-    if not ids:
-        flash("Selecione pelo menos uma comissão para quitar.", "warning")
+    employee_id = request.form.get("employee_id", type=int)
+    if not employee_id:
+        flash("Selecione um funcionário para quitar as comissões.", "warning")
         return redirect(url_for("finance.index"))
 
     orders = Sale.query.filter(
-        Sale.id.in_(ids),
+        Sale.seller_id == employee_id,
         Sale.status.in_(("sold", "cancelled")),
         Sale.commission_paid.is_(False),
         Sale.commission_amount > 0,
-    ).with_for_update().all()
+    ).order_by(Sale.id).with_for_update().all()
     if not orders:
-        flash("Nenhuma comissão selecionada continua pendente.", "warning")
+        flash("Este funcionário não possui comissões pendentes para quitar.", "warning")
         return redirect(url_for("finance.index"))
 
-    employee_ids = {order.seller_id for order in orders}
-    if len(employee_ids) != 1:
-        flash("Faça a quitação de um funcionário por vez.", "danger")
-        return redirect(url_for("finance.index"))
-
+    order_ids = [order.id for order in orders]
     if CommissionPaymentItem.query.filter(
-        CommissionPaymentItem.sale_id.in_([order.id for order in orders])
+        CommissionPaymentItem.sale_id.in_(order_ids)
     ).first():
-        flash("Uma das comissões selecionadas já possui registro de quitação.", "danger")
+        flash("Foi encontrada uma comissão com quitação já registrada. Revise o histórico antes de continuar.", "danger")
         return redirect(url_for("finance.index"))
 
     total = sum((money(order.commission_amount) for order in orders), Decimal("0.00"))
     timestamp = datetime.utcnow()
     payment = CommissionPayment(
-        employee_id=next(iter(employee_ids)),
+        employee_id=employee_id,
         paid_by_id=current_user.id,
         amount=total,
         paid_at=timestamp,
-        notes=request.form.get("notes", "").strip() or None,
     )
     db.session.add(payment)
     db.session.flush()
@@ -271,7 +281,8 @@ def mark_commissions_paid():
 
     db.session.commit()
     flash(
-        f"Quitação integral registrada para {len(orders)} pedido(s). Total: R$ {total:.2f}.",
+        f"Quitação integral registrada para {orders[0].seller.display_name}. "
+        f"{len(orders)} comissão(ões), total de R$ {total:.2f}.",
         "success",
     )
     return redirect(url_for("finance.index"))
