@@ -51,7 +51,7 @@
 </section>
 
 {% if sale.status == 'open' and can_edit and not approved_reopen %}
-<section class="panel section-gap action-panel"><h2>Abrir pedido</h2><p class="muted">O pedido passará para acompanhamento. Depois, confirme o pagamento e a entrega para finalizar.</p>
+<section class="panel section-gap action-panel"><h2>Abrir pedido</h2><p class="muted">O pedido passará para acompanhamento. Registre o pagamento e confirme a entrega para finalizar.</p>
   <form method="POST" action="{{ url_for('sales.confirm_sale', sale_id=sale.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="button button-primary" type="submit" onclick="return confirm('Abrir este pedido para acompanhamento?')">Abrir pedido</button></form>
 </section>
 {% endif %}
