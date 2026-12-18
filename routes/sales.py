@@ -294,7 +294,7 @@ def list_sales():
     search_vehicle = request.args.get("vehicle", "").strip()
     legacy_search = request.args.get("q", "").strip()
     status_filter = request.args.get("status", "active")
-    seller_filter = request.args.get("seller", str(current_user.id) if not current_user.is_admin else "")
+    seller_filter = request.args.get("seller", "")
     category_filter = request.args.get("category", "").upper()
 
     query = Sale.query.join(Customer).join(Vehicle)
