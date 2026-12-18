@@ -475,6 +475,28 @@ def migrate_financial_ledger():
 
 
 
+
+def migrate_commission_schema():
+    """Adiciona campos de competência e resolução sem apagar dados existentes."""
+    inspector = inspect(db.engine)
+    tables = set(inspector.get_table_names())
+    with db.engine.begin() as connection:
+        if "sale" in tables:
+            sale_columns = {column["name"] for column in inspector.get_columns("sale")}
+            if "commission_earned_at" not in sale_columns:
+                connection.execute(text("ALTER TABLE sale ADD COLUMN commission_earned_at DATETIME"))
+                connection.execute(text("""
+                    UPDATE sale
+                    SET commission_earned_at = COALESCE(paid_at, sold_at, created_at)
+                    WHERE commission_amount > 0 AND commission_earned_at IS NULL
+                """))
+        if "operational_notification" in tables:
+            notification_columns = {column["name"] for column in inspector.get_columns("operational_notification")}
+            if "resolved_at" not in notification_columns:
+                connection.execute(text("ALTER TABLE operational_notification ADD COLUMN resolved_at DATETIME"))
+
+
+
 def create_app():
     load_dotenv(BASE_DIR / ".env")
     app = Flask(__name__)
@@ -618,6 +640,7 @@ def create_app():
         migrate_courtesy_schema()
         migrate_financial_ledger()
         migrate_payment_cycle_schema()
+        migrate_commission_schema()
         # Índice parcial: CPF é opcional, mas não pode ser repetido quando informado.
         with db.engine.begin() as connection:
             connection.execute(text(
