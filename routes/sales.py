@@ -1,6 +1,7 @@
 """Pedidos: cada pedido agrupa vários serviços contratados pelo cliente."""
 from datetime import date, datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 import re
 
 from flask import (
@@ -617,7 +618,7 @@ def detail(sale_id):
         "sale_detail.html", sale=order, can_edit=can_manage_order(order),
         can_review_reopen=can_review_reopen(), is_finalized=is_finalized,
         pending_reopen=pending_reopen, approved_reopen=approved_reopen,
-        sellers=sellers, financial=sale_amounts(order), today=date.today(),
+        sellers=sellers, financial=sale_amounts(order), today=datetime.now(ZoneInfo("America/Sao_Paulo")).date(),
     )
 
 
