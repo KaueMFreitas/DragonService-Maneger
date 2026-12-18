@@ -1,4 +1,4 @@
-"""Geração do PDF comercial do pedido, sem dados ou movimentações de pagamento."""
+"""Geração do PDF comercial do pedido para apresentação ao cliente."""
 from io import BytesIO
 from pathlib import Path
 
@@ -181,7 +181,6 @@ def create_sale_pdf(sale, logo_path=None):
     )
     item_discount = max(float(sale.item_discount_total or 0) - courtesy_discount, 0)
     global_discount = float(sale.global_discount or 0)
-    total_discount = courtesy_discount + item_discount + global_discount
 
     ensure_space(105)
     y -= 3
