@@ -396,7 +396,7 @@ def new_sale():
     if request.method == "POST":
         try:
             order = _save_order_from_form()
-            flash("Pedido criado como Em aberto. Confira os dados e confirme a venda quando estiver fechado com o cliente.", "success")
+            flash("Pedido criado. Confira os dados e use Abrir pedido quando estiver pronto para iniciar o acompanhamento.", "success")
             return redirect(url_for("sales.detail", sale_id=order.id))
         except (ValueError, TypeError, ArithmeticError) as error:
             db.session.rollback()
