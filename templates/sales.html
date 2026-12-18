@@ -40,7 +40,10 @@
       <td>{{ sale.vehicle.model }}<small class="table-sub">{{ sale.vehicle.plate or sale.vehicle.chassis or 'Sem identificação' }}</small></td>
       <td>{{ sale.purchase_date|date_br }}</td>
       <td>{{ sale.customer_type }}</td>
-      <td>{{ sale.items|map(attribute='service_name')|join(', ') }}</td>
+      <td class="order-services-cell">
+{% for item in sale.items[:3] %}{% if not loop.first %} · {% endif %}{{ item.service_name }}{% endfor %}
+{% if sale.items|length > 3 %}<span class="more-services">+{{ sale.items|length - 3 }} serviços</span>{% endif %}
+</td>
       <td>{{ sale.total|brl }}</td>
       <td>
         {% if sale.status == 'open' %}<span class="status status-pending">Pedido criado</span>

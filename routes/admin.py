@@ -36,7 +36,7 @@ def users():
                 flash("Informe o nome completo do funcionário.", "danger")
             elif not username:
                 flash("Informe o usuário de acesso.", "danger")
-            elif role not in ("admin", "vendedor"):
+            elif role not in ("admin", "gerencia", "vendedor"):
                 flash("Perfil inválido.", "danger")
             elif User.query.filter_by(username=username).first():
                 flash("Esse nome de usuário já existe.", "danger")
@@ -60,9 +60,9 @@ def users():
         elif action == "update_role":
             target = db.session.get(User, request.form.get("user_id", type=int))
             role = request.form.get("role")
-            if not target or role not in ("admin", "vendedor"):
+            if not target or role not in ("admin", "gerencia", "vendedor"):
                 flash("Usuário ou perfil inválido.", "danger")
-            elif target.id == current_user.id and role != "admin":
+            elif target.id == current_user.id and role not in ("admin", "gerencia"):
                 flash("Você não pode retirar seu próprio acesso administrativo.", "danger")
             else:
                 target.role = role
@@ -116,13 +116,13 @@ def edit_user(user_id):
         duplicate_cpf = User.query.filter(User.cpf == cpf, User.id != target.id).first() if cpf else None
         if not full_name or not username:
             flash("Nome completo e usuário de acesso são obrigatórios.", "danger")
-        elif role not in ("admin", "vendedor"):
+        elif role not in ("admin", "gerencia", "vendedor"):
             flash("Perfil inválido.", "danger")
         elif duplicate_username:
             flash("Esse nome de usuário já está sendo utilizado.", "danger")
         elif duplicate_cpf:
             flash("Esse CPF já está vinculado a outro usuário.", "danger")
-        elif target.id == current_user.id and role != "admin":
+        elif target.id == current_user.id and role not in ("admin", "gerencia"):
             flash("Você não pode retirar seu próprio acesso administrativo.", "danger")
         else:
             target.username = username

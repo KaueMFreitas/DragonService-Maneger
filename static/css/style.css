@@ -748,3 +748,13 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 }
 .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 #reopen-section { scroll-margin-top: 18px; }
+
+/* Bloco 2 — ações compactas no rodapé do pedido e resumo de serviços. */
+.order-bottom-controls { display:flex; flex-wrap:wrap; align-items:center; gap:9px; padding-top:16px; border-top:1px solid var(--border); }
+.order-action-panels > [hidden] { display:none !important; }
+.order-action-panels > :not([hidden]) { margin-top:14px; }
+.order-action-panels details > summary[hidden] { display:none !important; }
+.order-action-panels .details-content { padding-top:0; }
+.order-services-cell { max-width:300px; min-width:150px; white-space:normal; overflow-wrap:anywhere; line-height:1.5; }
+.more-services { display:inline-block; margin-left:4px; color:var(--orange-light); font-size:10px; font-weight:800; white-space:nowrap; }
+@media (max-width:599px) { .order-bottom-controls { display:grid; grid-template-columns:1fr; } .order-bottom-controls .button { width:100%; } }

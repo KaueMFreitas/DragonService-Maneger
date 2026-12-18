@@ -28,7 +28,7 @@ class User(UserMixin, db.Model):
 
     @property
     def is_admin(self):
-        return self.role == "admin"
+        return self.role in ("admin", "gerencia")
 
     @property
     def is_operational(self):
