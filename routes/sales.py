@@ -31,6 +31,29 @@ def can_manage_order(order):
     return current_user.is_admin or order.seller_id == current_user.id
 
 
+def _ensure_etr_commission_notification(order):
+    """Mantém um lembrete por pedido ETR até a comissão ser quitada."""
+    if order.customer_type != "ETR" or order.commission_paid or money(order.commission_amount) <= 0:
+        return
+    existing = OperationalNotification.query.filter_by(
+        sale_id=order.id, kind="etr_commission_pending", resolved_at=None
+    ).first()
+    if existing:
+        return
+    recipients = User.query.filter(
+        User.active.is_(True),
+        or_(User.role.in_(("admin", "gerencia")), User.can_manage_reopens.is_(True)),
+    ).all()
+    for recipient in recipients:
+        db.session.add(OperationalNotification(
+            recipient_id=recipient.id,
+            sale_id=order.id,
+            title="ETR aguardando comissão",
+            message=f"A comissão do serviço ETR no pedido #{order.id} está pendente de pagamento.",
+            kind="etr_commission_pending",
+        ))
+
+
 def _notify_reopen_approved(order, actor):
     """Notifica o vendedor responsável quando a reabertura é autorizada."""
     if order.seller_id and order.seller_id != actor.id:
@@ -623,6 +646,8 @@ def confirm_sale(sale_id):
         if amounts["balance"] == 0 and money(order.total) > 0:
             order.payment_confirmed = True
             refresh_sale_financial_state(order)
+        if order.payment_confirmed:
+            _ensure_etr_commission_notification(order)
         db.session.commit()
         if order.payment_confirmed:
             flash("Pedido aberto. Os pagamentos anteriores cobrem o valor atual; falta confirmar a entrega.", "success")
@@ -658,6 +683,7 @@ def confirm_payment(sale_id):
                 previous_amount=previous_commission,
                 new_amount=money(order.commission_amount),
             ))
+        _ensure_etr_commission_notification(order)
         db.session.commit()
         flash("Pagamento confirmado. A finalização ocorrerá quando a entrega também estiver confirmada.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
@@ -779,6 +805,8 @@ def update_payment(sale_id):
             flash("Pagamento integral registrado e confirmado. A entrega ainda precisa ser confirmada para finalizar o pedido.", "success")
         else:
             flash("Recebimento parcial registrado no histórico financeiro.", "success")
+        if order.payment_confirmed:
+            _ensure_etr_commission_notification(order)
         db.session.commit()
     return redirect(url_for("sales.detail", sale_id=order.id))
 
@@ -902,6 +930,8 @@ def request_reopen(sale_id):
         flash("A reabertura só fica disponível depois da confirmação do pagamento e da entrega.", "warning")
     elif can_review_reopen():
         flash("Sua conta já tem permissão para gerenciar reaberturas. Use a opção de reabertura direta.", "warning")
+    elif order.customer_type == "ETR" and order.commission_paid:
+        flash("Este pedido ETR não pode ser reaberto porque a comissão ETR já foi paga.", "danger")
     elif order.commission_paid:
         flash("A comissão já foi paga. Não é possível reabrir este pedido para alterar valores.", "danger")
     elif pending or unused_approval:
@@ -935,6 +965,8 @@ def reopen_directly(sale_id):
         flash("Só é possível reabrir um pedido finalizado, com pagamento e entrega confirmados.", "warning")
     elif pending or unused_approval:
         flash("Este pedido já possui uma solicitação pendente ou autorização de reabertura não utilizada.", "warning")
+    elif order.customer_type == "ETR" and order.commission_paid:
+        flash("Este pedido ETR não pode ser reaberto porque a comissão ETR já foi paga.", "danger")
     elif order.commission_paid:
         flash("A comissão já foi paga. Este pedido não pode ser reaberto para ajustes.", "danger")
     elif len(reason) < 5:
@@ -980,6 +1012,8 @@ def decide_reopen(request_id):
     order = reopen.sale
     if decision not in ("approve", "reject"):
         flash("Decisão inválida.", "danger")
+    elif decision == "approve" and order.customer_type == "ETR" and order.commission_paid:
+        flash("Este pedido ETR não pode ser reaberto porque a comissão ETR já foi paga.", "danger")
     elif decision == "approve" and (
         order.status != "sold" or not order.delivered
         or not order.payment_confirmed or order.commission_paid
