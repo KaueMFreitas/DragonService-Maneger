@@ -569,6 +569,16 @@ def create_app():
     def date_br(value):
         return value.strftime("%d/%m/%Y") if value else "—"
 
+    @app.template_filter("month_br")
+    def month_br(value):
+        if not value:
+            return "—"
+        months = (
+            "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+            "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
+        )
+        return f"{months[value.month - 1]}/{value.year}"
+
     @app.errorhandler(403)
     def forbidden(_error):
         return render_template("403.html"), 403
