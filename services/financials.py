@@ -9,7 +9,12 @@ MONTH_LABELS = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "
 
 
 def sale_amounts(sale):
-    """Retorna o financeiro do ciclo atual e totais históricos para relatórios."""
+    """Calcula o saldo usando pagamentos líquidos de todos os ciclos.
+
+    Ao reabrir um pedido, o valor líquido já recebido nos ciclos anteriores
+    passa a funcionar como crédito. Pagamentos e estornos continuam separados
+    por ciclo no histórico, mas todos compõem o saldo atual do pedido.
+    """
     cycle = getattr(sale, "payment_cycle", 1) or 1
     current_payments = [
         payment for payment in sale.payments
@@ -19,19 +24,43 @@ def sale_amounts(sale):
         refund for refund in sale.refunds
         if (getattr(refund, "payment_cycle", 1) or 1) == cycle
     ]
+    prior_payments = [
+        payment for payment in sale.payments
+        if (getattr(payment, "payment_cycle", 1) or 1) < cycle
+    ]
+    prior_refunds = [
+        refund for refund in sale.refunds
+        if (getattr(refund, "payment_cycle", 1) or 1) < cycle
+    ]
+
     gross_paid = sum((money(payment.amount) for payment in current_payments), Decimal("0.00"))
     refunded = sum((money(refund.amount) for refund in current_refunds), Decimal("0.00"))
-    net_received = max(money(gross_paid - refunded), Decimal("0.00"))
-    balance = max(money(sale.total) - net_received, Decimal("0.00"))
+    current_net_signed = money(gross_paid - refunded)
+    net_received = max(current_net_signed, Decimal("0.00"))
 
-    lifetime_gross = sum((money(payment.amount) for payment in sale.payments), Decimal("0.00"))
-    lifetime_refunded = sum((money(refund.amount) for refund in sale.refunds), Decimal("0.00"))
-    lifetime_net = max(money(lifetime_gross - lifetime_refunded), Decimal("0.00"))
+    prior_gross = sum((money(payment.amount) for payment in prior_payments), Decimal("0.00"))
+    prior_refunded = sum((money(refund.amount) for refund in prior_refunds), Decimal("0.00"))
+    prior_net_signed = money(prior_gross - prior_refunded)
+
+    lifetime_gross = money(prior_gross + gross_paid)
+    lifetime_refunded = money(prior_refunded + refunded)
+    lifetime_net = max(money(prior_net_signed + current_net_signed), Decimal("0.00"))
+    total = money(sale.total)
+    balance = max(money(total - lifetime_net), Decimal("0.00"))
+    credit_applied = min(
+        max(money(prior_net_signed + min(current_net_signed, Decimal("0.00"))), Decimal("0.00")),
+        total,
+    )
+    credit_remaining = max(money(lifetime_net - total), Decimal("0.00"))
+
     return {
         "gross_paid": money(gross_paid),
         "refunded": money(refunded),
         "net_received": money(net_received),
         "balance": money(balance),
+        "prior_net_received": max(money(prior_net_signed), Decimal("0.00")),
+        "credit_applied": money(credit_applied),
+        "credit_remaining": money(credit_remaining),
         "lifetime_gross_paid": money(lifetime_gross),
         "lifetime_refunded": money(lifetime_refunded),
         "lifetime_net_received": money(lifetime_net),
@@ -39,12 +68,17 @@ def sale_amounts(sale):
 
 
 def refresh_sale_financial_state(sale):
-    """Atualiza os campos-resumo usando somente os lançamentos do ciclo atual."""
+    """Atualiza os campos-resumo com o crédito histórico e o ciclo atual."""
     amounts = sale_amounts(sale)
     total = money(sale.total)
     sale.payment_status = "paid" if total > 0 and amounts["balance"] == 0 else "pending"
+
     if amounts["balance"] > 0:
         sale.payment_confirmed = False
+    elif total > 0 and amounts["prior_net_received"] > 0:
+        # Se o crédito dos ciclos anteriores já cobre o novo valor, não há
+        # cobrança adicional nem necessidade de inventar um novo recebimento.
+        sale.payment_confirmed = True
 
     cycle = getattr(sale, "payment_cycle", 1) or 1
     current_payments = [
@@ -65,20 +99,19 @@ def refresh_sale_financial_state(sale):
         sale.credit_installments = None
         sale.paid_at = None
 
-    # A comissão é adquirida após o recebimento integral e confirmado no ciclo atual.
-    # Depois disso, estornos posteriores não apagam o direito já adquirido pelo vendedor.
+    # A comissão é calculada sobre o valor atualizado quando o valor líquido
+    # recebido, somando todos os ciclos, cobre o pedido.
     if not sale.commission_paid and sale.payment_confirmed:
         sale.commission_amount = (
             money(total * money(sale.commission_rate) / Decimal("100"))
-            if amounts["net_received"] >= total and total > 0
+            if amounts["lifetime_net_received"] >= total and total > 0
             else Decimal("0.00")
         )
     return amounts
 
 
-
 def start_new_payment_cycle(sale):
-    """Abre um novo ciclo de pagamento sem alterar lançamentos anteriores."""
+    """Abre um novo ciclo sem apagar pagamentos, estornos ou crédito anterior."""
     sale.payment_cycle = (getattr(sale, "payment_cycle", 1) or 1) + 1
     sale.payment_confirmed = False
     sale.payment_status = "pending"
