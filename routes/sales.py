@@ -285,18 +285,22 @@ def list_sales():
         query = query.filter(Sale.customer_type == category_filter)
     else:
         category_filter = ""
+
+    finalized = Sale.delivered.is_(True) & Sale.payment_confirmed.is_(True)
     if status_filter == "active":
         query = query.filter(Sale.status != "cancelled")
-    elif status_filter == "sold":
-        query = query.filter(Sale.status == "sold", Sale.delivered.is_(False))
-    elif status_filter in {"open", "cancelled"}:
-        query = query.filter(Sale.status == status_filter)
-    elif status_filter == "delivered":
-        query = query.filter(Sale.status == "sold", Sale.delivered.is_(True))
+    elif status_filter == "created":
+        query = query.filter(Sale.status == "open")
+    elif status_filter in {"open", "sold"}:
+        query = query.filter(Sale.status == "sold", ~finalized)
+    elif status_filter in {"finalized", "delivered"}:
+        query = query.filter(Sale.status == "sold", finalized)
+    elif status_filter == "cancelled":
+        query = query.filter(Sale.status == "cancelled")
     elif status_filter == "pending_payment":
-        query = query.filter(Sale.status == "sold", Sale.payment_status == "pending")
+        query = query.filter(Sale.status == "sold", Sale.payment_confirmed.is_(False))
     elif status_filter == "paid":
-        query = query.filter(Sale.status == "sold", Sale.payment_status == "paid")
+        query = query.filter(Sale.status == "sold", Sale.payment_confirmed.is_(True))
     elif status_filter != "all":
         status_filter = "active"
         query = query.filter(Sale.status != "cancelled")
@@ -304,21 +308,17 @@ def list_sales():
     if search:
         term = f"%{search}%"
         query = query.filter(or_(
-            Customer.full_name.ilike(term),
-            Vehicle.model.ilike(term),
+            Customer.full_name.ilike(term), Vehicle.model.ilike(term),
             Vehicle.plate.ilike(term),
             Sale.items.any(SaleItem.service_name.ilike(term)),
             Sale.seller.has(or_(User.full_name.ilike(term), User.username.ilike(term))),
             Sale.id == (int(search) if search.isdigit() else -1),
         ))
 
-    # Todos os usuários autenticados podem filtrar a lista por vendedor.
-    # A permissão de editar/confirmar pedidos continua protegida nas rotas próprias.
     if seller_filter.isdigit():
         query = query.filter(Sale.seller_id == int(seller_filter))
 
     sales = query.order_by(Sale.created_at.desc(), Sale.id.desc()).limit(500).all()
-    # Inclui vendedores inativos também, pois eles podem ter pedidos históricos.
     sellers = User.query.filter_by(role="vendedor").order_by(User.full_name, User.username).all()
     count_query = Sale.query
     if not current_user.is_admin:
@@ -326,21 +326,29 @@ def list_sales():
     elif seller_filter.isdigit():
         count_query = count_query.filter(Sale.seller_id == int(seller_filter))
     counts = {
-        "open": count_query.filter(Sale.status == "open").count(),
-        "sold": count_query.filter(Sale.status == "sold", Sale.delivered.is_(False)).count(),
-        "delivered": count_query.filter(Sale.status == "sold", Sale.delivered.is_(True)).count(),
+        "created": count_query.filter(Sale.status == "open").count(),
+        "open": count_query.filter(
+            Sale.status == "sold",
+            or_(Sale.delivered.is_(False), Sale.payment_confirmed.is_(False)),
+        ).count(),
+        "finalized": count_query.filter(
+            Sale.status == "sold", Sale.delivered.is_(True),
+            Sale.payment_confirmed.is_(True),
+        ).count(),
         "cancelled": count_query.filter(Sale.status == "cancelled").count(),
     }
+    pending_reopen_count = (
+        SaleReopenRequest.query.filter_by(status="pending").count()
+        if can_review_reopen() else 0
+    )
     return render_template(
         "sales.html", sales=sales, search=search,
         status_filter=status_filter, seller_filter=seller_filter,
-        sellers=sellers, counts=counts,
+        sellers=sellers, counts=counts, pending_reopen_count=pending_reopen_count,
         category_filter=category_filter,
         customer_categories=[
-            ("ETU", "Estética de Usados"),
-            ("ETO", "Estética da Oficina"),
-            ("ETN", "Estética de Novos"),
-            ("ETR", "Estética da Rua"),
+            ("ETU", "Estética de Usados"), ("ETO", "Estética da Oficina"),
+            ("ETN", "Estética de Novos"), ("ETR", "Estética da Rua"),
         ],
     )
 
@@ -410,10 +418,10 @@ def edit_sale(sale_id):
         flash("Pedidos cancelados não podem ser editados.", "warning")
         return redirect(url_for("sales.detail", sale_id=order.id))
     if order.status == "sold" and not approved_reopen:
-        flash("Para ajustar um pedido vendido, solicite uma reabertura e aguarde a autorização da gerência.", "warning")
+        flash("Pedidos em acompanhamento só podem ser alterados após a conclusão e uma reabertura autorizada.", "warning")
         return redirect(url_for("sales.detail", sale_id=order.id))
-    if (order.payment_status == "paid" or order.payments or order.refunds) and not approved_reopen:
-        flash("Este pedido possui movimentação financeira. Solicite autorização de reabertura para ajustar os valores preservando os lançamentos.", "warning")
+    if (order.payment_status == "paid" or order.payments or order.refunds) and not approved_reopen and order.status != "open":
+        flash("Este pedido possui movimentação financeira. A edição exige uma reabertura autorizada.", "warning")
         return redirect(url_for("sales.detail", sale_id=order.id))
     if order.commission_paid:
         flash("A comissão já foi paga. Este pedido não pode receber ajustes de valor.", "warning")
@@ -456,8 +464,10 @@ def detail(sale_id):
     sellers = User.query.filter_by(role="vendedor", active=True).order_by(User.full_name, User.username).all() if current_user.is_admin else []
     pending_reopen = SaleReopenRequest.query.filter_by(sale_id=order.id, status="pending").first()
     approved_reopen = SaleReopenRequest.query.filter_by(sale_id=order.id, status="approved", applied_at=None).first()
+    is_finalized = bool(order.status == "sold" and order.delivered and order.payment_confirmed)
     return render_template(
         "sale_detail.html", sale=order, can_edit=can_manage_order(order),
+        can_review_reopen=can_review_reopen(), is_finalized=is_finalized,
         pending_reopen=pending_reopen, approved_reopen=approved_reopen,
         sellers=sellers, financial=sale_amounts(order),
     )
@@ -476,12 +486,33 @@ def confirm_sale(sale_id):
     else:
         rate_key = f"commission_{order.customer_type.lower()}"
         order.commission_rate = money(get_setting(rate_key))
-        # A comissão só é adquirida quando o pedido estiver integralmente pago.
         order.commission_amount = Decimal("0.00")
         order.status = "sold"
+        order.delivered = False
+        order.payment_confirmed = False
         order.sold_at = datetime.utcnow()
         db.session.commit()
-        flash("Pedido confirmado como vendido.", "success")
+        flash("Pedido aberto. Agora confirme o pagamento e a entrega para finalizá-lo.", "success")
+    return redirect(url_for("sales.detail", sale_id=order.id))
+
+
+@bp.route("/<int:sale_id>/pagamento/confirmar", methods=["POST"])
+@login_required
+def confirm_payment(sale_id):
+    order = db.get_or_404(Sale, sale_id)
+    if not can_manage_order(order):
+        abort(403)
+    if order.status != "sold":
+        flash("O pagamento só pode ser confirmado depois de abrir o pedido.", "warning")
+    elif sale_amounts(order)["balance"] > 0:
+        flash("Ainda existe saldo a receber. Registre os pagamentos antes de confirmar.", "warning")
+    elif order.payment_confirmed:
+        flash("O pagamento deste ciclo já foi confirmado.", "info")
+    else:
+        order.payment_confirmed = True
+        refresh_sale_financial_state(order)
+        db.session.commit()
+        flash("Pagamento confirmado. A finalização ocorrerá quando a entrega também estiver confirmada.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 
@@ -685,8 +716,8 @@ def can_review_reopen():
 def reopen_requests():
     if not can_review_reopen():
         abort(403)
-    requests_list = SaleReopenRequest.query.order_by(
-        SaleReopenRequest.status.asc(), SaleReopenRequest.requested_at.desc()
+    requests_list = SaleReopenRequest.query.filter_by(status="pending").order_by(
+        SaleReopenRequest.requested_at.desc()
     ).all()
     return render_template("reopen_requests.html", reopen_requests=requests_list)
 
@@ -700,8 +731,10 @@ def request_reopen(sale_id):
     reason = request.form.get("reason", "").strip()
     pending = SaleReopenRequest.query.filter_by(sale_id=order.id, status="pending").first()
     unused_approval = SaleReopenRequest.query.filter_by(sale_id=order.id, status="approved", applied_at=None).first()
-    if order.status != "sold":
-        flash("Somente pedidos vendidos ou entregues podem solicitar reabertura.", "warning")
+    if not (order.status == "sold" and order.delivered and order.payment_confirmed):
+        flash("A reabertura só fica disponível depois da confirmação do pagamento e da entrega.", "warning")
+    elif can_review_reopen():
+        flash("Sua conta já tem permissão para gerenciar reaberturas. Use a opção de reabertura direta.", "warning")
     elif order.commission_paid:
         flash("A comissão já foi paga. Não é possível reabrir este pedido para alterar valores.", "danger")
     elif pending or unused_approval:
@@ -714,6 +747,36 @@ def request_reopen(sale_id):
         ))
         db.session.commit()
         flash("Solicitação enviada para aprovação da gerência.", "success")
+    return redirect(url_for("sales.detail", sale_id=order.id))
+
+
+@bp.route("/<int:sale_id>/reabrir-direto", methods=["POST"])
+@login_required
+def reopen_directly(sale_id):
+    order = db.get_or_404(Sale, sale_id)
+    if not can_review_reopen() or not can_manage_order(order):
+        abort(403)
+    reason = request.form.get("reason", "").strip()
+    if not (order.status == "sold" and order.delivered and order.payment_confirmed):
+        flash("Só é possível reabrir um pedido finalizado, com pagamento e entrega confirmados.", "warning")
+    elif order.commission_paid:
+        flash("A comissão já foi paga. Este pedido não pode ser reaberto para ajustes.", "danger")
+    elif len(reason) < 5:
+        flash("Informe o motivo da reabertura com pelo menos 5 caracteres.", "danger")
+    else:
+        now = datetime.utcnow()
+        db.session.add(SaleReopenRequest(
+            sale_id=order.id, requested_by_id=current_user.id,
+            reviewed_by_id=current_user.id, reason=reason,
+            decision_note="Reabertura direta realizada por usuário autorizado.",
+            status="approved", requested_at=now, reviewed_at=now,
+            applied_at=now, was_delivered=True,
+        ))
+        order.status = "open"
+        order.delivered = False
+        order.payment_confirmed = False
+        db.session.commit()
+        flash("Pedido reaberto e retornou para Pedido criado. Pagamentos, estornos e históricos anteriores foram mantidos.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 
@@ -731,8 +794,11 @@ def decide_reopen(request_id):
     order = reopen.sale
     if decision not in ("approve", "reject"):
         flash("Decisão inválida.", "danger")
-    elif decision == "approve" and (order.status != "sold" or order.commission_paid):
-        flash("O pedido não pode ser reaberto porque seu estado mudou ou a comissão já foi paga.", "danger")
+    elif decision == "approve" and (
+        order.status != "sold" or not order.delivered
+        or not order.payment_confirmed or order.commission_paid
+    ):
+        flash("O pedido não pode ser reaberto: pagamento e entrega precisam estar confirmados e a comissão não pode estar baixada.", "danger")
     else:
         reopen.status = "approved" if decision == "approve" else "rejected"
         reopen.reviewed_by_id = current_user.id
@@ -740,9 +806,10 @@ def decide_reopen(request_id):
         reopen.decision_note = note or None
         if decision == "approve":
             reopen.was_delivered = bool(order.delivered)
-            order.status = "sold"
+            order.status = "open"
             order.delivered = False
-            flash("Reabertura aprovada. O pedido voltou para Vendido e recebeu autorização para um ajuste.", "success")
+            order.payment_confirmed = False
+            flash("Reabertura aprovada. O pedido voltou para Pedido criado; pagamentos, estornos e históricos foram preservados.", "success")
         else:
             flash("Solicitação de reabertura recusada.", "info")
         db.session.commit()
