@@ -137,10 +137,19 @@ def index():
             User.role == "vendedor", User.active.is_(True)
         ).order_by(User.full_name, User.username).all()
         commission_orders = [s for s in filtered_sales if not s.commission_paid]
-        commission_history = CommissionPayment.query.order_by(
+        history_query = CommissionPayment.query
+        if selected_seller_id:
+            history_query = history_query.filter(CommissionPayment.employee_id == selected_seller_id)
+        if period_mode == "payment":
+            if date_from:
+                history_query = history_query.filter(CommissionPayment.paid_at >= datetime.combine(date_from, datetime.min.time()))
+            if date_to:
+                history_query = history_query.filter(CommissionPayment.paid_at < datetime.combine(date_to + timedelta(days=1), datetime.min.time()))
+        commission_history = history_query.order_by(
             CommissionPayment.paid_at.desc(), CommissionPayment.id.desc()
         ).limit(100).all()
         notification_query = OperationalNotification.query.filter(
+            OperationalNotification.recipient_id == current_user.id,
             OperationalNotification.kind == "etr_commission_pending",
             OperationalNotification.resolved_at.is_(None),
         ).order_by(OperationalNotification.created_at.desc())
