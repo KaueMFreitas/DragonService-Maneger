@@ -480,6 +480,31 @@ def migrate_commission_schema():
     """Adiciona campos de competência e resolução sem apagar dados existentes."""
     inspector = inspect(db.engine)
     tables = set(inspector.get_table_names())
+    sale_columns = {column["name"] for column in inspector.get_columns("sale")} if "sale" in tables else set()
+    notification_columns = (
+        {column["name"] for column in inspector.get_columns("operational_notification")}
+        if "operational_notification" in tables else set()
+    )
+    needs_migration = (
+        ("sale" in tables and "commission_earned_at" not in sale_columns)
+        or ("operational_notification" in tables and "resolved_at" not in notification_columns)
+    )
+    if needs_migration and db.engine.dialect.name == "sqlite":
+        database_path = Path(db.engine.url.database)
+        backup_dir = database_path.parent / "backups"
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.utcnow().strftime("%Y%m%dT%H%M%S%fZ")
+        backup_path = backup_dir / f"pre-commission-schema-{stamp}.db"
+        source = sqlite3.connect(str(database_path))
+        destination = sqlite3.connect(str(backup_path))
+        try:
+            source.backup(destination)
+            destination.commit()
+        finally:
+            destination.close()
+            source.close()
+        print(f"Backup anterior à migração de comissões criado em: {backup_path}")
+
     with db.engine.begin() as connection:
         if "sale" in tables:
             sale_columns = {column["name"] for column in inspector.get_columns("sale")}
