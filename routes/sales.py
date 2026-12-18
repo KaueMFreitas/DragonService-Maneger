@@ -276,6 +276,10 @@ def _save_order_from_form(order=None, commit=True):
     if not customer or not vehicle or vehicle.customer_id != customer.id:
         raise ValueError("Selecione um veículo pertencente ao cliente escolhido.")
 
+    previous_customer_type = order.customer_type if order else None
+    previous_commission_amount = money(order.commission_amount) if order else Decimal("0.00")
+    previous_order_total = money(order.total) if order else Decimal("0.00")
+
     customer_type = request.form.get("customer_type", "")
     if customer_type not in ("ETU", "ETO", "ETN", "ETR"):
         raise ValueError("Selecione uma categoria válida: ETU, ETO, ETN ou ETR.")
@@ -302,6 +306,30 @@ def _save_order_from_form(order=None, commit=True):
     order.global_discount = global_discount
     order.total = total
     order.notes = request.form.get("notes", "").strip() or None
+
+    # Ao retirar a categoria ETR, cancela somente a comissão ainda não quitada.
+    # A quitação já realizada nunca é alterada e o histórico financeiro permanece intacto.
+    if previous_customer_type == "ETR" and customer_type != "ETR" and not order.commission_paid:
+        order.commission_amount = Decimal("0.00")
+        resolved_at = datetime.utcnow()
+        pending_notifications = OperationalNotification.query.filter_by(
+            sale_id=order.id, kind="etr_commission_pending", resolved_at=None
+        ).all()
+        for notification in pending_notifications:
+            notification.resolved_at = resolved_at
+
+        if previous_commission_amount > 0:
+            db.session.add(SaleCommissionHistory(
+                sale_id=order.id,
+                created_by_id=current_user.id,
+                reason="Categoria alterada de ETR para "
+                    f"{customer_type}: comissão ETR pendente cancelada.",
+                commission_rate=money(order.commission_rate),
+                previous_total=previous_order_total,
+                new_total=money(order.total),
+                previous_amount=previous_commission_amount,
+                new_amount=Decimal("0.00"),
+            ))
 
     # Pedidos em aberto ainda não têm comissão adquirida. Em ajustes autorizados
     # de vendas, a rota de edição atualiza o estado financeiro e registra a auditoria.
