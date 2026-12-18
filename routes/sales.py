@@ -767,8 +767,14 @@ def reopen_directly(sale_id):
     if not can_review_reopen() or not can_manage_order(order):
         abort(403)
     reason = request.form.get("reason", "").strip()
+    pending = SaleReopenRequest.query.filter_by(sale_id=order.id, status="pending").first()
+    unused_approval = SaleReopenRequest.query.filter_by(
+        sale_id=order.id, status="approved", applied_at=None
+    ).first()
     if not (order.status == "sold" and order.delivered and order.payment_confirmed):
         flash("Só é possível reabrir um pedido finalizado, com pagamento e entrega confirmados.", "warning")
+    elif pending or unused_approval:
+        flash("Este pedido já possui uma solicitação pendente ou autorização de reabertura não utilizada.", "warning")
     elif order.commission_paid:
         flash("A comissão já foi paga. Este pedido não pode ser reaberto para ajustes.", "danger")
     elif len(reason) < 5:
