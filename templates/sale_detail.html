@@ -120,7 +120,8 @@
     <p class="field-help">Ciclo de pagamento atual: {{ sale.payment_cycle }}. Os ciclos anteriores permanecem no histórico.</p>
     <p><span class="status {{ 'status-active' if sale.payment_confirmed else 'status-pending' }}">{{ 'Pagamento confirmado' if sale.payment_confirmed else ('Aguardando forma de pagamento' if financial.balance == 0 else ('Parcial' if financial.net_received > 0 else 'A receber')) }}</span></p>
     <div class="summary-lines">
-      <div><span>Total recebido</span><strong>{{ financial.gross_paid|brl }}</strong></div>
+      <div><span>Forma de pagamento atual</span><strong>{% if sale.payment_method == 'cash' %}Dinheiro/à vista{% elif sale.payment_method == 'pix' %}Pix{% elif sale.payment_method == 'credit' %}Crédito {{ sale.credit_installments or '' }}x{% elif sale.payment_method == 'debit' %}Débito{% else %}Não selecionada{% endif %}</strong></div>
+      <div><span>Total recebido neste ciclo</span><strong>{{ financial.gross_paid|brl }}</strong></div>
       <div><span>Total estornado</span><strong>{{ financial.refunded|brl }}</strong></div>
       <div><span>Recebido líquido</span><strong>{{ financial.net_received|brl }}</strong></div>
       <div class="summary-total"><span>Saldo a receber</span><strong>{{ financial.balance|brl }}</strong></div>
