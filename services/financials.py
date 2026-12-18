@@ -40,7 +40,7 @@ def refresh_sale_financial_state(sale):
         if sale.payment_status == "paid":
             sale.paid_at = latest_payment.paid_at
 
-    # A comissão é adquirida somente quando o pedido fica integralmente pago.
+    # A comissão é adquirida após a confirmação explícita do pagamento no ciclo atual.
     # Depois disso, estornos não apagam o direito já adquirido pelo vendedor.
     if not sale.commission_paid and sale.payment_confirmed:
         sale.commission_amount = (
