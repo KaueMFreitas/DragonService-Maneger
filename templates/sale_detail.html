@@ -210,7 +210,7 @@
 </details>
 {% endif %}
 
-{% if current_user.is_admin and sale.status != 'cancelled' and not sale.commission_paid %}
+{% if current_user.is_admin and sale.status != 'cancelled' and not sale.commission_paid and not sale.payments and not sale.refunds %}
 <details class="details-box section-gap">
   <summary>Transferir responsável</summary>
   <div class="details-content">
