@@ -1,14 +1,15 @@
 {% extends "base.html" %}
 {% block title %}Financeiro | DragonServiceManeger{% endblock %}
 {% block content %}
-<header class="page-header">
+<div class="finance-page">
+<header class="page-header finance-header">
   <p class="eyebrow">CONTROLE FINANCEIRO</p>
   <h1>Financeiro</h1>
   <p class="muted">Período operacional: {{ cycle_start|date_br }} a {{ cycle_end|date_br }}.</p>
   <p class="muted">{{ 'Visão geral de vendas, recebimentos e comissões da equipe.' if current_user.is_admin else 'Resumo das suas vendas, recebimentos e comissões.' }}</p>
 </header>
 
-<section class="metric-grid">
+<section class="metric-grid finance-overview-grid">
   <article class="metric-card"><span>Vendido no ciclo</span><strong>{{ sales_total_month|brl }}</strong><small>Pedidos confirmados no período</small></article>
   <article class="metric-card"><span>Total vendido</span><strong>{{ total_sold|brl }}</strong><small>Histórico de pedidos vendidos</small></article>
   <article class="metric-card"><span>Recebido no ciclo</span><strong>{{ received_month|brl }}</strong><small>Pagamentos menos estornos</small></article>
@@ -18,7 +19,7 @@
 </section>
 {% include "_financial_chart.html" %}
 
-<section class="panel section-gap">
+<section class="panel section-gap finance-section finance-commissions">
   <div class="section-heading">
     <div><p class="eyebrow">COMISSÕES</p><h2>{{ 'Financeiro de comissões' if current_user.is_admin else 'Meu resumo de comissões' }}</h2>
     <p class="muted">Competência considera quando a comissão foi adquirida. Data de pagamento considera quando a quitação foi registrada.</p></div>
@@ -63,20 +64,37 @@
 
 {% if current_user.is_admin %}
 {% if etr_notifications %}
-<section class="panel section-gap">
-  <div class="section-heading"><div><p class="eyebrow">LEMBRETES PENDENTES</p><h2>ETR aguardando comissão</h2><p class="muted">A notificação permanece aqui até a quitação ser registrada. Apenas visualizar não encerra o lembrete.</p></div></div>
-  <div class="stack-list">
+<section class="panel section-gap finance-section finance-etr-section">
+  <div class="section-heading"><div><p class="eyebrow">ATENÇÃO</p><h2>ETR aguardando comissão</h2><p class="muted">A notificação permanece aqui até a quitação ser registrada. Apenas visualizar não encerra o lembrete.</p></div></div>
+  <div class="etr-reminder-list">
     {% for notification in etr_notifications %}
-    <div class="list-row">
-      <span class="list-main"><strong>{{ notification.title }}</strong><small>{{ notification.message }} · {{ notification.created_at|datetime_br }}</small></span>
-      {% if notification.sale_id %}<a class="table-action" href="{{ url_for('sales.detail', sale_id=notification.sale_id) }}">Pedido #{{ notification.sale_id }}</a>{% endif %}
-    </div>
+    <article class="etr-reminder-card">
+      <div class="etr-reminder-icon">!</div>
+      <div class="etr-reminder-content">
+        <strong>{{ notification.title }}</strong>
+        <p>{{ notification.message }}</p>
+        <small>Pedido #{{ notification.sale_id or '—' }} · {{ notification.created_at|datetime_br }}</small>
+      </div>
+      <div class="etr-reminder-actions">
+        {% if notification.sale_id %}
+        <a class="button button-secondary button-small" href="{{ url_for('sales.detail', sale_id=notification.sale_id) }}">Ver pedido</a>
+        {% set etr_seller = etr_notification_sellers.get(notification.sale_id) %}
+        {% if etr_seller %}
+        <form method="POST" action="{{ url_for('finance.mark_commissions_paid') }}" onsubmit="return confirm('Isso registrará a quitação integral de todas as comissões pendentes de {{ etr_seller.display_name }}. Deseja continuar?')">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="employee_id" value="{{ etr_seller.id }}">
+          <button class="button button-primary button-small" type="submit">Quitar comissões</button>
+        </form>
+        {% endif %}
+        {% endif %}
+      </div>
+    </article>
     {% endfor %}
   </div>
 </section>
 {% endif %}
 
-<section class="panel section-gap">
+<section class="panel section-gap finance-section finance-settlement-section">
   <div class="section-heading"><div><p class="eyebrow">QUITAR COMISSÕES</p><h2>Comissões pendentes por funcionário</h2><p class="muted">Selecione um funcionário para quitar de uma só vez todas as comissões pendentes dele, inclusive valores acumulados de meses anteriores. O histórico continuará identificando cada pedido contemplado.</p></div></div>
   <form method="POST" action="{{ url_for('finance.mark_commissions_paid') }}" id="commission-payment-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -101,14 +119,23 @@
   </form>
 </section>
 
-<section class="panel section-gap">
+<section class="panel section-gap finance-section finance-history-section">
   <div class="section-heading"><div><p class="eyebrow">HISTÓRICO DE QUITAÇÕES</p><h2>Pagamentos registrados</h2><p class="muted">Cada registro identifica o funcionário, valor, data, responsável e pedidos contemplados.</p></div></div>
   <div class="table-wrap"><table class="data-table">
     <thead><tr><th>Data do pagamento</th><th>Funcionário</th><th>Valor total</th><th>Pedidos contemplados</th><th>Registrado por</th></tr></thead>
     <tbody>
     {% for payment in commission_history %}
     <tr><td>{{ payment.paid_at|datetime_br }}</td><td>{{ payment.employee.display_name }}</td><td><strong>{{ payment.amount|brl }}</strong></td>
-      <td>{% for item in payment.items %}<a class="table-action" href="{{ url_for('sales.detail', sale_id=item.sale_id) }}">#{{ item.sale_id }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</td>
+      <td><button class="button button-secondary button-small history-orders-trigger" type="button" data-dialog-target="commission-orders-{{ payment.id }}">Ver {{ payment.items|length }} pedido(s)</button>
+        <dialog class="finance-orders-dialog" id="commission-orders-{{ payment.id }}">
+          <div class="finance-dialog-header"><div><p class="eyebrow">QUITAÇÃO #{{ payment.id }}</p><h3>Pedidos contemplados</h3><small>{{ payment.employee.display_name }} · {{ payment.amount|brl }}</small></div><button type="button" class="button button-secondary button-small" data-dialog-close>Fechar</button></div>
+          <div class="finance-dialog-orders">
+          {% for item in payment.items %}
+            <div class="finance-dialog-order"><div><strong>Pedido #{{ item.sale_id }}</strong><small>Comissão: {{ item.amount|brl }}</small></div><a class="button button-primary button-small" href="{{ url_for('sales.detail', sale_id=item.sale_id) }}">Ver pedido</a></div>
+          {% endfor %}
+          </div>
+        </dialog>
+      </td>
       <td>{{ payment.paid_by.display_name }}</td>
     </tr>
     {% else %}<tr><td colspan="5" class="empty-cell">Ainda não há quitações registradas por este novo controle.</td></tr>{% endfor %}
@@ -118,20 +145,51 @@
 {% endif %}
 
 <section class="content-grid two-col section-gap">
-  <section class="panel"><div class="section-heading"><div><p class="eyebrow">DESEMPENHO</p><h2>Serviços mais vendidos</h2></div></div>
+  <section class="panel finance-section"><div class="section-heading"><div><p class="eyebrow">DESEMPENHO</p><h2>Serviços mais vendidos</h2></div></div>
     <div class="stack-list">{% for service in top_services %}<div class="list-row"><span class="rank-number">{{ loop.index }}</span><span class="list-main"><strong>{{ service.service_name }}</strong><small>{{ service.quantity }} unidade(s)</small></span><strong class="row-value">{{ service.total|brl }}</strong></div>{% else %}<p class="empty-note">Ainda não há pedidos vendidos.</p>{% endfor %}</div>
   </section>
   {% if current_user.is_admin %}
-  <section class="panel"><div class="section-heading"><div><p class="eyebrow">VENDAS</p><h2>Pedidos vendidos recentes</h2></div></div>
+  <section class="panel finance-section finance-sales-section"><div class="section-heading"><div><p class="eyebrow">VENDAS</p><h2>Pedidos vendidos recentes</h2></div></div>
     <div class="table-wrap"><table class="data-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Total</th><th>Recebido líquido</th><th>Saldo</th><th></th></tr></thead><tbody>
     {% for sale in sales %}<tr><td>#{{ sale.id }}</td><td>{{ sale.customer.full_name }}</td><td>{{ sale.total|brl }}</td><td>{{ sale_financials[sale.id].lifetime_net_received|brl }}</td><td>{{ sale_financials[sale.id].balance|brl }}</td><td><a class="table-action" href="{{ url_for('sales.detail', sale_id=sale.id) }}">Visualizar</a></td></tr>
     {% else %}<tr><td colspan="6" class="empty-cell">Nenhum pedido vendido registrado.</td></tr>{% endfor %}
     </tbody></table></div>
+    {% if sales_pages > 1 %}
+    <nav class="finance-pagination" aria-label="Paginação de pedidos vendidos">
+      <span class="finance-pagination-info">Página {{ sales_page }} de {{ sales_pages }} · {{ sales_count }} pedidos</span>
+      <div class="finance-pagination-controls">
+        {% if sales_page > 1 %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', sales_page=sales_page-1, seller_id=request.args.get('seller_id'), period_mode=period_mode, month=selected_month, year=selected_year) }}">Anterior</a>{% else %}<span class="button button-secondary button-small is-disabled">Anterior</span>{% endif %}
+        {% for page_number in range(1, sales_pages + 1) %}
+          {% if page_number == 1 or page_number == sales_pages or (page_number >= sales_page - 2 and page_number <= sales_page + 2) %}
+            <a class="finance-page-number {% if page_number == sales_page %}is-current{% endif %}" href="{{ url_for('finance.index', sales_page=page_number, seller_id=request.args.get('seller_id'), period_mode=period_mode, month=selected_month, year=selected_year) }}">{{ page_number }}</a>
+          {% elif page_number == sales_page - 3 or page_number == sales_page + 3 %}<span class="finance-page-ellipsis">…</span>{% endif %}
+        {% endfor %}
+        {% if sales_page < sales_pages %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', sales_page=sales_page+1, seller_id=request.args.get('seller_id'), period_mode=period_mode, month=selected_month, year=selected_year) }}">Próxima</a>{% else %}<span class="button button-secondary button-small is-disabled">Próxima</span>{% endif %}
+      </div>
+    </nav>
+    {% endif %}
   </section>
   {% endif %}
 </section>
 <script>
 document.addEventListener("DOMContentLoaded", function () {
+  document.querySelectorAll("[data-dialog-target]").forEach(button => {
+    button.addEventListener("click", function () {
+      const dialog = document.getElementById(button.dataset.dialogTarget);
+      if (dialog && typeof dialog.showModal === "function") dialog.showModal();
+    });
+  });
+  document.querySelectorAll("[data-dialog-close]").forEach(button => {
+    button.addEventListener("click", function () {
+      const dialog = button.closest("dialog");
+      if (dialog) dialog.close();
+    });
+  });
+  document.querySelectorAll(".finance-orders-dialog").forEach(dialog => {
+    dialog.addEventListener("click", event => {
+      if (event.target === dialog) dialog.close();
+    });
+  });
   const form = document.getElementById("commission-payment-form");
   if (!form) return;
   const choices = Array.from(form.querySelectorAll('input[name="employee_id"]'));
@@ -148,4 +206,5 @@ document.addEventListener("DOMContentLoaded", function () {
   }));
 });
 </script>
+</div>
 {% endblock %}
