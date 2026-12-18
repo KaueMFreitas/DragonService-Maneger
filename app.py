@@ -182,7 +182,8 @@ def migrate_legacy_database():
         missing_reopen_columns = []
         if "was_delivered" not in reopen_columns:
             missing_reopen_columns.append(("was_delivered", "BOOLEAN NOT NULL DEFAULT 0"))
-        if "was_payment_confirmed" not in reopen_columns:
+        payment_history_column_added = "was_payment_confirmed" not in reopen_columns
+        if payment_history_column_added:
             missing_reopen_columns.append(("was_payment_confirmed", "BOOLEAN NOT NULL DEFAULT 0"))
         if missing_reopen_columns:
             with db.engine.begin() as connection:
@@ -190,6 +191,13 @@ def migrate_legacy_database():
                     connection.execute(text(
                         f"ALTER TABLE sale_reopen_request ADD COLUMN {column_name} {definition}"
                     ))
+                if payment_history_column_added:
+                    connection.execute(text("""
+                        UPDATE sale_reopen_request
+                        SET was_payment_confirmed=1
+                        WHERE status='approved'
+                          AND sale_id IN (SELECT id FROM sale WHERE payment_status='paid')
+                    """))
 
     # CPF é opcional; quando informado, deve ser único. O índice parcial ignora nulos/vazios.
     if "user" in tables:
