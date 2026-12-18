@@ -11,6 +11,9 @@
   </div>
   <div class="header-actions">
     <a class="button button-secondary" href="{{ url_for('sales.pdf', sale_id=sale.id) }}">Baixar PDF</a>
+    {% if pending_reopen or approved_reopen or (is_finalized and can_edit) or (sale.status == 'open' and sale.reopen_requests and can_edit) %}
+    <a class="button button-secondary button-small" href="#reopen-section" onclick="document.getElementById('reopen-section').open = true">Reabertura</a>
+    {% endif %}
     {% if can_edit and not sale.commission_paid and (sale.status == 'open' or approved_reopen) %}<a class="button button-primary" href="{{ url_for('sales.edit_sale', sale_id=sale.id) }}">Editar pedido</a>{% endif %}
     <a class="button button-quiet" href="{{ url_for('sales.list_sales') }}">Voltar</a>
   </div>
@@ -54,7 +57,7 @@
 {% endif %}
 
 {% if pending_reopen or approved_reopen or (is_finalized and can_edit) or (sale.status == 'open' and sale.reopen_requests and can_edit) %}
-<details class="details-box section-gap">
+<details id="reopen-section" class="details-box section-gap">
   <summary>Reabertura</summary>
   <div class="details-content">
     {% if pending_reopen %}
@@ -114,23 +117,17 @@
 <div class="content-grid two-col section-gap">
   <section class="panel">
     <h2>Pagamentos da venda</h2>
-    <p><span class="status {{ 'status-active' if sale.payment_confirmed else 'status-pending' }}">{{ 'Pagamento confirmado' if sale.payment_confirmed else ('Aguardando confirmação do pagamento' if financial.balance == 0 else ('Parcial' if financial.net_received > 0 else 'A receber')) }}</span></p>
+    <p><span class="status {{ 'status-active' if sale.payment_confirmed else 'status-pending' }}">{{ 'Pagamento confirmado' if sale.payment_confirmed else ('Aguardando forma de pagamento' if financial.balance == 0 else ('Parcial' if financial.net_received > 0 else 'A receber')) }}</span></p>
     <div class="summary-lines">
       <div><span>Total recebido</span><strong>{{ financial.gross_paid|brl }}</strong></div>
       <div><span>Total estornado</span><strong>{{ financial.refunded|brl }}</strong></div>
       <div><span>Recebido líquido</span><strong>{{ financial.net_received|brl }}</strong></div>
       <div class="summary-total"><span>Saldo a receber</span><strong>{{ financial.balance|brl }}</strong></div>
     </div>
-    {% if can_edit and financial.balance == 0 and not sale.payment_confirmed %}
-    <form method="POST" action="{{ url_for('sales.confirm_payment', sale_id=sale.id) }}" class="section-gap">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button class="button button-primary" type="submit" onclick="return confirm('Confirmar que o pedido está integralmente pago?')">Confirmar pagamento</button>
-    </form>
-    {% endif %}
     {% if can_edit and financial.balance > 0 %}
     <form method="POST" action="{{ url_for('sales.update_payment', sale_id=sale.id) }}" class="form-stack compact-form section-gap">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <h3>Registrar recebimento</h3>
+      <h3>Registrar pagamento</h3>
       <label>Valor recebido (R$)</label><input type="number" name="amount" min="0.01" max="{{ financial.balance }}" step="0.01" value="{{ financial.balance }}" required>
       <label>Forma de pagamento</label>
       <select name="payment_method" required>
@@ -142,7 +139,8 @@
       </select>
       <div><label>Parcelas no crédito</label><select name="credit_installments">{% for n in range(1,25) %}<option value="{{ n }}">{{ n }}x</option>{% endfor %}</select></div>
       <label>Observação (opcional)</label><input type="text" name="notes" maxlength="500" placeholder="Ex.: entrada, parcela 2/3">
-      <button class="button button-primary" type="submit">Adicionar pagamento</button>
+      <button class="button button-primary" type="submit">Registrar pagamento</button>
+      <small class="field-help">Quando o valor total for registrado, o pagamento será confirmado automaticamente. Não será necessário confirmar novamente.</small>
     </form>
     {% endif %}
   </section>
