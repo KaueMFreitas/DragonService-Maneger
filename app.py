@@ -213,17 +213,34 @@ def migrate_legacy_database():
                         FROM sale AS s
                         JOIN sale_reopen_request AS r ON r.sale_id=s.id
                         WHERE r.status='approved' AND r.applied_at IS NULL
-                          AND s.status='sold' AND s.commission_paid=0
+                          AND s.status='sold' AND s.delivered=1
+                          AND s.payment_confirmed=1 AND s.commission_paid=0
                           AND s.commission_amount > 0
                     """))
                 connection.execute(text("""
                     UPDATE sale
                     SET status='open', delivered=0, payment_confirmed=0,
                         commission_amount=0
-                    WHERE status='sold' AND commission_paid=0
+                    WHERE status='sold' AND delivered=1
+                      AND payment_confirmed=1 AND commission_paid=0
                       AND id IN (
                         SELECT sale_id FROM sale_reopen_request
                         WHERE status='approved' AND applied_at IS NULL
+                      )
+                """))
+                connection.execute(text("""
+                    UPDATE sale_reopen_request
+                    SET status='rejected',
+                        decision_note=COALESCE(
+                            decision_note,
+                            'Autorização anterior encerrada: o pedido não atendia às novas regras de pagamento e entrega.'
+                        ),
+                        reviewed_at=COALESCE(reviewed_at, CURRENT_TIMESTAMP)
+                    WHERE status='approved' AND applied_at IS NULL
+                      AND sale_id IN (
+                        SELECT id FROM sale
+                        WHERE status != 'open' OR delivered=0
+                           OR payment_confirmed=0 OR commission_paid=1
                       )
                 """))
 
