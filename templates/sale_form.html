@@ -33,10 +33,11 @@
       <div class="field">
         <label>Categoria do serviço *</label>
         <select name="customer_type" required>
-          <option value="ETU" {% if form_data.get('customer_type', 'ETR') == 'ETU' %}selected{% endif %}>ETU — Estética de Usados</option>
+          <option value="" {% if not form_data.get('customer_type') %}selected{% endif %} disabled>Selecione a categoria</option>
+          <option value="ETU" {% if form_data.get('customer_type') == 'ETU' %}selected{% endif %}>ETU — Estética de Usados</option>
           <option value="ETO" {% if form_data.get('customer_type') == 'ETO' %}selected{% endif %}>ETO — Estética da Oficina</option>
           <option value="ETN" {% if form_data.get('customer_type') == 'ETN' %}selected{% endif %}>ETN — Estética de Novos</option>
-          <option value="ETR" {% if form_data.get('customer_type', 'ETR') == 'ETR' %}selected{% endif %}>ETR — Estética da Rua</option>
+          <option value="ETR" {% if form_data.get('customer_type') == 'ETR' %}selected{% endif %}>ETR — Estética da Rua</option>
         </select>
         <small class="field-help">A comissão será aplicada conforme a categoria e adquirida após a quitação integral.</small>
       </div>
@@ -77,7 +78,7 @@
   <section class="panel form-panel">
     <h2>Observações do pedido</h2>
     <div class="field"><label>Observações</label><textarea name="notes" rows="3" placeholder="Informações adicionais para a equipe ou para o documento">{{ form_data.get('notes', '') }}</textarea></div>
-    {% if order and order.status == 'sold' %}<p class="field-help">Este pedido já está vendido. A edição atualiza o histórico e recalcula a comissão usando o percentual que foi registrado na confirmação.</p>{% else %}<p class="field-help">Ao salvar, o pedido ficará como <strong>Em aberto</strong>. A venda só entra no financeiro e gera comissão depois de ser confirmada.</p>{% endif %}
+    {% if order and order.status == 'sold' %}<p class="field-help">Este pedido já está vendido. A edição atualiza o histórico e recalcula a comissão usando o percentual que foi registrado na confirmação.</p>{% else %}<p class="field-help">Ao salvar, o pedido ficará como <strong>Pedido criado</strong>. Abra o pedido quando estiver pronto para iniciar o acompanhamento.</p>{% endif %}
   </section>
   <div class="form-actions">
     <a class="button button-quiet" href="{{ url_for('sales.detail', sale_id=order.id) if order else url_for('sales.list_sales') }}">Cancelar</a>
