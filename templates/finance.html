@@ -34,8 +34,20 @@
     <div class="field"><label for="period-mode">Período por</label>
       <select id="period-mode" name="period_mode"><option value="competence" {% if period_mode == 'competence' %}selected{% endif %}>Competência</option><option value="payment" {% if period_mode == 'payment' %}selected{% endif %}>Data do pagamento</option></select>
     </div>
-    <div class="field"><label for="date-from">De</label><input id="date-from" type="date" name="date_from" value="{{ date_from.isoformat() if date_from else '' }}"></div>
-    <div class="field"><label for="date-to">Até</label><input id="date-to" type="date" name="date_to" value="{{ date_to.isoformat() if date_to else '' }}"></div>
+    <div class="field"><label for="commission-month">Mês</label>
+      <select id="commission-month" name="month">
+      {% for month_number, month_name in [(1,'Janeiro'),(2,'Fevereiro'),(3,'Março'),(4,'Abril'),(5,'Maio'),(6,'Junho'),(7,'Julho'),(8,'Agosto'),(9,'Setembro'),(10,'Outubro'),(11,'Novembro'),(12,'Dezembro')] %}
+        <option value="{{ month_number }}" {% if selected_month == month_number %}selected{% endif %}>{{ month_name }}</option>
+      {% endfor %}
+      </select>
+    </div>
+    <div class="field"><label for="commission-year">Ano</label>
+      <select id="commission-year" name="year">
+      {% for year_option in range(selected_year - 5, selected_year + 2) %}
+        <option value="{{ year_option }}" {% if selected_year == year_option %}selected{% endif %}>{{ year_option }}</option>
+      {% endfor %}
+      </select>
+    </div>
     <div class="field"><label>&nbsp;</label><button class="button button-primary" type="submit">Aplicar filtros</button></div>
   </form>
   <section class="metric-grid section-gap">
@@ -65,28 +77,26 @@
 {% endif %}
 
 <section class="panel section-gap">
-  <div class="section-heading"><div><p class="eyebrow">QUITAR COMISSÕES</p><h2>Selecionar comissões pendentes</h2><p class="muted">A quitação é integral por pedido: ao selecionar, o valor completo da comissão será registrado. Selecione comissões de um único funcionário por vez.</p></div></div>
+  <div class="section-heading"><div><p class="eyebrow">QUITAR COMISSÕES</p><h2>Comissões pendentes por funcionário</h2><p class="muted">Selecione um funcionário para quitar de uma só vez todas as comissões pendentes dele. O histórico continuará identificando cada pedido contemplado.</p></div></div>
   <form method="POST" action="{{ url_for('finance.mark_commissions_paid') }}" id="commission-payment-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="field"><label for="commission-notes">Observação da quitação (opcional)</label><input id="commission-notes" type="text" name="notes" maxlength="500" placeholder="Ex.: pagamento realizado via transferência"></div>
     <div class="table-wrap"><table class="data-table">
-      <thead><tr><th>Selecionar</th><th>Pedido</th><th>Funcionário</th><th>Cliente</th><th>Competência</th><th>Categoria</th><th>Comissão integral</th></tr></thead>
+      <thead><tr><th>Selecionar</th><th>Funcionário</th><th>Comissões pendentes</th><th>Total a receber</th></tr></thead>
       <tbody>
-      {% for order in commission_orders %}
+      {% for item in commission_employees %}
       <tr>
-        <td><input type="checkbox" name="sale_ids[]" value="{{ order.id }}" data-seller="{{ order.seller_id }}" aria-label="Selecionar comissão do pedido {{ order.id }}"></td>
-        <td><a class="table-action" href="{{ url_for('sales.detail', sale_id=order.id) }}">#{{ order.id }}</a></td>
-        <td>{{ order.seller.display_name }}</td><td>{{ order.customer.full_name }}</td>
-        <td>{{ (order.commission_earned_at or order.sold_at or order.created_at)|datetime_br }}</td>
-        <td>{{ order.customer_type }}</td><td><strong>{{ order.commission_amount|brl }}</strong></td>
+        <td><input type="radio" name="employee_id" value="{{ item.seller.id }}" data-amount="{{ item.amount }}" data-count="{{ item.count }}" aria-label="Selecionar {{ item.seller.display_name }}"></td>
+        <td><strong>{{ item.seller.display_name }}</strong></td>
+        <td>{{ item.count }}</td><td><strong>{{ item.amount|brl }}</strong></td>
       </tr>
-      {% else %}<tr><td colspan="7" class="empty-cell">Nenhuma comissão pendente para os filtros selecionados.</td></tr>{% endfor %}
+      {% else %}<tr><td colspan="4" class="empty-cell">Nenhum funcionário possui comissões pendentes.</td></tr>{% endfor %}
       </tbody>
     </table></div>
     <div class="commission-selection-summary section-gap">
-      <div><small>Comissões selecionadas</small><strong id="selected-commission-count">0</strong></div>
+      <div><small>Funcionário selecionado</small><strong id="selected-commission-employee">Nenhum</strong></div>
+      <div><small>Comissões contempladas</small><strong id="selected-commission-count">0</strong></div>
       <div><small>Valor integral da quitação</small><strong id="selected-commission-total">R$ 0,00</strong></div>
-      <button class="button button-primary" type="submit" onclick="return confirm('Registrar a quitação integral das comissões selecionadas?')">Registrar quitação integral</button>
+      <button class="button button-primary" type="submit" onclick="return confirm('Registrar a quitação integral de todas as comissões pendentes deste funcionário?')">Registrar quitação integral</button>
     </div>
   </form>
 </section>
@@ -94,14 +104,14 @@
 <section class="panel section-gap">
   <div class="section-heading"><div><p class="eyebrow">HISTÓRICO DE QUITAÇÕES</p><h2>Pagamentos registrados</h2><p class="muted">Cada registro identifica o funcionário, valor, data, responsável e pedidos contemplados.</p></div></div>
   <div class="table-wrap"><table class="data-table">
-    <thead><tr><th>Data do pagamento</th><th>Funcionário</th><th>Valor total</th><th>Pedidos contemplados</th><th>Registrado por</th><th>Observação</th></tr></thead>
+    <thead><tr><th>Data do pagamento</th><th>Funcionário</th><th>Valor total</th><th>Pedidos contemplados</th><th>Registrado por</th></tr></thead>
     <tbody>
     {% for payment in commission_history %}
     <tr><td>{{ payment.paid_at|datetime_br }}</td><td>{{ payment.employee.display_name }}</td><td><strong>{{ payment.amount|brl }}</strong></td>
       <td>{% for item in payment.items %}<a class="table-action" href="{{ url_for('sales.detail', sale_id=item.sale_id) }}">#{{ item.sale_id }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</td>
-      <td>{{ payment.paid_by.display_name }}</td><td>{{ payment.notes or '—' }}</td>
+      <td>{{ payment.paid_by.display_name }}</td>
     </tr>
-    {% else %}<tr><td colspan="6" class="empty-cell">Ainda não há quitações registradas por este novo controle.</td></tr>{% endfor %}
+    {% else %}<tr><td colspan="5" class="empty-cell">Ainda não há quitações registradas por este novo controle.</td></tr>{% endfor %}
     </tbody>
   </table></div>
 </section>
@@ -124,27 +134,18 @@
 document.addEventListener("DOMContentLoaded", function () {
   const form = document.getElementById("commission-payment-form");
   if (!form) return;
-  const checks = Array.from(form.querySelectorAll('input[name="sale_ids[]"]'));
+  const choices = Array.from(form.querySelectorAll('input[name="employee_id"]'));
+  const employee = document.getElementById("selected-commission-employee");
   const count = document.getElementById("selected-commission-count");
   const total = document.getElementById("selected-commission-total");
-  function refreshSelection(changed) {
-    const selected = checks.filter(item => item.checked);
-    const employees = new Set(selected.map(item => item.dataset.seller));
-    if (employees.size > 1 && changed) {
-      checks.forEach(item => {
-        if (item.dataset.seller !== changed.dataset.seller) item.checked = false;
-      });
-    }
-    const current = checks.filter(item => item.checked);
-    const amount = current.reduce((sum, item) => {
-      const row = item.closest("tr");
-      const value = row ? row.querySelector("td:last-child strong")?.textContent || "" : "";
-      return sum + Number(value.replace("R$", "").replace(/\./g, "").replace(",", ".").trim());
-    }, 0);
-    count.textContent = String(current.length);
+  choices.forEach(choice => choice.addEventListener("change", function () {
+    const row = choice.closest("tr");
+    const name = row?.querySelector("td:nth-child(2) strong")?.textContent?.trim() || "Funcionário";
+    employee.textContent = name;
+    count.textContent = choice.dataset.count || "0";
+    const amount = Number(choice.dataset.amount || 0);
     total.textContent = amount.toLocaleString("pt-BR", {style:"currency",currency:"BRL"});
-  }
-  checks.forEach(item => item.addEventListener("change", () => refreshSelection(item)));
+  }));
 });
 </script>
 {% endblock %}
