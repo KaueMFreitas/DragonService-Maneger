@@ -27,6 +27,7 @@ class Sale(db.Model):
     # Confirmação explícita do pagamento no ciclo atual do pedido.
     # O livro financeiro (pagamentos/estornos) permanece histórico e não é apagado na reabertura.
     payment_confirmed = db.Column(db.Boolean, nullable=False, default=False)
+    payment_cycle = db.Column(db.Integer, nullable=False, default=1)
     payment_method = db.Column(db.String(20), nullable=True)
     credit_installments = db.Column(db.Integer, nullable=True)
     paid_at = db.Column(db.DateTime, nullable=True)
@@ -86,6 +87,7 @@ class SalePayment(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     sale_id = db.Column(db.Integer, db.ForeignKey("sale.id", ondelete="CASCADE"), nullable=False, index=True)
     amount = db.Column(db.Numeric(12, 2), nullable=False)
+    payment_cycle = db.Column(db.Integer, nullable=False, default=1)
     method = db.Column(db.String(20), nullable=True)
     credit_installments = db.Column(db.Integer, nullable=True)
     paid_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
@@ -104,6 +106,7 @@ class SaleRefund(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     sale_id = db.Column(db.Integer, db.ForeignKey("sale.id", ondelete="CASCADE"), nullable=False, index=True)
     amount = db.Column(db.Numeric(12, 2), nullable=False)
+    payment_cycle = db.Column(db.Integer, nullable=False, default=1)
     reason = db.Column(db.Text, nullable=False)
     refunded_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
     created_by_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
