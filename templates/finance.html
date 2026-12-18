@@ -71,10 +71,10 @@
     <article class="etr-reminder-card">
       <div class="etr-reminder-icon">!</div>
       <div class="etr-reminder-content">
-        {% set etr_seller = etr_notification_sellers.get(notification.sale_id) %}
-        <strong>Pedido #{{ notification.sale_id }} · {{ etr_seller.display_name if etr_seller else 'Funcionário não identificado' }}</strong>
+        {% set etr_order = etr_notification_sales.get(notification.sale_id) %}
+        <strong>Pedido #{{ notification.sale_id }} · {{ etr_order.seller.display_name if etr_order else 'Funcionário não identificado' }}</strong>
         <p>{{ notification.message }}</p>
-        <small>Comissão pendente: {{ (etr_seller.sales|selectattr('id', 'equalto', notification.sale_id)|map(attribute='commission_amount')|first)|brl if etr_seller else 'Consulte o pedido' }} · Lembrete desde {{ notification.created_at|datetime_br }}</small>
+        <small>Comissão pendente: {{ etr_order.commission_amount|brl if etr_order else 'Consulte o pedido' }} · Lembrete desde {{ notification.created_at|datetime_br }}</small>
       </div>
       <div class="etr-reminder-actions">
         {% if notification.sale_id %}
