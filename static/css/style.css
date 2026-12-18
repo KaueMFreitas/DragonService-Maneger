@@ -859,3 +859,82 @@ h2 { font-size: 18px; margin-bottom: 14px; }
   .customer-search-actions { grid-column: 1; }
   .customer-search-actions .button { flex: 1; justify-content: center; }
 }
+
+
+/* Busca segmentada de pedidos e notificações de reabertura autorizada. */
+.order-search-form {
+  grid-template-columns: minmax(100px,.65fr) minmax(160px,1.2fr) minmax(140px,1fr) minmax(160px,1.1fr) minmax(170px,1.2fr);
+}
+.order-search-form .filter-actions {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  display: flex;
+  gap: 8px;
+}
+.reopen-approved-notifications {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 14px;
+  border: 1px solid rgba(233,101,50,.28);
+  border-radius: 12px;
+  background: rgba(233,101,50,.055);
+}
+.reopen-approved-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  font-size: 12px;
+}
+.reopen-approved-heading span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.reopen-approved-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  text-decoration: none;
+  background: rgba(15,18,22,.58);
+}
+.reopen-approved-item:hover {
+  border-color: rgba(233,101,50,.55);
+  background: rgba(233,101,50,.08);
+}
+.reopen-approved-item > span:nth-child(2) {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+.reopen-approved-item strong { font-size: 12px; }
+.reopen-approved-item small { color: var(--muted); font-size: 10px; }
+.notification-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: var(--orange);
+}
+.notification-open {
+  color: var(--orange-light);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  .order-search-form { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .order-search-form .filter-actions { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .order-search-form { grid-template-columns: minmax(0,1fr); }
+  .order-search-form .filter-actions { grid-column: 1; }
+  .order-search-form .filter-actions .button { flex: 1; justify-content: center; }
+  .reopen-approved-item { align-items: flex-start; }
+  .notification-open { display: none; }
+}
