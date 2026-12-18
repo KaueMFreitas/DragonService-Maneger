@@ -575,6 +575,8 @@ def edit_sale(sale_id):
             reopened_draft = order.status == "open" and previous_reopen is not None
             if approved_reopen or reopened_draft:
                 refresh_sale_financial_state(order)
+                if order.payment_confirmed:
+                    _ensure_etr_commission_notification(order)
                 reopen_reason = (
                     approved_reopen.reason if approved_reopen
                     else previous_reopen.reason
