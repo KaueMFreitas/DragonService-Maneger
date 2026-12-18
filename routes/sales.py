@@ -602,7 +602,7 @@ def confirm_payment(sale_id):
     elif sale_amounts(order)["balance"] > 0:
         flash("Ainda existe saldo a receber. Registre os pagamentos antes de confirmar.", "warning")
     elif order.payment_confirmed:
-        flash("O pagamento deste ciclo já foi confirmado.", "info")
+        flash("O pagamento deste mês já foi confirmado.", "info")
     else:
         previous_commission = money(order.commission_amount)
         order.payment_confirmed = True
