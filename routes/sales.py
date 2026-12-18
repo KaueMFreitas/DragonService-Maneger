@@ -489,8 +489,13 @@ def confirm_sale(sale_id):
     order = db.get_or_404(Sale, sale_id)
     if not can_manage_order(order):
         abort(403)
+    unused_approval = SaleReopenRequest.query.filter_by(
+        sale_id=order.id, status="approved", applied_at=None
+    ).first()
     if order.status != "open":
-        flash("Somente pedidos em aberto podem ser confirmados.", "warning")
+        flash("Somente pedidos em Pedido criado podem ser abertos.", "warning")
+    elif unused_approval:
+        flash("Realize primeiro o ajuste autorizado antes de abrir novamente o pedido.", "warning")
     elif not order.items:
         flash("Adicione pelo menos um serviço antes de confirmar a venda.", "danger")
     else:
