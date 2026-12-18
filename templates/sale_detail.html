@@ -36,7 +36,7 @@
     <div class="summary-total"><span>Total do pedido</span><strong>{{ sale.total|brl }}</strong></div>
   </div>
   {% if current_user.is_admin or sale.seller_id == current_user.id %}
-    <div class="commission-note"><strong>Comissão pelo pedido:</strong> {{ sale.commission_amount|brl }} ({{ sale.commission_rate }}%){% if sale.status != 'sold' %}<small> Será calculada após a confirmação do pagamento.</small>{% elif current_user.is_admin %}<small>{{ ' · Comissão baixada' if sale.commission_paid else ' · Comissão pendente' }}</small>{% endif %}</div>
+    <div class="commission-note"><strong>Comissão pelo pedido:</strong> {{ sale.commission_amount|brl }} ({{ sale.commission_rate }}%){% if not sale.payment_confirmed %}<small> Será calculada após a confirmação do pagamento.</small>{% elif current_user.is_admin %}<small>{{ ' · Comissão baixada' if sale.commission_paid else ' · Comissão pendente' }}</small>{% endif %}</div>
   {% endif %}</section>
 </div>
 
