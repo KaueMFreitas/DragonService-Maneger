@@ -519,8 +519,20 @@ def confirm_payment(sale_id):
     elif order.payment_confirmed:
         flash("O pagamento deste ciclo já foi confirmado.", "info")
     else:
+        previous_commission = money(order.commission_amount)
         order.payment_confirmed = True
         refresh_sale_financial_state(order)
+        if money(order.commission_amount) != previous_commission:
+            db.session.add(SaleCommissionHistory(
+                sale_id=order.id,
+                created_by_id=current_user.id,
+                reason="Comissão atualizada após confirmação do pagamento.",
+                commission_rate=money(order.commission_rate),
+                previous_total=money(order.total),
+                new_total=money(order.total),
+                previous_amount=previous_commission,
+                new_amount=money(order.commission_amount),
+            ))
         db.session.commit()
         flash("Pagamento confirmado. A finalização ocorrerá quando a entrega também estiver confirmada.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
