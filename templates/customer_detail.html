@@ -12,7 +12,7 @@
 <section class="panel section-gap"><div class="section-heading"><div><p class="eyebrow">HISTÓRICO</p><h2>Pedidos do cliente</h2></div></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Pedido</th><th>Data</th><th>Veículo</th><th>Serviços do pedido</th><th>Total</th><th>Situação</th><th>Motivo do cancelamento</th><th></th></tr></thead><tbody>
 {% for sale in customer.sales %}<tr>
 <td>#{{ sale.id }}</td><td>{{ sale.purchase_date|date_br }}</td><td>{{ sale.vehicle.model }}</td><td>{{ sale.items|map(attribute='service_name')|join(', ') }}</td><td>{{ sale.total|brl }}</td>
-<td>{% if sale.status == 'cancelled' %}<span class="status status-cancelled">Cancelado</span>{% elif sale.status == 'open' %}<span class="status status-pending">Em aberto</span>{% elif sale.delivered %}<span class="status status-active">Entregue</span>{% else %}<span class="status status-sold">Vendido</span>{% endif %}</td>
+<td>{% if sale.status == 'cancelled' %}<span class="status status-cancelled">Cancelado</span>{% elif sale.status == 'open' %}<span class="status status-pending">Pedido criado</span>{% elif sale.delivered and sale.payment_confirmed %}<span class="status status-active">Finalizado</span>{% else %}<span class="status status-sold">Aberto</span>{% endif %}</td>
 <td>{{ sale.cancel_reason or '—' }}</td><td><a class="table-action" href="{{ url_for('sales.detail', sale_id=sale.id) }}">Visualizar pedido</a></td>
 </tr>{% else %}<tr><td colspan="8" class="empty-cell">Ainda não existem pedidos para este cliente.</td></tr>{% endfor %}
 </tbody></table></div></section>
