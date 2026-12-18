@@ -337,7 +337,7 @@ document.addEventListener("DOMContentLoaded", function () {
 </div>
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-  const paymentForm = document.querySelector('form[action*="/pagamento"]');
+  const paymentForm = document.querySelector('form[action$="/pagamento"]');
   if (!paymentForm) return;
   const method = paymentForm.querySelector('[name="payment_method"]');
   const installmentsField = paymentForm.querySelector("#credit-installments-field");
