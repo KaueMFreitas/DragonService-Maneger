@@ -515,8 +515,15 @@ def confirm_sale(sale_id):
         order.delivered = False
         order.payment_confirmed = False
         order.sold_at = datetime.utcnow()
+        amounts = refresh_sale_financial_state(order)
+        if amounts["balance"] == 0 and money(order.total) > 0:
+            order.payment_confirmed = True
+            refresh_sale_financial_state(order)
         db.session.commit()
-        flash("Pedido aberto. Registre o pagamento e confirme a entrega para finalizá-lo.", "success")
+        if order.payment_confirmed:
+            flash("Pedido aberto. Os pagamentos anteriores cobrem o valor atual; falta confirmar a entrega.", "success")
+        else:
+            flash("Pedido aberto. Registre o saldo restante e confirme a entrega para finalizá-lo.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 
@@ -570,7 +577,7 @@ def cancel_sale(sale_id):
     else:
         refund_amount = money(request.form.get("refund_amount", "0"))
         refund_reason = request.form.get("refund_reason", "").strip() or reason
-        available_to_refund = sale_amounts(order)["net_received"]
+        available_to_refund = sale_amounts(order)["lifetime_net_received"]
         if refund_amount < 0 or refund_amount > available_to_refund:
             flash("O estorno não pode superar o valor líquido já recebido.", "danger")
         elif refund_amount > 0 and len(refund_reason) < 5:
@@ -629,7 +636,7 @@ def update_payment(sale_id):
     if amount <= 0:
         flash("Informe um valor de pagamento maior que zero.", "danger")
     elif amount > available:
-        flash("O pagamento informado supera o saldo que falta receber.", "danger")
+        flash("O pagamento informado supera o saldo restante após considerar os pagamentos anteriores.", "danger")
     elif method not in PAYMENT_METHODS:
         flash("Selecione uma forma de pagamento válida.", "danger")
     else:
@@ -684,7 +691,7 @@ def refund_sale(sale_id):
 
     amount = money(request.form.get("refund_amount", "0"))
     reason = request.form.get("refund_reason", "").strip()
-    available = sale_amounts(order)["net_received"]
+    available = sale_amounts(order)["lifetime_net_received"]
     if amount <= 0:
         flash("Informe um valor de estorno maior que zero.", "danger")
     elif amount > available:
