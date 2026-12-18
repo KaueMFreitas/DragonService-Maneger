@@ -11,7 +11,7 @@ from flask_login import login_required, current_user
 from sqlalchemy import or_
 
 from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, Customer, Vehicle, Service, User
-from services.financials import sale_amounts, refresh_sale_financial_state
+from services.financials import sale_amounts, refresh_sale_financial_state, start_new_payment_cycle
 from utils import money, admin_required
 from services.settings import get_setting
 from services.pdf_generator import create_sale_pdf
@@ -570,6 +570,7 @@ def cancel_sale(sale_id):
             if refund_amount > 0:
                 order.refunds.append(SaleRefund(
                     amount=refund_amount,
+                    payment_cycle=order.payment_cycle,
                     reason=refund_reason,
                     created_by_id=current_user.id,
                 ))
@@ -631,16 +632,34 @@ def update_payment(sale_id):
             if not 1 <= installments <= 24:
                 flash("Informe de 1 a 24 parcelas no crédito.", "danger")
                 return redirect(url_for("sales.detail", sale_id=order.id))
+        previous_commission = money(order.commission_amount)
         order.payments.append(SalePayment(
             amount=amount,
+            payment_cycle=order.payment_cycle,
             method=method,
             credit_installments=installments if method == "credit" else None,
             notes=notes,
             created_by_id=current_user.id,
         ))
-        refresh_sale_financial_state(order)
+        amounts_after_payment = refresh_sale_financial_state(order)
+        if amounts_after_payment["balance"] == 0 and money(order.total) > 0:
+            order.payment_confirmed = True
+            refresh_sale_financial_state(order)
+            if money(order.commission_amount) != previous_commission:
+                db.session.add(SaleCommissionHistory(
+                    sale_id=order.id,
+                    created_by_id=current_user.id,
+                    reason="Comissão atualizada automaticamente após o registro do pagamento integral.",
+                    commission_rate=money(order.commission_rate),
+                    previous_total=money(order.total),
+                    new_total=money(order.total),
+                    previous_amount=previous_commission,
+                    new_amount=money(order.commission_amount),
+                ))
+            flash("Pagamento integral registrado e confirmado. A entrega ainda precisa ser confirmada para finalizar o pedido.", "success")
+        else:
+            flash("Recebimento parcial registrado no histórico financeiro.", "success")
         db.session.commit()
-        flash("Pagamento registrado no histórico financeiro.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 
@@ -666,6 +685,7 @@ def refund_sale(sale_id):
     else:
         order.refunds.append(SaleRefund(
             amount=amount,
+            payment_cycle=order.payment_cycle,
             reason=reason,
             created_by_id=current_user.id,
         ))
@@ -814,10 +834,9 @@ def reopen_directly(sale_id):
                 previous_total=money(order.total), new_total=money(order.total),
                 previous_amount=money(order.commission_amount), new_amount=Decimal("0.00"),
             ))
-        order.commission_amount = Decimal("0.00")
+        start_new_payment_cycle(order)
         order.status = "open"
         order.delivered = False
-        order.payment_confirmed = False
         db.session.commit()
         flash("Pedido reaberto e retornou para Pedido criado. Pagamentos, estornos e históricos anteriores foram mantidos.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
@@ -858,10 +877,9 @@ def decide_reopen(request_id):
                     previous_total=money(order.total), new_total=money(order.total),
                     previous_amount=money(order.commission_amount), new_amount=Decimal("0.00"),
                 ))
-            order.commission_amount = Decimal("0.00")
+            start_new_payment_cycle(order)
             order.status = "open"
             order.delivered = False
-            order.payment_confirmed = False
             flash("Reabertura aprovada. O pedido voltou para Pedido criado; pagamentos, estornos e históricos foram preservados.", "success")
         else:
             flash("Solicitação de reabertura recusada.", "info")
