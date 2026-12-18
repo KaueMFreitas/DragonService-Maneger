@@ -125,12 +125,13 @@ document.addEventListener("DOMContentLoaded", function () {
   const checks = Array.from(form.querySelectorAll('input[name="sale_ids[]"]'));
   const count = document.getElementById("selected-commission-count");
   const total = document.getElementById("selected-commission-total");
-  function refreshSelection() {
+  function refreshSelection(changed) {
     const selected = checks.filter(item => item.checked);
     const employees = new Set(selected.map(item => item.dataset.seller));
-    if (employees.size > 1) {
-      const latest = selected[selected.length - 1];
-      checks.forEach(item => { if (item.dataset.seller !== latest.dataset.seller) item.checked = false; });
+    if (employees.size > 1 && changed) {
+      checks.forEach(item => {
+        if (item.dataset.seller !== changed.dataset.seller) item.checked = false;
+      });
     }
     const current = checks.filter(item => item.checked);
     const amount = current.reduce((sum, item) => {
@@ -141,7 +142,7 @@ document.addEventListener("DOMContentLoaded", function () {
     count.textContent = String(current.length);
     total.textContent = amount.toLocaleString("pt-BR", {style:"currency",currency:"BRL"});
   }
-  checks.forEach(item => item.addEventListener("change", refreshSelection));
+  checks.forEach(item => item.addEventListener("change", () => refreshSelection(item)));
 });
 </script>
 {% endblock %}
