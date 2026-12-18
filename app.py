@@ -179,9 +179,17 @@ def migrate_legacy_database():
 
     if "sale_reopen_request" in tables:
         reopen_columns = {c["name"] for c in inspector.get_columns("sale_reopen_request")}
+        missing_reopen_columns = []
         if "was_delivered" not in reopen_columns:
+            missing_reopen_columns.append(("was_delivered", "BOOLEAN NOT NULL DEFAULT 0"))
+        if "was_payment_confirmed" not in reopen_columns:
+            missing_reopen_columns.append(("was_payment_confirmed", "BOOLEAN NOT NULL DEFAULT 0"))
+        if missing_reopen_columns:
             with db.engine.begin() as connection:
-                connection.execute(text("ALTER TABLE sale_reopen_request ADD COLUMN was_delivered BOOLEAN NOT NULL DEFAULT 0"))
+                for column_name, definition in missing_reopen_columns:
+                    connection.execute(text(
+                        f"ALTER TABLE sale_reopen_request ADD COLUMN {column_name} {definition}"
+                    ))
 
     # CPF é opcional; quando informado, deve ser único. O índice parcial ignora nulos/vazios.
     if "user" in tables:
