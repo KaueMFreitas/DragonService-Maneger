@@ -8,9 +8,9 @@ from flask import (
     current_app, send_file, jsonify, abort
 )
 from flask_login import login_required, current_user
-from sqlalchemy import or_
+from sqlalchemy import or_, func
 
-from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, Customer, Vehicle, Service, User
+from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, Customer, Vehicle, Service, User, OperationalNotification
 from services.financials import sale_amounts, refresh_sale_financial_state, start_new_payment_cycle
 from utils import money, admin_required
 from services.settings import get_setting
@@ -29,6 +29,18 @@ def parse_date(value):
 def can_manage_order(order):
     """Administrador ou vendedor responsável pode alterar o pedido."""
     return current_user.is_admin or order.seller_id == current_user.id
+
+
+def _notify_reopen_approved(order, actor):
+    """Notifica o vendedor responsável quando a reabertura é autorizada."""
+    if order.seller_id and order.seller_id != actor.id:
+        db.session.add(OperationalNotification(
+            recipient_id=order.seller_id,
+            sale_id=order.id,
+            title="Reabertura autorizada",
+            message=f"A gerência autorizou a reabertura do pedido #{order.id}. Consulte o histórico para ver o motivo e a decisão.",
+            kind="reopen_approved",
+        ))
 
 
 def _initial_form_context(order=None, form_data=None):
@@ -275,7 +287,12 @@ def _save_order_from_form(order=None, commit=True):
 @login_required
 def list_sales():
     """Todos os usuários autenticados podem consultar pedidos."""
-    search = request.args.get("q", "").strip()
+    search_id = request.args.get("id", "").strip()
+    search_customer = request.args.get("customer", "").strip()
+    search_phone = request.args.get("phone", "").strip()
+    search_document = request.args.get("document", "").strip()
+    search_vehicle = request.args.get("vehicle", "").strip()
+    legacy_search = request.args.get("q", "").strip()
     status_filter = request.args.get("status", "active")
     seller_filter = request.args.get("seller", str(current_user.id) if not current_user.is_admin else "")
     category_filter = request.args.get("category", "").upper()
@@ -305,14 +322,42 @@ def list_sales():
         status_filter = "active"
         query = query.filter(Sale.status != "cancelled")
 
-    if search:
-        term = f"%{search}%"
+    if search_id:
+        query = query.filter(Sale.id == (int(search_id) if search_id.isdigit() else -1))
+    if search_customer:
+        query = query.filter(Customer.full_name.ilike(f"%{search_customer}%"))
+    if search_phone:
+        phone_digits = re.sub(r"\D", "", search_phone)
+        normalized_phone = func.replace(
+            func.replace(func.replace(func.replace(Customer.phone, "(", ""), ")", ""), "-", ""), " ", ""
+        )
         query = query.filter(or_(
-            Customer.full_name.ilike(term), Vehicle.model.ilike(term),
-            Vehicle.plate.ilike(term),
+            Customer.phone.ilike(f"%{search_phone}%"),
+            normalized_phone.ilike(f"%{phone_digits}%") if phone_digits else Customer.phone.ilike(f"%{search_phone}%"),
+        ))
+    if search_document:
+        document_digits = re.sub(r"\D", "", search_document)
+        normalized_document = func.replace(
+            func.replace(func.replace(Customer.document, ".", ""), "/", ""), "-", ""
+        )
+        query = query.filter(or_(
+            Customer.document.ilike(f"%{search_document}%"),
+            normalized_document.ilike(f"%{document_digits}%") if document_digits else Customer.document.ilike(f"%{search_document}%"),
+        ))
+    if search_vehicle:
+        term = f"%{search_vehicle}%"
+        query = query.filter(or_(
+            Vehicle.model.ilike(term), Vehicle.plate.ilike(term), Vehicle.chassis.ilike(term)
+        ))
+    if legacy_search:
+        term = f"%{legacy_search}%"
+        query = query.filter(or_(
+            Customer.full_name.ilike(term), Customer.phone.ilike(term),
+            Customer.document.ilike(term), Vehicle.model.ilike(term),
+            Vehicle.plate.ilike(term), Vehicle.chassis.ilike(term),
             Sale.items.any(SaleItem.service_name.ilike(term)),
             Sale.seller.has(or_(User.full_name.ilike(term), User.username.ilike(term))),
-            Sale.id == (int(search) if search.isdigit() else -1),
+            Sale.id == (int(legacy_search) if legacy_search.isdigit() else -1),
         ))
 
     if seller_filter.isdigit():
@@ -349,17 +394,36 @@ def list_sales():
         SaleReopenRequest.query.filter_by(status="pending").count()
         if can_review_reopen() else 0
     )
+    unread_reopen_notifications = OperationalNotification.query.filter_by(
+        recipient_id=current_user.id, kind="reopen_approved", read_at=None
+    ).order_by(OperationalNotification.created_at.desc()).all()
     return render_template(
-        "sales.html", sales=sales, search=search,
+        "sales.html", sales=sales, search=legacy_search,
+        search_id=search_id, search_customer=search_customer,
+        search_phone=search_phone, search_document=search_document,
+        search_vehicle=search_vehicle,
         status_filter=status_filter, seller_filter=seller_filter,
         sellers=sellers, counts=counts, pending_reopen_count=pending_reopen_count,
-        pagination=pagination,
-        category_filter=category_filter,
+        unread_reopen_notifications=unread_reopen_notifications,
+        pagination=pagination, category_filter=category_filter,
         customer_categories=[
             ("ETU", "Estética de Usados"), ("ETO", "Estética da Oficina"),
             ("ETN", "Estética de Novos"), ("ETR", "Estética da Rua"),
         ],
     )
+
+
+@bp.route("/notificacoes/<int:notification_id>")
+@login_required
+def open_notification(notification_id):
+    notification = db.get_or_404(OperationalNotification, notification_id)
+    if notification.recipient_id != current_user.id:
+        abort(403)
+    notification.read_at = notification.read_at or datetime.utcnow()
+    db.session.commit()
+    if notification.sale_id:
+        return redirect(url_for("sales.detail", sale_id=notification.sale_id))
+    return redirect(url_for("sales.list_sales"))
 
 
 @bp.route("/api/clientes")
@@ -853,6 +917,7 @@ def reopen_directly(sale_id):
         start_new_payment_cycle(order)
         order.status = "open"
         order.delivered = False
+        _notify_reopen_approved(order, current_user)
         db.session.commit()
         flash("Pedido reaberto e retornou para Pedido criado. Pagamentos, estornos e históricos anteriores foram mantidos.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
@@ -896,6 +961,7 @@ def decide_reopen(request_id):
             start_new_payment_cycle(order)
             order.status = "open"
             order.delivered = False
+            _notify_reopen_approved(order, current_user)
             flash("Reabertura aprovada. O pedido voltou para Pedido criado; pagamentos, estornos e históricos foram preservados.", "success")
         else:
             flash("Solicitação de reabertura recusada.", "info")
