@@ -198,6 +198,34 @@ def migrate_legacy_database():
                         WHERE status='approved'
                           AND sale_id IN (SELECT id FROM sale WHERE payment_status='paid')
                     """))
+                # Autorizações aprovadas na versão anterior reabriam a venda sem
+                # retornar o pedido para rascunho. Converte apenas autorizações
+                # ainda não utilizadas, preservando a solicitação e os lançamentos.
+                if "sale_commission_history" in tables:
+                    connection.execute(text("""
+                        INSERT INTO sale_commission_history
+                            (sale_id, created_by_id, reason, commission_rate,
+                             previous_total, new_total, previous_amount, new_amount, created_at)
+                        SELECT s.id, r.reviewed_by_id,
+                               'Migração: comissão aguardando nova confirmação após reabertura.',
+                               s.commission_rate, s.total, s.total,
+                               s.commission_amount, 0, CURRENT_TIMESTAMP
+                        FROM sale AS s
+                        JOIN sale_reopen_request AS r ON r.sale_id=s.id
+                        WHERE r.status='approved' AND r.applied_at IS NULL
+                          AND s.status='sold' AND s.commission_paid=0
+                          AND s.commission_amount > 0
+                    """))
+                connection.execute(text("""
+                    UPDATE sale
+                    SET status='open', delivered=0, payment_confirmed=0,
+                        commission_amount=0
+                    WHERE status='sold' AND commission_paid=0
+                      AND id IN (
+                        SELECT sale_id FROM sale_reopen_request
+                        WHERE status='approved' AND applied_at IS NULL
+                      )
+                """))
 
     # CPF é opcional; quando informado, deve ser único. O índice parcial ignora nulos/vazios.
     if "user" in tables:
