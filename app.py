@@ -199,8 +199,23 @@ def migrate_legacy_database():
                           AND sale_id IN (SELECT id FROM sale WHERE payment_status='paid')
                     """))
                 # Autorizações aprovadas na versão anterior reabriam a venda sem
-                # retornar o pedido para rascunho. Converte apenas autorizações
-                # ainda não utilizadas, preservando a solicitação e os lançamentos.
+                # retornar o pedido para rascunho. Autorizações antigas que não
+                # cumpriam pagamento + entrega são encerradas sem apagar o histórico.
+                connection.execute(text("""
+                    UPDATE sale_reopen_request
+                    SET status='rejected',
+                        decision_note=COALESCE(
+                            decision_note,
+                            'Autorização anterior encerrada: o pedido não atendia às novas regras de pagamento e entrega.'
+                        ),
+                        reviewed_at=COALESCE(reviewed_at, CURRENT_TIMESTAMP)
+                    WHERE status='approved' AND applied_at IS NULL
+                      AND sale_id IN (
+                        SELECT id FROM sale
+                        WHERE status != 'sold' OR delivered=0
+                           OR payment_confirmed=0 OR commission_paid=1
+                      )
+                """))
                 if "sale_commission_history" in tables:
                     connection.execute(text("""
                         INSERT INTO sale_commission_history
@@ -226,21 +241,6 @@ def migrate_legacy_database():
                       AND id IN (
                         SELECT sale_id FROM sale_reopen_request
                         WHERE status='approved' AND applied_at IS NULL
-                      )
-                """))
-                connection.execute(text("""
-                    UPDATE sale_reopen_request
-                    SET status='rejected',
-                        decision_note=COALESCE(
-                            decision_note,
-                            'Autorização anterior encerrada: o pedido não atendia às novas regras de pagamento e entrega.'
-                        ),
-                        reviewed_at=COALESCE(reviewed_at, CURRENT_TIMESTAMP)
-                    WHERE status='approved' AND applied_at IS NULL
-                      AND sale_id IN (
-                        SELECT id FROM sale
-                        WHERE status != 'open' OR delivered=0
-                           OR payment_confirmed=0 OR commission_paid=1
                       )
                 """))
 
