@@ -626,3 +626,115 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .details-content {
     padding-top: 4px;
 }
+
+
+/* Ajustes responsivos do catálogo e dos serviços do pedido. */
+.service-admin-row,
+.service-create-form,
+.service-admin-row .field,
+.service-create-form .field {
+  min-width: 0;
+}
+.service-admin-row input,
+.service-create-form input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 1399px) {
+  .service-admin-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .service-admin-row .field:nth-of-type(2) {
+    grid-column: 1 / -1;
+  }
+  .service-admin-row .service-active {
+    grid-column: 1;
+    align-self: center;
+  }
+  .service-admin-row > button {
+    grid-column: 2;
+    justify-self: end;
+  }
+  .service-create-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .service-create-form .field:nth-of-type(2) {
+    grid-column: 1 / -1;
+  }
+  .service-create-form > button {
+    grid-column: 2;
+    justify-self: end;
+  }
+  .service-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .service-row .service-choice {
+    grid-column: 1 / -1;
+  }
+  .service-row .price-field,
+  .service-row .discount-field,
+  .service-row .courtesy-field,
+  .service-row .line-preview,
+  .service-row .remove-row {
+    grid-column: auto;
+    min-width: 0;
+  }
+  .service-row .remove-row {
+    justify-self: end;
+  }
+}
+@media (min-width: 1400px) {
+  .service-admin-row {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, .8fr) auto auto;
+  }
+  .service-row {
+    grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, .8fr) minmax(0, .8fr) 32px;
+  }
+  .service-row .service-choice,
+  .service-row .price-field,
+  .service-row .discount-field,
+  .service-row .courtesy-field,
+  .service-row .line-preview,
+  .service-row .remove-row {
+    grid-column: auto;
+  }
+}
+@media (max-width: 599px) {
+  .service-admin-row,
+  .service-create-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .service-admin-row .field:nth-of-type(2),
+  .service-admin-row .service-active,
+  .service-admin-row > button,
+  .service-create-form .field:nth-of-type(2),
+  .service-create-form > button {
+    grid-column: 1;
+  }
+}
+
+/* Histórico do pedido: grupos visuais mais leves e legíveis. */
+.history-group {
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(255,255,255,.015);
+}
+.history-group:first-child { margin-top: 0; }
+.history-group-heading { margin-bottom: 12px; }
+.history-group-heading h3 { margin: 0 0 5px; font-size: 13px; }
+.history-group-heading .eyebrow { margin-bottom: 4px; }
+.history-description { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.history-cycle {
+  display: inline-block;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgba(233,101,50,.1);
+  color: var(--orange-light);
+  font-size: 10px;
+  font-weight: 700;
+}
+.header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#reopen-section { scroll-margin-top: 18px; }
