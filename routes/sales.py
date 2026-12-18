@@ -770,7 +770,8 @@ def reopen_directly(sale_id):
             reviewed_by_id=current_user.id, reason=reason,
             decision_note="Reabertura direta realizada por usuário autorizado.",
             status="approved", requested_at=now, reviewed_at=now,
-            applied_at=now, was_delivered=True,
+            applied_at=now, was_delivered=bool(order.delivered),
+            was_payment_confirmed=bool(order.payment_confirmed),
         ))
         order.status = "open"
         order.delivered = False
@@ -806,6 +807,7 @@ def decide_reopen(request_id):
         reopen.decision_note = note or None
         if decision == "approve":
             reopen.was_delivered = bool(order.delivered)
+            reopen.was_payment_confirmed = bool(order.payment_confirmed)
             order.status = "open"
             order.delivered = False
             order.payment_confirmed = False
