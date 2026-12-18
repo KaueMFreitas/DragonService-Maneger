@@ -166,13 +166,13 @@
 <section class="history-group">
   <div class="history-group-heading"><div><p class="eyebrow">REABERTURAS</p><h3>Histórico de solicitações</h3><p class="history-description">Motivos, decisões e confirmações registradas antes de cada reabertura.</p></div></div>
   <div class="table-wrap"><table class="data-table">
-    <thead><tr><th>Solicitado em</th><th>Solicitante</th><th>Motivo</th><th>Confirmações anteriores</th><th>Situação</th><th>Analisado por</th><th>Data da análise</th></tr></thead>
+    <thead><tr><th>Solicitado em</th><th>Solicitante</th><th>Solicitação</th><th>Confirmações anteriores</th><th>Situação</th><th>Analisado por</th><th>Data da análise</th></tr></thead>
     <tbody>{% for reopen in sale.reopen_requests %}
       <tr>
         <td>{{ reopen.requested_at.strftime('%d/%m/%Y %H:%M') if reopen.requested_at else '—' }}</td>
         <td>{{ reopen.requested_by.display_name if reopen.requested_by else 'Sistema' }}</td>
         <td>
-          <button type="button" class="table-action reopen-reason-trigger" data-open-dialog="reopen-reason-{{ reopen.id }}">Ver solicitação</button>
+          <button type="button" class="table-action reopen-reason-trigger" data-open-dialog="reopen-reason-{{ reopen.id }}">Ver motivo</button>
           <dialog class="reopen-reason-dialog" id="reopen-reason-{{ reopen.id }}">
             <div class="reopen-reason-dialog-header">
               <div><p class="eyebrow">REABERTURA · PEDIDO #{{ sale.id }}</p><h3>Motivo da solicitação</h3></div>

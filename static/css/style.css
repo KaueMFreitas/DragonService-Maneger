@@ -772,9 +772,9 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .reopen-reason-dialog::backdrop { background:rgba(8,12,20,.68); backdrop-filter:blur(3px); }
 .reopen-reason-dialog-header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:16px; }
 .reopen-reason-dialog-header h3 { margin:0; }
-.dialog-close { border:0; background:var(--surface-muted); color:var(--text); border-radius:9px; width:34px; height:34px; font-size:23px; line-height:1; cursor:pointer; }
-.reopen-reason-text { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.65; padding:14px; border-radius:10px; background:var(--surface-muted); }
-.reopen-decision-note { margin-top:16px; padding:12px 14px; border-left:3px solid var(--orange); background:var(--surface-muted); border-radius:8px; }
+.dialog-close { border:0; background:var(--surface-2); color:var(--text); border-radius:9px; width:34px; height:34px; font-size:23px; line-height:1; cursor:pointer; }
+.reopen-reason-text { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.65; padding:14px; border-radius:10px; background:var(--surface-2); }
+.reopen-decision-note { margin-top:16px; padding:12px 14px; border-left:3px solid var(--orange); background:var(--surface-2); border-radius:8px; }
 .reopen-decision-note p { margin:6px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
 .reopen-reason-meta { display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:16px; color:var(--muted); font-size:12px; }
 .dialog-footer { display:flex; justify-content:flex-end; margin-top:20px; }
