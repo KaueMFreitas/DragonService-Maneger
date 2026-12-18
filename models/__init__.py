@@ -9,6 +9,7 @@ from .user import User
 from .customer import Customer, Vehicle
 from .service import Service, AppSetting
 from .sale import Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory
+from .commission import CommissionPayment, CommissionPaymentItem
 from .operational import OperationalJob, OperationalTask, OperationalEvent, OperationalNotification
 
 __all__ = [
@@ -24,6 +25,8 @@ __all__ = [
     "SaleRefund",
     "SaleReopenRequest",
     "SaleCommissionHistory",
+    "CommissionPayment",
+    "CommissionPaymentItem",
     "OperationalJob",
     "OperationalTask",
     "OperationalEvent",
