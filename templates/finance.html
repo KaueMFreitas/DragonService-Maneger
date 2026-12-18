@@ -145,11 +145,11 @@
     {% for row in commission_history_rows %}
     {% set payment = row.payment %}
     <tr><td>{{ payment.paid_at|datetime_br }}</td><td>{{ payment.employee.display_name }}</td><td><strong>{{ row.amount|brl }}</strong></td>
-      <td><button class="button button-secondary button-small history-orders-trigger" type="button" data-dialog-target="commission-orders-{{ payment.id }}">Ver {{ row.items|length }} pedido(s)</button>
+      <td><button class="button button-secondary button-small history-orders-trigger" type="button" data-dialog-target="commission-orders-{{ payment.id }}">Ver {{ row['items']|length }} pedido(s)</button>
         <dialog class="finance-orders-dialog" id="commission-orders-{{ payment.id }}">
           <div class="finance-dialog-header"><div><p class="eyebrow">QUITAÇÃO #{{ payment.id }}</p><h3>Pedidos contemplados</h3><small>{{ payment.employee.display_name }} · {{ row.amount|brl }}</small></div><button type="button" class="button button-secondary button-small" data-dialog-close>Fechar</button></div>
           <div class="finance-dialog-orders">
-          {% for item in row.items %}
+          {% for item in row['items'] %}
             <div class="finance-dialog-order"><div><strong>Pedido #{{ item.sale_id }}</strong><small>Comissão: {{ item.amount|brl }}</small></div><a class="button button-primary button-small" href="{{ url_for('sales.detail', sale_id=item.sale_id) }}">Ver pedido</a></div>
           {% endfor %}
           </div>
