@@ -617,8 +617,16 @@ h2 { font-size: 18px; margin-bottom: 14px; }
     padding: 0 6px;
 }
 .details-box > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-3);
     cursor: pointer;
-    font-weight: 600;
+    font-weight: 700;
 }
 .details-box[open] > summary {
     margin-bottom: 14px;
