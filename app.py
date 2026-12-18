@@ -11,7 +11,7 @@ from flask_login import current_user, logout_user
 from sqlalchemy import and_, inspect, or_, text
 
 from extensions import db, login_manager, csrf
-from models import User, OperationalNotification
+from models import User, Sale, OperationalNotification
 from routes.auth import bp as auth_bp
 from routes.profile import bp as profile_bp
 from routes.dashboard import bp as dashboard_bp
@@ -522,6 +522,41 @@ def migrate_commission_schema():
 
 
 
+
+def ensure_pending_etr_commission_notifications():
+    """Garante lembretes para comissões ETR pendentes já existentes no banco."""
+    recipients = User.query.filter(
+        User.active.is_(True),
+        or_(User.role.in_(("admin", "gerencia")), User.can_manage_reopens.is_(True)),
+    ).all()
+    if not recipients:
+        return
+    pending_sales = Sale.query.filter(
+        Sale.customer_type == "ETR",
+        Sale.commission_paid.is_(False),
+        Sale.commission_amount > 0,
+        Sale.payment_confirmed.is_(True),
+    ).all()
+    for sale in pending_sales:
+        existing = OperationalNotification.query.filter_by(
+            sale_id=sale.id,
+            kind="etr_commission_pending",
+            resolved_at=None,
+        ).first()
+        if existing:
+            continue
+        for recipient in recipients:
+            db.session.add(OperationalNotification(
+                recipient_id=recipient.id,
+                sale_id=sale.id,
+                title="ETR aguardando comissão",
+                message=f"A comissão do serviço ETR no pedido #{sale.id} está pendente de pagamento.",
+                kind="etr_commission_pending",
+            ))
+    db.session.commit()
+
+
+
 def create_app():
     load_dotenv(BASE_DIR / ".env")
     app = Flask(__name__)
@@ -673,6 +708,7 @@ def create_app():
         migrate_financial_ledger()
         migrate_payment_cycle_schema()
         migrate_commission_schema()
+        ensure_pending_etr_commission_notifications()
         # Índice parcial: CPF é opcional, mas não pode ser repetido quando informado.
         with db.engine.begin() as connection:
             connection.execute(text(
