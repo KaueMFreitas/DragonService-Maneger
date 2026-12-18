@@ -106,8 +106,13 @@ def index():
         item_query = item_query.filter(Sale.seller_id == current_user.id)
     top_services = (
         item_query.group_by(SaleItem.service_name)
-        .order_by(func.sum(SaleItem.quantity).desc())
-        .limit(8).all()
+        .order_by(func.sum(SaleItem.quantity).desc(), SaleItem.service_name.asc())
+        .limit(5).all()
+    )
+    all_services = (
+        item_query.group_by(SaleItem.service_name)
+        .order_by(func.sum(SaleItem.quantity).desc(), SaleItem.service_name.asc())
+        .all()
     )
 
     # Comissões: competência = aquisição; pagamento = data efetiva da quitação.
@@ -157,6 +162,13 @@ def index():
     seller_options = []
     commission_employees = []
     commission_history = []
+    history_month, history_year, history_date_from, history_date_until = _parse_month_year(
+        request.args.get("history_month"), request.args.get("history_year")
+    )
+    history_page = max(request.args.get("history_page", 1, type=int) or 1, 1)
+    history_per_page = 10
+    history_count = 0
+    history_pages = 1
     etr_notifications = []
     if current_user.is_admin:
         seller_options = User.query.filter(
@@ -181,23 +193,18 @@ def index():
             pending_by_employee.values(),
             key=lambda item: (item["seller"].full_name or item["seller"].username or "").lower()
         )
-        history_query = CommissionPayment.query
+        history_query = CommissionPayment.query.filter(
+            CommissionPayment.paid_at >= _local_day_start_utc(history_date_from),
+            CommissionPayment.paid_at < _local_day_start_utc(history_date_until),
+        )
         if selected_seller_id:
             history_query = history_query.filter(CommissionPayment.employee_id == selected_seller_id)
-        if period_mode == "payment":
-            history_query = history_query.filter(
-                CommissionPayment.paid_at >= _local_day_start_utc(date_from),
-                CommissionPayment.paid_at < _local_day_start_utc(date_until),
-            )
-        else:
-            history_query = history_query.join(CommissionPaymentItem).join(Sale)
-            history_query = history_query.filter(
-                func.coalesce(Sale.commission_earned_at, Sale.sold_at, Sale.created_at) >= _local_day_start_utc(date_from),
-                func.coalesce(Sale.commission_earned_at, Sale.sold_at, Sale.created_at) < _local_day_start_utc(date_until),
-            )
+        history_count = history_query.count()
+        history_pages = max((history_count + history_per_page - 1) // history_per_page, 1)
+        history_page = min(history_page, history_pages)
         commission_history = history_query.order_by(
             CommissionPayment.paid_at.desc(), CommissionPayment.id.desc()
-        ).limit(100).all()
+        ).offset((history_page - 1) * history_per_page).limit(history_per_page).all()
         notification_query = OperationalNotification.query.filter(
             OperationalNotification.recipient_id == current_user.id,
             OperationalNotification.kind == "etr_commission_pending",
@@ -233,13 +240,15 @@ def index():
         sales_count=sales_count, total_sold=total_sold,
         sales_total_month=sales_total_month, received_month=received_month,
         total_paid=total_paid, total_refunded=total_refunded,
-        total_receivable=total_receivable, top_services=top_services,
+        total_receivable=total_receivable, top_services=top_services, all_services=all_services,
         chart_data=chart_data, sale_financials=financial_by_sale,
         cycle_start=cycle_start, cycle_end=cycle_end,
         period_mode=period_mode, selected_month=selected_month, selected_year=selected_year,
         selected_seller_id=selected_seller_id,
         seller_options=seller_options, commission_employees=commission_employees,
-        commission_history=commission_history, etr_notifications=etr_notifications,
+        commission_history=commission_history, history_month=history_month,
+        history_year=history_year, history_page=history_page, history_pages=history_pages,
+        history_count=history_count, etr_notifications=etr_notifications,
         etr_notification_sellers=etr_notification_sellers,
         commission_acquired=commission_acquired,
         commission_paid=commission_paid,
@@ -303,6 +312,62 @@ def mark_commissions_paid():
     flash(
         f"Quitação integral registrada para {orders[0].seller.display_name}. "
         f"{len(orders)} comissão(ões), total de R$ {total:.2f}.",
+        "success",
+    )
+    return redirect(url_for("finance.index"))
+
+
+@bp.route("/comissoes/etr/<int:sale_id>/baixar", methods=["POST"])
+@admin_required
+def mark_etr_commission_paid(sale_id):
+    """Quita somente a comissão ETR do pedido selecionado."""
+    order = Sale.query.filter(
+        Sale.id == sale_id,
+        Sale.customer_type == "ETR",
+        Sale.status.in_(("sold", "cancelled")),
+    ).with_for_update().first()
+    if not order:
+        flash("Pedido ETR não encontrado para quitação.", "warning")
+        return redirect(url_for("finance.index"))
+
+    if order.commission_paid:
+        flash(f"A comissão ETR do pedido #{order.id} já está quitada.", "info")
+        return redirect(url_for("finance.index"))
+
+    amount = money(order.commission_amount)
+    if amount <= 0:
+        flash(f"O pedido #{order.id} não possui comissão pendente para quitar.", "warning")
+        return redirect(url_for("finance.index"))
+
+    if CommissionPaymentItem.query.filter_by(sale_id=order.id).first():
+        flash("Este pedido já possui registro de quitação no histórico. Verifique os dados antes de continuar.", "danger")
+        return redirect(url_for("finance.index"))
+
+    timestamp = datetime.utcnow()
+    payment = CommissionPayment(
+        employee_id=order.seller_id,
+        paid_by_id=current_user.id,
+        amount=amount,
+        paid_at=timestamp,
+    )
+    db.session.add(payment)
+    db.session.flush()
+    db.session.add(CommissionPaymentItem(
+        payment_id=payment.id,
+        sale_id=order.id,
+        amount=amount,
+    ))
+    order.commission_paid = True
+    order.commission_paid_at = timestamp
+    OperationalNotification.query.filter(
+        OperationalNotification.sale_id == order.id,
+        OperationalNotification.kind == "etr_commission_pending",
+        OperationalNotification.resolved_at.is_(None),
+    ).update({"resolved_at": timestamp}, synchronize_session=False)
+
+    db.session.commit()
+    flash(
+        f"Comissão ETR do pedido #{order.id} quitada individualmente: R$ {amount:.2f}.",
         "success",
     )
     return redirect(url_for("finance.index"))
