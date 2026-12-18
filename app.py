@@ -11,7 +11,7 @@ from flask_login import current_user, logout_user
 from sqlalchemy import inspect, text
 
 from extensions import db, login_manager, csrf
-from models import User
+from models import User, OperationalNotification
 from routes.auth import bp as auth_bp
 from routes.profile import bp as profile_bp
 from routes.dashboard import bp as dashboard_bp
@@ -557,8 +557,14 @@ def create_app():
 
     @app.context_processor
     def inject_globals():
+        unread_reopen_notification_count = 0
+        if current_user.is_authenticated:
+            unread_reopen_notification_count = OperationalNotification.query.filter_by(
+                recipient_id=current_user.id, kind="reopen_approved", read_at=None
+            ).count()
         return {
             "current_year": __import__("datetime").date.today().year,
+            "unread_reopen_notification_count": unread_reopen_notification_count,
         }
 
     @app.template_filter("brl")
@@ -582,6 +588,14 @@ def create_app():
             "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
         )
         return f"{months[value.month - 1]}/{value.year}"
+
+    @app.template_filter("datetime_br")
+    def datetime_br(value):
+        if not value:
+            return "—"
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value.astimezone(ZoneInfo("America/Sao_Paulo")).strftime("%d/%m/%Y %H:%M")
 
     @app.errorhandler(403)
     def forbidden(_error):
