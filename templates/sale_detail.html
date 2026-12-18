@@ -17,7 +17,7 @@
 </header>
 
 {% if sale.status == 'cancelled' %}
-<section class="panel cancellation-panel"><h2>Motivo do cancelamento</h2><p>{{ sale.cancel_reason }}</p><small class="muted">Cancelado em {{ sale.cancelled_at.strftime('%d/%m/%Y %H:%M') if sale.cancelled_at else '—' }} · Recebido líquido: {{ financial.net_received|brl }} · Estornado: {{ financial.refunded|brl }}</small></section>
+<section class="panel cancellation-panel"><h2>Motivo do cancelamento</h2><p>{{ sale.cancel_reason }}</p><small class="muted">Cancelado em {{ sale.cancelled_at.strftime('%d/%m/%Y %H:%M') if sale.cancelled_at else '—' }} · Recebido líquido total: {{ financial.lifetime_net_received|brl }} · Estornado: {{ financial.lifetime_refunded|brl }}</small></section>
 {% endif %}
 
 <div class="content-grid two-col">
@@ -26,6 +26,7 @@
     <div><small>Telefone</small><strong>{{ sale.customer.phone }}</strong></div>
     <div><small>Veículo</small><strong>{{ sale.vehicle.model }}</strong></div>
     <div><small>Cor / placa</small><strong>{{ sale.vehicle.color }} · {{ sale.vehicle.plate or 'Sem placa' }}</strong></div>
+    <div><small>Chassi</small><strong>{{ sale.vehicle.chassis or 'Não informado' }}</strong></div>
     <div><small>Categoria do serviço</small><strong>{{ sale.customer_type }}</strong></div>
     <div><small>Vendedor responsável</small><strong>{{ sale.seller.display_name }}</strong></div>
   </div></section>
@@ -114,14 +115,16 @@
 <div class="content-grid two-col section-gap">
   <section class="panel">
     <h2>Pagamentos da venda</h2>
-    <p class="field-help">Ciclo de pagamento atual: {{ sale.payment_cycle }}. Os ciclos anteriores permanecem no histórico.</p>
-    <p><span class="status {{ 'status-active' if sale.payment_confirmed else 'status-pending' }}">{{ 'Pagamento confirmado' if sale.payment_confirmed else ('Aguardando forma de pagamento' if financial.balance == 0 else ('Parcial' if financial.net_received > 0 else 'A receber')) }}</span></p>
+    <p class="field-help">Ciclo atual: {{ sale.payment_cycle }}. O crédito líquido dos ciclos anteriores é aproveitado automaticamente, sem apagar o histórico.</p>
+    <p><span class="status {{ 'status-active' if sale.payment_confirmed else 'status-pending' }}">{{ 'Pagamento confirmado' if sale.payment_confirmed else ('Crédito anterior aplicado · saldo pendente' if financial.credit_applied > 0 else ('Parcial' if financial.net_received > 0 else 'A receber')) }}</span></p>
     <div class="summary-lines">
-      <div><span>Forma de pagamento atual</span><strong>{% if sale.payment_method == 'cash' %}Dinheiro/à vista{% elif sale.payment_method == 'pix' %}Pix{% elif sale.payment_method == 'credit' %}Crédito {{ sale.credit_installments or '' }}x{% elif sale.payment_method == 'debit' %}Débito{% else %}Não selecionada{% endif %}</strong></div>
-      <div><span>Total recebido neste ciclo</span><strong>{{ financial.gross_paid|brl }}</strong></div>
-      <div><span>Total estornado neste ciclo</span><strong>{{ financial.refunded|brl }}</strong></div>
-      <div><span>Recebido líquido neste ciclo</span><strong>{{ financial.net_received|brl }}</strong></div>
-      <div class="summary-total"><span>Saldo a receber neste ciclo</span><strong>{{ financial.balance|brl }}</strong></div>
+      <div><span>Forma de pagamento neste ciclo</span><strong>{% if sale.payment_method == 'cash' %}Dinheiro/à vista{% elif sale.payment_method == 'pix' %}Pix{% elif sale.payment_method == 'credit' %}Crédito {{ sale.credit_installments or '' }}x{% elif sale.payment_method == 'debit' %}Débito{% else %}Ainda não registrada{% endif %}</strong></div>
+      <div><span>Crédito dos ciclos anteriores aplicado</span><strong>{{ financial.credit_applied|brl }}</strong></div>
+      <div><span>Recebido neste ciclo</span><strong>{{ financial.gross_paid|brl }}</strong></div>
+      <div><span>Estornado neste ciclo</span><strong>{{ financial.refunded|brl }}</strong></div>
+      <div><span>Recebido líquido em todos os ciclos</span><strong>{{ financial.lifetime_net_received|brl }}</strong></div>
+      {% if financial.credit_remaining > 0 %}<div><span>Crédito excedente disponível</span><strong>{{ financial.credit_remaining|brl }}</strong></div>{% endif %}
+      <div class="summary-total"><span>Saldo restante do pedido</span><strong>{{ financial.balance|brl }}</strong></div>
     </div>
     {% if can_edit and financial.balance > 0 %}
     <form method="POST" action="{{ url_for('sales.update_payment', sale_id=sale.id) }}" class="form-stack compact-form section-gap">
@@ -139,18 +142,18 @@
       <div><label>Parcelas no crédito</label><select name="credit_installments">{% for n in range(1,25) %}<option value="{{ n }}">{{ n }}x</option>{% endfor %}</select></div>
       <label>Observação (opcional)</label><input type="text" name="notes" maxlength="500" placeholder="Ex.: entrada, parcela 2/3">
       <button class="button button-primary" type="submit">Registrar pagamento</button>
-      <small class="field-help">Quando o valor total for registrado, o pagamento será confirmado automaticamente. Não será necessário confirmar novamente.</small>
+      <small class="field-help">O valor informado é limitado ao saldo restante, já descontado o crédito de pagamentos anteriores. Ao quitar o saldo, o pagamento será confirmado automaticamente.</small>
     </form>
     {% endif %}
   </section>
 </div>
 {% endif %}
 
-{% if current_user.is_admin and (sale.commission_history or sale.payments or sale.refunds or sale.reopen_requests) %}
+{% if (current_user.is_admin and (sale.commission_history or sale.reopen_requests)) or sale.payments or sale.refunds %}
 <details id="history-section" class="details-box section-gap">
   <summary>Histórico</summary>
   <div class="details-content">
-{% if sale.commission_history %}
+{% if current_user.is_admin and sale.commission_history %}
 <section class="history-group">
   <div class="history-group-heading"><div><p class="eyebrow">COMISSÕES</p><h3>Histórico de ajustes</h3><p class="history-description">Alterações de valores e comissões realizadas durante a vida do pedido.</p></div></div>
   <div class="table-wrap"><table class="data-table">
@@ -162,7 +165,7 @@
 </section>
 {% endif %}
 
-{% if sale.reopen_requests %}
+{% if current_user.is_admin and sale.reopen_requests %}
 <section class="history-group">
   <div class="history-group-heading"><div><p class="eyebrow">REABERTURAS</p><h3>Histórico de solicitações</h3><p class="history-description">Motivos, decisões e confirmações registradas antes de cada reabertura.</p></div></div>
   <div class="table-wrap"><table class="data-table">
@@ -267,10 +270,10 @@
     <label for="cancel_reason">Motivo do cancelamento *</label>
     <textarea id="cancel_reason" name="cancel_reason" rows="3" minlength="5" required placeholder="Explique por que o cliente cancelou ou alterou a contratação"></textarea>
     <label>Estorno a registrar agora (R$)</label>
-    <input type="number" name="refund_amount" min="0" max="{{ financial.net_received }}" step="0.01" value="0.00">
+    <input type="number" name="refund_amount" min="0" max="{{ financial.lifetime_net_received }}" step="0.01" value="0.00">
     <label>Motivo do estorno (quando houver)</label>
     <input type="text" name="refund_reason" maxlength="500" placeholder="Motivo da devolução">
-    <p class="field-help">Valor já recebido disponível para estorno: {{ financial.net_received|brl }}. Uma comissão já adquirida não será apagada pelo cancelamento.</p>
+    <p class="field-help">Valor líquido total disponível para estorno (todos os ciclos): {{ financial.lifetime_net_received|brl }}. Uma comissão já adquirida não será apagada pelo cancelamento.</p>
     <button class="button button-danger" type="submit" onclick="return confirm('Deseja realmente cancelar este pedido?')">Cancelar pedido</button>
   </form>
 </section>
