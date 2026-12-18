@@ -432,19 +432,29 @@ def edit_sale(sale_id):
         previous_commission = money(order.commission_amount)
         try:
             _save_order_from_form(order, commit=False)
-            if approved_reopen:
+            previous_reopen = next(
+                (entry for entry in order.reopen_requests if entry.status == "approved"),
+                None,
+            )
+            reopened_draft = order.status == "open" and previous_reopen is not None
+            if approved_reopen or reopened_draft:
                 refresh_sale_financial_state(order)
+                reopen_reason = (
+                    approved_reopen.reason if approved_reopen
+                    else previous_reopen.reason
+                )
                 db.session.add(SaleCommissionHistory(
                     sale_id=order.id,
                     created_by_id=current_user.id,
-                    reason="Ajuste autorizado após reabertura: " + approved_reopen.reason,
+                    reason="Ajuste após reabertura: " + reopen_reason,
                     commission_rate=money(order.commission_rate),
                     previous_total=previous_total,
                     new_total=money(order.total),
                     previous_amount=previous_commission,
                     new_amount=money(order.commission_amount),
                 ))
-                approved_reopen.applied_at = datetime.utcnow()
+                if approved_reopen:
+                    approved_reopen.applied_at = datetime.utcnow()
             db.session.commit()
             flash("Pedido atualizado com sucesso. O histórico financeiro e a comissão foram recalculados sem apagar lançamentos anteriores.", "success")
             return redirect(url_for("sales.detail", sale_id=order.id))
