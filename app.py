@@ -559,8 +559,10 @@ def create_app():
     def inject_globals():
         unread_reopen_notification_count = 0
         if current_user.is_authenticated:
-            unread_reopen_notification_count = OperationalNotification.query.filter_by(
-                recipient_id=current_user.id, kind="reopen_approved", read_at=None
+            unread_reopen_notification_count = OperationalNotification.query.filter(
+                OperationalNotification.recipient_id == current_user.id,
+                OperationalNotification.kind.in_(("reopen_approved", "reopen_requested")),
+                OperationalNotification.read_at.is_(None),
             ).count()
         return {
             "current_year": __import__("datetime").date.today().year,
