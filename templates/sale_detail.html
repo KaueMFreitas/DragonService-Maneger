@@ -168,12 +168,13 @@
 <section class="panel section-gap">
   <h3>Histórico de reaberturas</h3>
   <div class="table-wrap"><table class="data-table">
-    <thead><tr><th>Solicitado em</th><th>Solicitante</th><th>Motivo</th><th>Situação</th><th>Analisado por</th><th>Data da análise</th></tr></thead>
+    <thead><tr><th>Solicitado em</th><th>Solicitante</th><th>Motivo</th><th>Confirmações anteriores</th><th>Situação</th><th>Analisado por</th><th>Data da análise</th></tr></thead>
     <tbody>{% for reopen in sale.reopen_requests %}
       <tr>
         <td>{{ reopen.requested_at.strftime('%d/%m/%Y %H:%M') if reopen.requested_at else '—' }}</td>
         <td>{{ reopen.requested_by.display_name if reopen.requested_by else 'Sistema' }}</td>
         <td>{{ reopen.reason }}</td>
+        <td>{% if reopen.was_delivered %}Entrega confirmada{% endif %}{% if reopen.was_payment_confirmed %}{% if reopen.was_delivered %} · {% endif %}Pagamento confirmado{% endif %}{% if not reopen.was_delivered and not reopen.was_payment_confirmed %}—{% endif %}</td>
         <td>{% if reopen.status == 'pending' %}Pendente{% elif reopen.status == 'approved' %}Aprovada{% else %}Recusada{% endif %}</td>
         <td>{{ reopen.reviewed_by.display_name if reopen.reviewed_by else '—' }}</td>
         <td>{{ reopen.reviewed_at.strftime('%d/%m/%Y %H:%M') if reopen.reviewed_at else '—' }}</td>
