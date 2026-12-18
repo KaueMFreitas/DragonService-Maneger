@@ -111,12 +111,14 @@
   <section class="panel"><div class="section-heading"><div><p class="eyebrow">DESEMPENHO</p><h2>Serviços mais vendidos</h2></div></div>
     <div class="stack-list">{% for service in top_services %}<div class="list-row"><span class="rank-number">{{ loop.index }}</span><span class="list-main"><strong>{{ service.service_name }}</strong><small>{{ service.quantity }} unidade(s)</small></span><strong class="row-value">{{ service.total|brl }}</strong></div>{% else %}<p class="empty-note">Ainda não há pedidos vendidos.</p>{% endfor %}</div>
   </section>
+  {% if current_user.is_admin %}
   <section class="panel"><div class="section-heading"><div><p class="eyebrow">VENDAS</p><h2>Pedidos vendidos recentes</h2></div></div>
     <div class="table-wrap"><table class="data-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Total</th><th>Recebido líquido</th><th>Saldo</th><th></th></tr></thead><tbody>
     {% for sale in sales %}<tr><td>#{{ sale.id }}</td><td>{{ sale.customer.full_name }}</td><td>{{ sale.total|brl }}</td><td>{{ sale_financials[sale.id].lifetime_net_received|brl }}</td><td>{{ sale_financials[sale.id].balance|brl }}</td><td><a class="table-action" href="{{ url_for('sales.detail', sale_id=sale.id) }}">Visualizar</a></td></tr>
     {% else %}<tr><td colspan="6" class="empty-cell">Nenhum pedido vendido registrado.</td></tr>{% endfor %}
     </tbody></table></div>
   </section>
+  {% endif %}
 </section>
 <script>
 document.addEventListener("DOMContentLoaded", function () {
