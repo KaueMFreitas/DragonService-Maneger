@@ -283,7 +283,7 @@
 <button type="button" class="button button-danger" data-order-panel="cancel-section">Cancelar pedido</button>
 {% endif %}
 {% if is_finalized and can_edit %}<button type="button" class="button button-secondary" data-order-panel="reopen-section">Reabertura</button>{% endif %}
-{% if current_user.is_admin and (sale.commission_history or sale.payments or sale.refunds or sale.reopen_requests) %}<button type="button" class="button button-secondary" data-order-panel="history-section">Histórico</button>{% endif %}
+{% if (current_user.is_admin and (sale.commission_history or sale.reopen_requests)) or sale.payments or sale.refunds %}<button type="button" class="button button-secondary" data-order-panel="history-section">Histórico</button>{% endif %}
 </div>
 <div id="order-action-panels" class="order-action-panels"></div>
 <script>
