@@ -272,7 +272,7 @@
     <input type="number" name="refund_amount" min="0" max="{{ financial.lifetime_net_received }}" step="0.01" value="0.00">
     <label>Motivo do estorno (quando houver)</label>
     <input type="text" name="refund_reason" maxlength="500" placeholder="Motivo da devolução">
-    <p class="field-help">Valor líquido total disponível para estorno (todos os ciclos): {{ financial.lifetime_net_received|brl }}. Uma comissão já adquirida não será apagada pelo cancelamento.</p>
+    <p class="field-help">Valor líquido total disponível para estorno (todos os meses): {{ financial.lifetime_net_received|brl }}. Uma comissão já adquirida não será apagada pelo cancelamento.</p>
     <button class="button button-danger" type="submit" onclick="return confirm('Deseja realmente cancelar este pedido?')">Cancelar pedido</button>
   </form>
 </section>
