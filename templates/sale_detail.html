@@ -1,42 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Pedido #{{ sale.id }} | DragonServiceManeger
-<div class="order-bottom-controls section-gap">
-{% if can_edit and sale.status != 'cancelled' and not sale.delivered and (sale.payment_status != 'paid' or current_user.is_admin) %}
-<button type="button" class="button button-danger" data-order-panel="cancel-section">Cancelar pedido</button>
-{% endif %}
-{% if is_finalized and can_edit %}<button type="button" class="button button-secondary" data-order-panel="reopen-section">Reabertura</button>{% endif %}
-{% if current_user.is_admin and (sale.commission_history or sale.payments or sale.refunds or sale.reopen_requests) %}<button type="button" class="button button-secondary" data-order-panel="history-section">Histórico</button>{% endif %}
-</div>
-<div id="order-action-panels" class="order-action-panels"></div>
-<script>
-document.addEventListener("DOMContentLoaded", function () {
-  const container = document.getElementById("order-action-panels");
-  const ids = ["cancel-section", "reopen-section", "history-section"];
-  ids.forEach(function (id) {
-    const panel = document.getElementById(id);
-    if (!panel) return;
-    container.appendChild(panel);
-    panel.hidden = true;
-    const summary = panel.querySelector(":scope > summary");
-    if (summary) summary.hidden = true;
-    if (panel.tagName === "DETAILS") panel.open = true;
-  });
-  document.querySelectorAll("[data-order-panel]").forEach(function (button) {
-    button.addEventListener("click", function () {
-      const target = document.getElementById(button.dataset.orderPanel);
-      if (!target) return;
-      const shouldOpen = target.hidden;
-      ids.forEach(function (id) {
-        const panel = document.getElementById(id);
-        if (panel) panel.hidden = true;
-      });
-      target.hidden = !shouldOpen;
-      if (shouldOpen) target.scrollIntoView({behavior:"smooth",block:"start"});
-    });
-  });
-});
-</script>
-{% endblock %}
+{% block title %}Pedido #{{ sale.id }} | DragonServiceManeger{% endblock %}
 {% block content %}
 
 <header class="page-header page-header-wrap">
@@ -297,4 +260,40 @@ document.addEventListener("DOMContentLoaded", function () {
   </form>
 </section>
 {% endif %}
+<div class="order-bottom-controls section-gap">
+{% if can_edit and sale.status != 'cancelled' and not sale.delivered and (sale.payment_status != 'paid' or current_user.is_admin) %}
+<button type="button" class="button button-danger" data-order-panel="cancel-section">Cancelar pedido</button>
+{% endif %}
+{% if is_finalized and can_edit %}<button type="button" class="button button-secondary" data-order-panel="reopen-section">Reabertura</button>{% endif %}
+{% if current_user.is_admin and (sale.commission_history or sale.payments or sale.refunds or sale.reopen_requests) %}<button type="button" class="button button-secondary" data-order-panel="history-section">Histórico</button>{% endif %}
+</div>
+<div id="order-action-panels" class="order-action-panels"></div>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const container = document.getElementById("order-action-panels");
+  const ids = ["cancel-section", "reopen-section", "history-section"];
+  ids.forEach(function (id) {
+    const panel = document.getElementById(id);
+    if (!panel) return;
+    container.appendChild(panel);
+    panel.hidden = true;
+    const summary = panel.querySelector(":scope > summary");
+    if (summary) summary.hidden = true;
+    if (panel.tagName === "DETAILS") panel.open = true;
+  });
+  document.querySelectorAll("[data-order-panel]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const target = document.getElementById(button.dataset.orderPanel);
+      if (!target) return;
+      const shouldOpen = target.hidden;
+      ids.forEach(function (id) {
+        const panel = document.getElementById(id);
+        if (panel) panel.hidden = true;
+      });
+      target.hidden = !shouldOpen;
+      if (shouldOpen) target.scrollIntoView({behavior:"smooth",block:"start"});
+    });
+  });
+});
+</script>
 {% endblock %}
