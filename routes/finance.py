@@ -145,6 +145,12 @@ def index():
                 history_query = history_query.filter(CommissionPayment.paid_at >= datetime.combine(date_from, datetime.min.time()))
             if date_to:
                 history_query = history_query.filter(CommissionPayment.paid_at < datetime.combine(date_to + timedelta(days=1), datetime.min.time()))
+        else:
+            history_query = history_query.join(CommissionPaymentItem).join(Sale)
+            if date_from:
+                history_query = history_query.filter(Sale.commission_earned_at >= datetime.combine(date_from, datetime.min.time()))
+            if date_to:
+                history_query = history_query.filter(Sale.commission_earned_at < datetime.combine(date_to + timedelta(days=1), datetime.min.time()))
         commission_history = history_query.order_by(
             CommissionPayment.paid_at.desc(), CommissionPayment.id.desc()
         ).limit(100).all()
