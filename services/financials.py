@@ -42,7 +42,7 @@ def refresh_sale_financial_state(sale):
 
     # A comissão é adquirida somente quando o pedido fica integralmente pago.
     # Depois disso, estornos não apagam o direito já adquirido pelo vendedor.
-    if not sale.commission_paid:
+    if not sale.commission_paid and sale.payment_confirmed:
         sale.commission_amount = (
             money(total * money(sale.commission_rate) / Decimal("100"))
             if amounts["gross_paid"] >= total and total > 0
