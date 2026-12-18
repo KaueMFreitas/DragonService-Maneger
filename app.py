@@ -2,7 +2,8 @@
 import os
 import shutil
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from dotenv import load_dotenv
 from flask import Flask, render_template, redirect, url_for, abort, request
@@ -573,6 +574,9 @@ def create_app():
     def month_br(value):
         if not value:
             return "—"
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        value = value.astimezone(ZoneInfo("America/Sao_Paulo"))
         months = (
             "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
             "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
