@@ -24,6 +24,10 @@ class Sale(db.Model):
     global_discount = db.Column(db.Numeric(12, 2), nullable=False, default=0)
     total = db.Column(db.Numeric(12, 2), nullable=False, default=0)
     payment_status = db.Column(db.String(20), nullable=False, default="pending")
+    # Confirmação explícita do pagamento após considerar os recebimentos do pedido.
+    # O livro financeiro (pagamentos/estornos) permanece histórico e não é apagado na reabertura.
+    payment_confirmed = db.Column(db.Boolean, nullable=False, default=False)
+    payment_cycle = db.Column(db.Integer, nullable=False, default=1, server_default="1")
     payment_method = db.Column(db.String(20), nullable=True)
     credit_installments = db.Column(db.Integer, nullable=True)
     paid_at = db.Column(db.DateTime, nullable=True)
@@ -31,6 +35,7 @@ class Sale(db.Model):
     commission_amount = db.Column(db.Numeric(12, 2), nullable=False, default=0)
     commission_paid = db.Column(db.Boolean, nullable=False, default=False)
     commission_paid_at = db.Column(db.DateTime, nullable=True)
+    commission_earned_at = db.Column(db.DateTime, nullable=True, index=True)
     notes = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
@@ -49,6 +54,14 @@ class Sale(db.Model):
         "SaleRefund", back_populates="sale", cascade="all, delete-orphan",
         order_by="SaleRefund.refunded_at"
     )
+    reopen_requests = db.relationship(
+        "SaleReopenRequest", back_populates="sale", cascade="all, delete-orphan",
+        order_by="SaleReopenRequest.requested_at.desc()"
+    )
+    commission_history = db.relationship(
+        "SaleCommissionHistory", back_populates="sale", cascade="all, delete-orphan",
+        order_by="SaleCommissionHistory.created_at.desc()"
+    )
 
 
 class SaleItem(db.Model):
@@ -60,6 +73,8 @@ class SaleItem(db.Model):
     quantity = db.Column(db.Integer, nullable=False, default=1)
     unit_price = db.Column(db.Numeric(12, 2), nullable=False)
     discount_amount = db.Column(db.Numeric(12, 2), nullable=False, default=0)
+    is_courtesy = db.Column(db.Boolean, nullable=False, default=False)
+    courtesy_reason = db.Column(db.Text, nullable=True)
     line_total = db.Column(db.Numeric(12, 2), nullable=False)
 
     sale = db.relationship("Sale", back_populates="items")
@@ -73,6 +88,7 @@ class SalePayment(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     sale_id = db.Column(db.Integer, db.ForeignKey("sale.id", ondelete="CASCADE"), nullable=False, index=True)
     amount = db.Column(db.Numeric(12, 2), nullable=False)
+    payment_cycle = db.Column(db.Integer, nullable=False, default=1, server_default="1")
     method = db.Column(db.String(20), nullable=True)
     credit_installments = db.Column(db.Integer, nullable=True)
     paid_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
@@ -91,10 +107,53 @@ class SaleRefund(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     sale_id = db.Column(db.Integer, db.ForeignKey("sale.id", ondelete="CASCADE"), nullable=False, index=True)
     amount = db.Column(db.Numeric(12, 2), nullable=False)
+    payment_cycle = db.Column(db.Integer, nullable=False, default=1, server_default="1")
     reason = db.Column(db.Text, nullable=False)
     refunded_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
     created_by_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
     sale = db.relationship("Sale", back_populates="refunds")
+    created_by = db.relationship("User")
+
+
+
+class SaleReopenRequest(db.Model):
+    """Solicitação auditável para reabrir uma venda já confirmada."""
+    __tablename__ = "sale_reopen_request"
+
+    id = db.Column(db.Integer, primary_key=True)
+    sale_id = db.Column(db.Integer, db.ForeignKey("sale.id"), nullable=False, index=True)
+    requested_by_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    reviewed_by_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
+    reason = db.Column(db.Text, nullable=False)
+    decision_note = db.Column(db.Text, nullable=True)
+    status = db.Column(db.String(20), nullable=False, default="pending", index=True)
+    requested_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    reviewed_at = db.Column(db.DateTime, nullable=True)
+    applied_at = db.Column(db.DateTime, nullable=True)
+    was_delivered = db.Column(db.Boolean, nullable=False, default=False)
+    was_payment_confirmed = db.Column(db.Boolean, nullable=False, default=False)
+
+    sale = db.relationship("Sale", back_populates="reopen_requests")
+    requested_by = db.relationship("User", foreign_keys=[requested_by_id])
+    reviewed_by = db.relationship("User", foreign_keys=[reviewed_by_id])
+
+
+class SaleCommissionHistory(db.Model):
+    """Auditoria de ajustes de comissão após alteração autorizada do pedido."""
+    __tablename__ = "sale_commission_history"
+
+    id = db.Column(db.Integer, primary_key=True)
+    sale_id = db.Column(db.Integer, db.ForeignKey("sale.id"), nullable=False, index=True)
+    created_by_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
+    reason = db.Column(db.Text, nullable=False)
+    commission_rate = db.Column(db.Numeric(6, 2), nullable=False, default=0)
+    previous_total = db.Column(db.Numeric(12, 2), nullable=False)
+    new_total = db.Column(db.Numeric(12, 2), nullable=False)
+    previous_amount = db.Column(db.Numeric(12, 2), nullable=False)
+    new_amount = db.Column(db.Numeric(12, 2), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    sale = db.relationship("Sale", back_populates="commission_history")
     created_by = db.relationship("User")

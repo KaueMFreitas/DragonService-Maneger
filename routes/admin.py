@@ -1,4 +1,5 @@
 from decimal import Decimal, InvalidOperation
+from datetime import date
 import re
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash, send_file, abort
@@ -35,7 +36,7 @@ def users():
                 flash("Informe o nome completo do funcionário.", "danger")
             elif not username:
                 flash("Informe o usuário de acesso.", "danger")
-            elif role not in ("admin", "vendedor"):
+            elif role not in ("admin", "gerencia", "vendedor"):
                 flash("Perfil inválido.", "danger")
             elif User.query.filter_by(username=username).first():
                 flash("Esse nome de usuário já existe.", "danger")
@@ -59,9 +60,9 @@ def users():
         elif action == "update_role":
             target = db.session.get(User, request.form.get("user_id", type=int))
             role = request.form.get("role")
-            if not target or role not in ("admin", "vendedor"):
+            if not target or role not in ("admin", "gerencia", "vendedor"):
                 flash("Usuário ou perfil inválido.", "danger")
-            elif target.id == current_user.id and role != "admin":
+            elif target.id == current_user.id and role not in ("admin", "gerencia"):
                 flash("Você não pode retirar seu próprio acesso administrativo.", "danger")
             else:
                 target.role = role
@@ -75,7 +76,7 @@ def users():
             elif target.id == current_user.id:
                 flash("Você não pode desativar sua própria conta.", "danger")
             else:
-                target.active = not target.active
+                target.active = False if target.is_operational else not target.active
                 db.session.commit()
                 flash("Situação da conta atualizada.", "success")
 
@@ -100,6 +101,9 @@ def users():
 @admin_required
 def edit_user(user_id):
     target = db.get_or_404(User, user_id)
+    if target.is_operational:
+        flash("Esta conta pertence ao antigo setor operacional e foi desativada. O registro histórico foi preservado.", "warning")
+        return redirect(url_for("admin.users"))
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         full_name = request.form.get("full_name", "").strip()
@@ -112,13 +116,13 @@ def edit_user(user_id):
         duplicate_cpf = User.query.filter(User.cpf == cpf, User.id != target.id).first() if cpf else None
         if not full_name or not username:
             flash("Nome completo e usuário de acesso são obrigatórios.", "danger")
-        elif role not in ("admin", "vendedor"):
+        elif role not in ("admin", "gerencia", "vendedor"):
             flash("Perfil inválido.", "danger")
         elif duplicate_username:
             flash("Esse nome de usuário já está sendo utilizado.", "danger")
         elif duplicate_cpf:
             flash("Esse CPF já está vinculado a outro usuário.", "danger")
-        elif target.id == current_user.id and role != "admin":
+        elif target.id == current_user.id and role not in ("admin", "gerencia"):
             flash("Você não pode retirar seu próprio acesso administrativo.", "danger")
         else:
             target.username = username
@@ -127,7 +131,7 @@ def edit_user(user_id):
             target.email = email
             target.cpf = cpf
             target.role = role
-            target.active = request.form.get("active") == "on"
+            target.active = request.form.get("active") == "on" and not target.is_operational
             if target.id == current_user.id:
                 target.active = True
             try:
@@ -145,7 +149,18 @@ def edit_user(user_id):
 def settings():
     if request.method == "POST":
         action = request.form.get("action")
-        if action == "save_commissions":
+        if action == "save_cycles":
+            try:
+                cycle_day = int(request.form.get("cycle_start_day", "1"))
+                if cycle_day < 1 or cycle_day > 31:
+                    raise ValueError
+                set_setting("cycle_start_day", cycle_day)
+                db.session.commit()
+                flash("Dia de início do ciclo financeiro atualizado.", "success")
+            except (ValueError, TypeError):
+                db.session.rollback()
+                flash("Informe um dia válido entre 1 e 31.", "danger")
+        elif action == "save_commissions":
             try:
                 rates = {
                     "ETU": Decimal(request.form.get("commission_etu", "0")),
@@ -202,7 +217,8 @@ def settings():
             "ETO": get_setting("commission_eto"),
             "ETN": get_setting("commission_etn"),
             "ETR": get_setting("commission_etr"),
-        }
+        },
+        cycle_start_day=get_setting("cycle_start_day") or "1",
     )
 
 

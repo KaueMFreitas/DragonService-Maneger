@@ -124,17 +124,18 @@
       let discounts = 0;
       serviceRows.querySelectorAll(".service-row").forEach(function (row) {
         const search = row.querySelector(".service-search");
-        const qty = row.querySelector('input[name="quantity[]"]');
+        const priceInput = row.querySelector('input[name="unit_price[]"]');
         const discount = row.querySelector('input[name="item_discount[]"]');
-        const price = numberValue({ value: search ? search.dataset.price : "0" });
-        const quantity = Math.max(1, Math.min(100, numberValue(qty)));
+        const courtesy = row.querySelector(".courtesy-toggle");
+        const price = numberValue(priceInput);
+        const quantity = Math.max(1, numberValue(row.querySelector('input[name="quantity[]"]')));
         const gross = price * quantity;
-        const rowDiscount = Math.max(0, Math.min(gross, numberValue(discount)));
+        const rowDiscount = courtesy && courtesy.checked ? gross : Math.max(0, Math.min(gross, numberValue(discount)));
         subtotal += gross;
         discounts += rowDiscount;
         const lineLabel = row.querySelector(".line-preview strong");
         if (lineLabel) lineLabel.textContent = formatBRL(Math.max(0, gross - rowDiscount));
-        if (discount) discount.max = gross.toFixed(2);
+        if (discount) { discount.max = gross.toFixed(2); discount.readOnly = !!(courtesy && courtesy.checked); if (courtesy && courtesy.checked) discount.value = gross.toFixed(2); }
       });
       const beforeGeneral = Math.max(0, subtotal - discounts);
       const globalDiscount = Math.max(0, Math.min(beforeGeneral, numberValue(globalDiscountInput)));
@@ -156,6 +157,7 @@
         search.dataset.price = initial.unit_price || "0";
         hiddenId.value = initial.service_id || "";
         itemId.value = initial.item_id || "";
+        row.querySelector('input[name="unit_price[]"]').value = initial.unit_price || 0;
         row.querySelector('input[name="quantity[]"]').value = initial.quantity || 1;
         row.querySelector('input[name="item_discount[]"]').value = initial.discount_amount || 0;
       }
@@ -173,8 +175,12 @@
             const response = await fetch(serviceApi + "?q=" + encodeURIComponent(term));
             const services = await response.json();
             showResults(results, services, function (service) {
+              if (String(hiddenId.value || "") !== String(service.id)) {
+                row.querySelector('input[name="quantity[]"]').value = 1;
+              }
               search.value = service.name;
               search.dataset.price = service.price;
+              row.querySelector('input[name="unit_price[]"]').value = service.price;
               selectedLabel = service.name;
               hiddenId.value = service.id;
               recalculate();
@@ -188,10 +194,24 @@
       search.addEventListener("blur", function () {
         window.setTimeout(function () { clearResults(results); }, 180);
       });
-      row.querySelectorAll('input[name="quantity[]"], input[name="item_discount[]"]').forEach(function (field) {
+      row.querySelectorAll('input[name="unit_price[]"], input[name="item_discount[]"]').forEach(function (field) {
         field.addEventListener("input", recalculate);
         field.addEventListener("change", recalculate);
       });
+      const courtesy = row.querySelector(".courtesy-toggle");
+      const courtesyValue = row.querySelector(".courtesy-value");
+      if (courtesy) {
+        courtesy.checked = !!(initial && initial.is_courtesy);
+        if (courtesyValue) courtesyValue.value = courtesy.checked ? "1" : "0";
+        courtesy.addEventListener("change", function () {
+          if (courtesyValue) courtesyValue.value = courtesy.checked ? "1" : "0";
+          const search = row.querySelector(".service-search");
+          const price = row.querySelector('input[name="unit_price[]"]');
+          const discount = row.querySelector('input[name="item_discount[]"]');
+          if (discount) discount.value = courtesy.checked ? (numberValue(price) * Math.max(1, numberValue(row.querySelector('input[name="quantity[]"]')))).toFixed(2) : "0";
+          recalculate();
+        });
+      }
     }
 
     function addRow(initial) {

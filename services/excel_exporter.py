@@ -26,7 +26,7 @@ def export_sales_xlsx(sales):
     headers = [
         "Pedido", "Situação", "Motivo do cancelamento", "Data do pedido",
         "Cliente", "Categoria", "CPF/CNPJ", "Telefone", "Veículo", "Cor",
-        "Placa", "Chassi", "Serviços", "Subtotal", "Descontos", "Total",
+        "Placa", "Chassi", "Serviços", "Subtotal", "Cortesias", "Descontos comerciais", "Descontos totais", "Total",
         "Recebido bruto", "Estornado", "Recebido líquido", "A receber",
         "Pagamento", "Forma", "Parcelas crédito", "Entrega prevista",
         "Entregue", "Vendedor", "Comissão (%)", "Comissão (R$)", "Comissão paga",
@@ -39,9 +39,12 @@ def export_sales_xlsx(sales):
 
     for sale in sales:
         services = "; ".join(
-            f"{item.service_name} x{item.quantity}" for item in sale.items
+            f"{item.service_name} x{item.quantity}" + (" — CORTESIA" if getattr(item, "is_courtesy", False) else "")
+            for item in sale.items
         )
-        discounts = (sale.item_discount_total or 0) + (sale.global_discount or 0)
+        courtesy_total = sum((Decimal(str(item.discount_amount or 0)) for item in sale.items if getattr(item, "is_courtesy", False)), Decimal("0.00"))
+        commercial_discounts = max(Decimal(str(sale.item_discount_total or 0)) - courtesy_total, Decimal("0.00")) + Decimal(str(sale.global_discount or 0))
+        discounts = courtesy_total + commercial_discounts
         gross_received = sum(
             (Decimal(str(payment.amount or 0)) for payment in sale.payments),
             Decimal("0.00"),
@@ -70,6 +73,8 @@ def export_sales_xlsx(sales):
             sale.vehicle.chassis or "",
             services,
             float(sale.subtotal),
+            float(courtesy_total),
+            float(commercial_discounts),
             float(discounts),
             float(sale.total),
             float(gross_received),
@@ -97,7 +102,7 @@ def export_sales_xlsx(sales):
             max(max_length + 2, 12), 38
         )
     currency_headers = {
-        "Subtotal", "Descontos", "Total", "Recebido bruto", "Estornado",
+        "Subtotal", "Cortesias", "Descontos comerciais", "Descontos totais", "Total", "Recebido bruto", "Estornado",
         "Recebido líquido", "A receber", "Comissão (R$)",
     }
     for row in sheet.iter_rows(min_row=2):
