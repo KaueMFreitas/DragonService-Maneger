@@ -7,7 +7,7 @@
     <p class="eyebrow">DETALHES DO PEDIDO</p>
     <h1>Pedido #{{ sale.id }}</h1>
     <p class="muted">Criado em {{ sale.created_at.strftime('%d/%m/%Y %H:%M') }} · Responsável: {{ sale.seller.display_name }}</p>
-    {% if sale.status == 'open' %}<span class="status status-pending">Em aberto</span>{% elif sale.status == 'cancelled' %}<span class="status status-cancelled">Cancelado</span>{% elif sale.delivered %}<span class="status status-active">Entregue</span>{% else %}<span class="status status-sold">Vendido</span>{% endif %}
+    {% if sale.status == 'open' %}<span class="status status-pending">Pedido criado</span>{% elif sale.status == 'cancelled' %}<span class="status status-cancelled">Cancelado</span>{% elif is_finalized %}<span class="status status-active">Finalizado</span>{% else %}<span class="status status-sold">Aberto</span>{% endif %}
   </div>
   <div class="header-actions">
     <a class="button button-secondary" href="{{ url_for('sales.pdf', sale_id=sale.id) }}">Baixar PDF</a>
@@ -48,31 +48,44 @@
 </section>
 
 {% if sale.status == 'open' and can_edit %}
-<section class="panel section-gap action-panel"><h2>Confirmar pedido</h2><p class="muted">Ao confirmar, o pedido passa a ser uma venda, entra nos indicadores financeiros e a comissão é calculada automaticamente.</p>
-  <form method="POST" action="{{ url_for('sales.confirm_sale', sale_id=sale.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="button button-primary" type="submit" onclick="return confirm('Confirmar este pedido como vendido?')">Confirmar como vendido</button></form>
+<section class="panel section-gap action-panel"><h2>Abrir pedido</h2><p class="muted">O pedido passará para acompanhamento. Depois, confirme o pagamento e a entrega para finalizar.</p>
+  <form method="POST" action="{{ url_for('sales.confirm_sale', sale_id=sale.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="button button-primary" type="submit" onclick="return confirm('Abrir este pedido para acompanhamento?')">Abrir pedido</button></form>
 </section>
 {% endif %}
 
-{% if sale.status == 'sold' %}
-<section class="panel section-gap">
-  <h2>Reabertura e ajustes</h2>
-  {% if pending_reopen %}
-    <p class="muted">Existe uma solicitação aguardando análise da gerência, enviada em {{ pending_reopen.requested_at.strftime('%d/%m/%Y %H:%M') }}.</p>
-  {% elif approved_reopen %}
-    <p class="field-help">Reabertura aprovada. O pedido permanece como Vendido e está liberado para uma única edição autorizada.</p>{% if approved_reopen.was_delivered %}<small class="field-help">A entrega havia sido confirmada antes da reabertura; essa informação permanece registrada no histórico.</small>{% endif %}
-    {% if can_edit %}<a class="button button-primary" href="{{ url_for('sales.edit_sale', sale_id=sale.id) }}">Realizar ajuste autorizado</a>{% endif %}
-  {% elif can_edit and not sale.commission_paid %}
-    <p class="muted">Para alterar serviços ou valores de uma venda confirmada, solicite autorização. A aprovação libera uma edição e mantém pagamentos e histórico.</p>
-    <form method="POST" action="{{ url_for('sales.request_reopen', sale_id=sale.id) }}" class="form-stack">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label>Motivo da reabertura *</label>
-      <textarea name="reason" rows="3" minlength="5" required placeholder="Explique o ajuste necessário"></textarea>
-      <button class="button button-secondary" type="submit">Solicitar reabertura</button>
-    </form>
-  {% elif sale.commission_paid %}
-    <p class="field-help">A comissão já foi paga. Os valores deste pedido estão bloqueados para preservar a baixa realizada.</p>
-  {% endif %}
-</section>
+{% if is_finalized or pending_reopen or approved_reopen or (sale.status == 'open' and sale.reopen_requests) %}
+<details class="details-box section-gap">
+  <summary>Reabertura</summary>
+  <div class="details-content">
+    {% if pending_reopen %}
+      <p class="muted">Existe uma solicitação aguardando análise da gerência, enviada em {{ pending_reopen.requested_at.strftime('%d/%m/%Y %H:%M') }}.</p>
+    {% elif approved_reopen %}
+      <p class="field-help">Reabertura aprovada. O pedido voltou para Pedido criado e está liberado para edição.</p>
+      {% if can_edit %}<a class="button button-primary" href="{{ url_for('sales.edit_sale', sale_id=sale.id) }}">Editar pedido</a>{% endif %}
+    {% elif is_finalized and can_edit and not sale.commission_paid %}
+      <p class="muted">A reabertura só está disponível após pagamento e entrega confirmados. O histórico financeiro e as confirmações anteriores serão preservados.</p>
+      {% if can_review_reopen %}
+      <form method="POST" action="{{ url_for('sales.reopen_directly', sale_id=sale.id) }}" class="form-stack compact-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Motivo da reabertura *</label>
+        <textarea name="reason" rows="3" minlength="5" required placeholder="Explique o motivo da reabertura"></textarea>
+        <button class="button button-primary" type="submit" onclick="return confirm('Reabrir este pedido?')">Reabrir pedido</button>
+      </form>
+      {% else %}
+      <form method="POST" action="{{ url_for('sales.request_reopen', sale_id=sale.id) }}" class="form-stack compact-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Motivo da reabertura *</label>
+        <textarea name="reason" rows="3" minlength="5" required placeholder="Explique o ajuste necessário"></textarea>
+        <button class="button button-secondary" type="submit">Solicitar permissão para reabrir</button>
+      </form>
+      {% endif %}
+    {% elif sale.status == 'open' and sale.reopen_requests %}
+      <p class="field-help">Este pedido foi reaberto. Ele está novamente na etapa Pedido criado; as confirmações de pagamento e entrega deverão ser realizadas outra vez.</p>
+    {% elif sale.commission_paid %}
+      <p class="field-help">A comissão já foi paga. Este pedido não pode receber ajustes de valor.</p>
+    {% endif %}
+  </div>
+</details>
 {% endif %}
 
 {% if sale.status == 'sold' %}
@@ -101,13 +114,19 @@
 <div class="content-grid two-col section-gap">
   <section class="panel">
     <h2>Pagamentos da venda</h2>
-    <p><span class="status {{ 'status-active' if financial.balance == 0 and sale.total > 0 else 'status-pending' }}">{{ 'Quitado' if financial.balance == 0 and sale.total > 0 else ('Parcial' if financial.net_received > 0 else 'A receber') }}</span></p>
+    <p><span class="status {{ 'status-active' if sale.payment_confirmed else 'status-pending' }}">{{ 'Pagamento confirmado' if sale.payment_confirmed else ('Aguardando confirmação do pagamento' if financial.balance == 0 else ('Parcial' if financial.net_received > 0 else 'A receber')) }}</span></p>
     <div class="summary-lines">
       <div><span>Total recebido</span><strong>{{ financial.gross_paid|brl }}</strong></div>
       <div><span>Total estornado</span><strong>{{ financial.refunded|brl }}</strong></div>
       <div><span>Recebido líquido</span><strong>{{ financial.net_received|brl }}</strong></div>
       <div class="summary-total"><span>Saldo a receber</span><strong>{{ financial.balance|brl }}</strong></div>
     </div>
+    {% if can_edit and financial.balance == 0 and not sale.payment_confirmed %}
+    <form method="POST" action="{{ url_for('sales.confirm_payment', sale_id=sale.id) }}" class="section-gap">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="button button-primary" type="submit" onclick="return confirm('Confirmar que o pedido está integralmente pago?')">Confirmar pagamento</button>
+    </form>
+    {% endif %}
     {% if can_edit and financial.balance > 0 %}
     <form method="POST" action="{{ url_for('sales.update_payment', sale_id=sale.id) }}" class="form-stack compact-form section-gap">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -130,6 +149,9 @@
 </div>
 {% endif %}
 
+<details class="details-box section-gap">
+  <summary>Histórico</summary>
+  <div class="details-content">
 {% if sale.commission_history %}
 <section class="panel section-gap">
   <div class="section-heading"><div><p class="eyebrow">RASTREABILIDADE</p><h2>Histórico de ajustes de comissão</h2></div></div>
@@ -163,9 +185,14 @@
   {% endif %}
 </section>
 {% endif %}
+  </div>
+</details>
 
 {% if current_user.is_admin and sale.status != 'cancelled' and not sale.commission_paid %}
-<section class="panel section-gap transfer-owner-panel">
+<details class="details-box section-gap">
+  <summary>Transferir responsável</summary>
+  <div class="details-content">
+<section class="panel transfer-owner-panel">
   <div class="transfer-owner-heading">
     <span class="transfer-owner-icon" aria-hidden="true">↔</span>
     <div>
@@ -195,6 +222,8 @@
     </button>
   </form>
 </section>
+  </div>
+</details>
 {% endif %}
 
 {% if can_edit and sale.status != 'cancelled' and not sale.delivered and (sale.payment_status != 'paid' or current_user.is_admin) %}
