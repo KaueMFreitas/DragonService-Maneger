@@ -241,6 +241,7 @@ def index():
                 and order.payment_confirmed
                 and not order.commission_paid
                 and money(order.commission_amount) > 0
+                and not CommissionPaymentItem.query.filter_by(sale_id=order.id).first()
             )
             if eligible:
                 etr_notifications.append(notification)
@@ -391,7 +392,17 @@ def mark_etr_commission_paid(sale_id):
         return redirect(url_for("finance.index"))
 
     if CommissionPaymentItem.query.filter_by(sale_id=order.id).first():
-        flash("Este pedido já possui registro de quitação no histórico. Verifique os dados antes de continuar.", "danger")
+        OperationalNotification.query.filter(
+            OperationalNotification.sale_id == order.id,
+            OperationalNotification.kind == "etr_commission_pending",
+            OperationalNotification.resolved_at.is_(None),
+        ).update({"resolved_at": datetime.utcnow()}, synchronize_session=False)
+        db.session.commit()
+        flash(
+            "Este pedido já possui registro de quitação no histórico. "
+            "O lembrete foi encerrado e nenhum novo pagamento foi criado.",
+            "warning",
+        )
         return redirect(url_for("finance.index"))
 
     amount = money(order.commission_amount)
