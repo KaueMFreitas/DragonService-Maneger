@@ -315,6 +315,51 @@ def migrate_courtesy_schema():
     print(f"Backup anterior à migração de cortesias criado em: {backup_path}")
 
 
+def migrate_payment_cycle_schema():
+    """Separa os lançamentos de cada reabertura sem apagar o histórico financeiro."""
+    inspector = inspect(db.engine)
+    tables = set(inspector.get_table_names())
+    if "sale" not in tables:
+        return
+
+    sale_columns = {column["name"] for column in inspector.get_columns("sale")}
+    payment_columns = (
+        {column["name"] for column in inspector.get_columns("sale_payment")}
+        if "sale_payment" in tables else set()
+    )
+    refund_columns = (
+        {column["name"] for column in inspector.get_columns("sale_refund")}
+        if "sale_refund" in tables else set()
+    )
+    sale_cycle_added = "payment_cycle" not in sale_columns
+    with db.engine.begin() as connection:
+        if sale_cycle_added:
+            connection.execute(text(
+                "ALTER TABLE sale ADD COLUMN payment_cycle INTEGER NOT NULL DEFAULT 1"
+            ))
+            if "sale_reopen_request" in tables:
+                connection.execute(text("""
+                    UPDATE sale
+                    SET payment_cycle = 1 + (
+                        SELECT COUNT(*) FROM sale_reopen_request
+                        WHERE sale_reopen_request.sale_id=sale.id
+                          AND sale_reopen_request.status='approved'
+                    )
+                    WHERE id IN (
+                        SELECT sale_id FROM sale_reopen_request
+                        WHERE status='approved'
+                    )
+                """))
+        if "sale_payment" in tables and "payment_cycle" not in payment_columns:
+            connection.execute(text(
+                "ALTER TABLE sale_payment ADD COLUMN payment_cycle INTEGER NOT NULL DEFAULT 1"
+            ))
+        if "sale_refund" in tables and "payment_cycle" not in refund_columns:
+            connection.execute(text(
+                "ALTER TABLE sale_refund ADD COLUMN payment_cycle INTEGER NOT NULL DEFAULT 1"
+            ))
+
+
 def migrate_financial_ledger():
     """Cria lançamentos iniciais e converte categorias antigas sem duplicar dados."""
     inspector = inspect(db.engine)
@@ -540,6 +585,7 @@ def create_app():
         migrate_operational_schema()
         migrate_courtesy_schema()
         migrate_financial_ledger()
+        migrate_payment_cycle_schema()
         # Índice parcial: CPF é opcional, mas não pode ser repetido quando informado.
         with db.engine.begin() as connection:
             connection.execute(text(
