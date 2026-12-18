@@ -92,7 +92,7 @@ def _initial_form_context(order=None, form_data=None):
         initial_items = []
 
     defaults = {
-        "customer_type": order.customer_type if order else "ETR",
+        "customer_type": order.customer_type if order else "",
         "purchase_date": order.purchase_date.isoformat() if order else date.today().isoformat(),
         "delivery_date": order.delivery_date.isoformat() if order and order.delivery_date else "",
         "global_discount": str(order.global_discount if order else "0"),
@@ -221,7 +221,7 @@ def _save_order_from_form(order=None, commit=True):
     if not customer or not vehicle or vehicle.customer_id != customer.id:
         raise ValueError("Selecione um veículo pertencente ao cliente escolhido.")
 
-    customer_type = request.form.get("customer_type", "ETR")
+    customer_type = request.form.get("customer_type", "")
     if customer_type not in ("ETU", "ETO", "ETN", "ETR"):
         raise ValueError("Selecione uma categoria válida: ETU, ETO, ETN ou ETR.")
 
