@@ -35,6 +35,7 @@ class Sale(db.Model):
     commission_amount = db.Column(db.Numeric(12, 2), nullable=False, default=0)
     commission_paid = db.Column(db.Boolean, nullable=False, default=False)
     commission_paid_at = db.Column(db.DateTime, nullable=True)
+    commission_earned_at = db.Column(db.DateTime, nullable=True, index=True)
     notes = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
