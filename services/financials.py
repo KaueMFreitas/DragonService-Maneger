@@ -76,6 +76,18 @@ def refresh_sale_financial_state(sale):
     return amounts
 
 
+
+def start_new_payment_cycle(sale):
+    """Abre um novo ciclo de pagamento sem alterar lançamentos anteriores."""
+    sale.payment_cycle = (getattr(sale, "payment_cycle", 1) or 1) + 1
+    sale.payment_confirmed = False
+    sale.payment_status = "pending"
+    sale.payment_method = None
+    sale.credit_installments = None
+    sale.paid_at = None
+    sale.commission_amount = Decimal("0.00")
+
+
 def build_monthly_chart_data(seller_id=None, month_count=6):
     """Séries mensais de vendas confirmadas, recebimentos e estornos."""
     today = date.today()
