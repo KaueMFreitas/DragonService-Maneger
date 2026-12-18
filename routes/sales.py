@@ -789,6 +789,15 @@ def reopen_directly(sale_id):
             applied_at=now, was_delivered=bool(order.delivered),
             was_payment_confirmed=bool(order.payment_confirmed),
         ))
+        if money(order.commission_amount) > 0:
+            db.session.add(SaleCommissionHistory(
+                sale_id=order.id, created_by_id=current_user.id,
+                reason="Reabertura: comissão aguardando nova confirmação de pagamento.",
+                commission_rate=money(order.commission_rate),
+                previous_total=money(order.total), new_total=money(order.total),
+                previous_amount=money(order.commission_amount), new_amount=Decimal("0.00"),
+            ))
+        order.commission_amount = Decimal("0.00")
         order.status = "open"
         order.delivered = False
         order.payment_confirmed = False
@@ -824,6 +833,15 @@ def decide_reopen(request_id):
         if decision == "approve":
             reopen.was_delivered = bool(order.delivered)
             reopen.was_payment_confirmed = bool(order.payment_confirmed)
+            if money(order.commission_amount) > 0:
+                db.session.add(SaleCommissionHistory(
+                    sale_id=order.id, created_by_id=current_user.id,
+                    reason="Reabertura: comissão aguardando nova confirmação de pagamento.",
+                    commission_rate=money(order.commission_rate),
+                    previous_total=money(order.total), new_total=money(order.total),
+                    previous_amount=money(order.commission_amount), new_amount=Decimal("0.00"),
+                ))
+            order.commission_amount = Decimal("0.00")
             order.status = "open"
             order.delivered = False
             order.payment_confirmed = False
