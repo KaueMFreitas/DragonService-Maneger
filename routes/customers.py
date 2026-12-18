@@ -68,7 +68,7 @@ def list_customers():
         if search_id.isdigit():
             query = query.filter(Customer.id == int(search_id))
         else:
-            query = query.filter(db.false())
+            query = query.filter((Customer.id == -1))
 
     if search_name:
         query = query.filter(Customer.full_name.ilike(f"%{search_name}%"))
@@ -85,7 +85,7 @@ def list_customers():
         query = query.filter(
             or_(
                 Customer.phone.ilike(f"%{search_phone}%"),
-                phone_digits.ilike(f"%{clean_phone}%") if clean_phone else db.false(),
+                phone_digits.ilike(f"%{clean_phone}%") if clean_phone else (Customer.id == -1),
             )
         )
 
