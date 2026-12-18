@@ -221,12 +221,12 @@ def index():
     sales_offset = (sales_page - 1) * sales_per_page
     recent_sales = sales[sales_offset:sales_offset + sales_per_page]
 
-    etr_notification_sellers = {}
+    etr_notification_sales = {}
     if etr_notifications:
         etr_sale_ids = [n.sale_id for n in etr_notifications if n.sale_id]
         if etr_sale_ids:
-            etr_notification_sellers = {
-                sale.id: sale.seller
+            etr_notification_sales = {
+                sale.id: sale
                 for sale in Sale.query.filter(Sale.id.in_(etr_sale_ids)).all()
             }
 
@@ -249,7 +249,7 @@ def index():
         commission_history=commission_history, history_month=history_month,
         history_year=history_year, history_page=history_page, history_pages=history_pages,
         history_count=history_count, etr_notifications=etr_notifications,
-        etr_notification_sellers=etr_notification_sellers,
+        etr_notification_sales=etr_notification_sales,
         commission_acquired=commission_acquired,
         commission_paid=commission_paid,
         commission_pending=commission_pending,
