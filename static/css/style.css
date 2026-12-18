@@ -758,3 +758,24 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .order-services-cell { max-width:300px; min-width:150px; white-space:normal; overflow-wrap:anywhere; line-height:1.5; }
 .more-services { display:inline-block; margin-left:4px; color:var(--orange-light); font-size:10px; font-weight:800; white-space:nowrap; }
 @media (max-width:599px) { .order-bottom-controls { display:grid; grid-template-columns:1fr; } .order-bottom-controls .button { width:100%; } }
+
+/* Paginação da listagem de pedidos */
+.orders-pagination { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:7px; margin:22px 0 8px; }
+.pagination-link { display:inline-flex; min-width:36px; min-height:36px; align-items:center; justify-content:center; padding:7px 11px; border:1px solid var(--border); border-radius:9px; color:var(--text); text-decoration:none; font-size:13px; font-weight:650; background:var(--surface); }
+.pagination-link:hover { border-color:var(--orange-light); }
+.pagination-link.is-current { color:#fff; background:var(--orange); border-color:var(--orange); }
+.pagination-link.is-disabled { opacity:.4; pointer-events:none; }
+.pagination-ellipsis { color:var(--muted); padding:0 3px; }
+.pagination-summary { text-align:center; color:var(--muted); font-size:12px; margin:0 0 14px; }
+/* Motivo de reabertura em caixa modal, sem alargar a tabela */
+.reopen-reason-dialog { width:min(560px, calc(100vw - 32px)); max-width:calc(100vw - 32px); max-height:min(80vh, 720px); border:1px solid var(--border); border-radius:16px; padding:22px; color:var(--text); background:var(--surface); box-shadow:0 22px 70px rgba(0,0,0,.28); }
+.reopen-reason-dialog::backdrop { background:rgba(8,12,20,.68); backdrop-filter:blur(3px); }
+.reopen-reason-dialog-header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:16px; }
+.reopen-reason-dialog-header h3 { margin:0; }
+.dialog-close { border:0; background:var(--surface-muted); color:var(--text); border-radius:9px; width:34px; height:34px; font-size:23px; line-height:1; cursor:pointer; }
+.reopen-reason-text { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.65; padding:14px; border-radius:10px; background:var(--surface-muted); }
+.reopen-decision-note { margin-top:16px; padding:12px 14px; border-left:3px solid var(--orange); background:var(--surface-muted); border-radius:8px; }
+.reopen-decision-note p { margin:6px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.reopen-reason-meta { display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:16px; color:var(--muted); font-size:12px; }
+.dialog-footer { display:flex; justify-content:flex-end; margin-top:20px; }
+@media (max-width:600px) { .orders-pagination { gap:5px; } .pagination-link { min-width:32px; min-height:34px; padding:6px 8px; font-size:12px; } .reopen-reason-dialog { padding:17px; } }

@@ -318,7 +318,15 @@ def list_sales():
     if seller_filter.isdigit():
         query = query.filter(Sale.seller_id == int(seller_filter))
 
-    sales = query.order_by(Sale.created_at.desc(), Sale.id.desc()).limit(500).all()
+    page = max(request.args.get("page", 1, type=int) or 1, 1)
+    pagination = query.order_by(Sale.created_at.desc(), Sale.id.desc()).paginate(
+        page=page, per_page=20, error_out=False
+    )
+    if pagination.pages and page > pagination.pages:
+        pagination = query.order_by(Sale.created_at.desc(), Sale.id.desc()).paginate(
+            page=pagination.pages, per_page=20, error_out=False
+        )
+    sales = pagination.items
     sellers = User.query.filter_by(role="vendedor").order_by(User.full_name, User.username).all()
     count_query = Sale.query
     if not current_user.is_admin:
@@ -345,6 +353,7 @@ def list_sales():
         "sales.html", sales=sales, search=search,
         status_filter=status_filter, seller_filter=seller_filter,
         sellers=sellers, counts=counts, pending_reopen_count=pending_reopen_count,
+        pagination=pagination,
         category_filter=category_filter,
         customer_categories=[
             ("ETU", "Estética de Usados"), ("ETO", "Estética da Oficina"),

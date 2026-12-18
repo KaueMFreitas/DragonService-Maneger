@@ -171,7 +171,22 @@
       <tr>
         <td>{{ reopen.requested_at.strftime('%d/%m/%Y %H:%M') if reopen.requested_at else '—' }}</td>
         <td>{{ reopen.requested_by.display_name if reopen.requested_by else 'Sistema' }}</td>
-        <td>{{ reopen.reason }}</td>
+        <td>
+          <button type="button" class="table-action reopen-reason-trigger" data-open-dialog="reopen-reason-{{ reopen.id }}">Ver solicitação</button>
+          <dialog class="reopen-reason-dialog" id="reopen-reason-{{ reopen.id }}">
+            <div class="reopen-reason-dialog-header">
+              <div><p class="eyebrow">REABERTURA · PEDIDO #{{ sale.id }}</p><h3>Motivo da solicitação</h3></div>
+              <button type="button" class="dialog-close" data-close-dialog aria-label="Fechar">×</button>
+            </div>
+            <div class="reopen-reason-text">{{ reopen.reason }}</div>
+            {% if reopen.decision_note %}<div class="reopen-decision-note"><strong>Observação da decisão</strong><p>{{ reopen.decision_note }}</p></div>{% endif %}
+            <div class="reopen-reason-meta">
+              <span>Entrega anterior: {{ 'Confirmada' if reopen.was_delivered else 'Não confirmada' }}</span>
+              <span>Pagamento anterior: {{ 'Confirmado' if reopen.was_payment_confirmed else 'Não confirmado' }}</span>
+            </div>
+            <div class="dialog-footer"><button type="button" class="button button-secondary" data-close-dialog>Fechar</button></div>
+          </dialog>
+        </td>
         <td>{% if reopen.was_delivered %}Entrega confirmada{% endif %}{% if reopen.was_payment_confirmed %}{% if reopen.was_delivered %} · {% endif %}Pagamento confirmado{% endif %}{% if not reopen.was_delivered and not reopen.was_payment_confirmed %}—{% endif %}</td>
         <td>{% if reopen.status == 'pending' %}Pendente{% elif reopen.status == 'approved' %}Aprovada{% else %}Recusada{% endif %}</td>
         <td>{{ reopen.reviewed_by.display_name if reopen.reviewed_by else '—' }}</td>
@@ -295,5 +310,23 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   });
 });
+
+  document.querySelectorAll("[data-open-dialog]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const dialog = document.getElementById(button.dataset.openDialog);
+      if (dialog && typeof dialog.showModal === "function") dialog.showModal();
+    });
+  });
+  document.querySelectorAll("[data-close-dialog]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const dialog = button.closest("dialog");
+      if (dialog) dialog.close();
+    });
+  });
+  document.querySelectorAll(".reopen-reason-dialog").forEach(function (dialog) {
+    dialog.addEventListener("click", function (event) {
+      if (event.target === dialog) dialog.close();
+    });
+  });
 </script>
 {% endblock %}
