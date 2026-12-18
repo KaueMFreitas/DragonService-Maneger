@@ -96,15 +96,33 @@
   <form method="POST" action="{{ url_for('finance.mark_commissions_paid') }}" id="commission-payment-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="table-wrap"><table class="data-table">
-      <thead><tr><th>Selecionar</th><th>Funcionário</th><th>Comissões pendentes</th><th>Total a receber</th></tr></thead>
+      <thead><tr><th>Selecionar</th><th>Funcionário</th><th>Comissões pendentes</th><th>Total a receber</th><th>Pedidos</th></tr></thead>
       <tbody>
       {% for item in commission_employees %}
       <tr>
         <td><label class="commission-select-control"><input type="radio" name="employee_id" value="{{ item.seller.id }}" data-amount="{{ item.amount }}" data-count="{{ item.count }}" aria-label="Selecionar {{ item.seller.display_name }}"><span>Selecionar</span></label></td>
         <td><strong>{{ item.seller.display_name }}</strong></td>
         <td>{{ item.count }}</td><td><strong>{{ item.amount|brl }}</strong></td>
+        <td>
+          <button class="button button-secondary button-small history-orders-trigger" type="button" data-dialog-target="pending-commission-orders-{{ item.seller.id }}">Ver pedidos ({{ item.count }})</button>
+          <dialog class="finance-orders-dialog" id="pending-commission-orders-{{ item.seller.id }}">
+            <div class="finance-dialog-header"><div><p class="eyebrow">COMISSÕES PENDENTES</p><h3>Pedidos de {{ item.seller.display_name }}</h3><small>{{ item.count }} pedido(s) · Total de comissão: {{ item.amount|brl }}</small></div><button type="button" class="button button-secondary button-small" data-dialog-close>Fechar</button></div>
+            <div class="finance-dialog-orders">
+              {% for order in item.orders %}
+              <div class="finance-dialog-order">
+                <div>
+                  <strong>Pedido #{{ order.id }} · {{ order.customer.full_name }}</strong>
+                  <small>{{ order.vehicle.model }} · Placa: {{ order.vehicle.plate or 'Não informada' }}</small>
+                  <small>Comissão pendente: {{ order.commission_amount|brl }}</small>
+                </div>
+                <a class="button button-primary button-small" href="{{ url_for('sales.detail', sale_id=order.id) }}">Ver pedido</a>
+              </div>
+              {% endfor %}
+            </div>
+          </dialog>
+        </td>
       </tr>
-      {% else %}<tr><td colspan="4" class="empty-cell">Nenhum funcionário possui comissões pendentes.</td></tr>{% endfor %}
+      {% else %}<tr><td colspan="5" class="empty-cell">Nenhum funcionário possui comissões pendentes.</td></tr>{% endfor %}
       </tbody>
     </table></div>
     <div class="commission-selection-summary section-gap">
