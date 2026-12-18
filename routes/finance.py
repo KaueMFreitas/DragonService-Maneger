@@ -166,8 +166,12 @@ def index():
         request.args.get("history_month"), request.args.get("history_year")
     )
     history_page = max(request.args.get("history_page", 1, type=int) or 1, 1)
+    history_type = request.args.get("history_type", "all").lower()
+    if history_type not in ("all", "etr"):
+        history_type = "all"
     history_per_page = 10
     history_count = 0
+    commission_history_rows = []
     history_pages = 1
     etr_notifications = []
     if current_user.is_admin:
@@ -199,12 +203,27 @@ def index():
         )
         if selected_seller_id:
             history_query = history_query.filter(CommissionPayment.employee_id == selected_seller_id)
+        if history_type == "etr":
+            history_query = history_query.join(
+                CommissionPaymentItem, CommissionPaymentItem.payment_id == CommissionPayment.id
+            ).join(Sale, Sale.id == CommissionPaymentItem.sale_id).filter(
+                Sale.customer_type == "ETR"
+            ).distinct()
         history_count = history_query.count()
         history_pages = max((history_count + history_per_page - 1) // history_per_page, 1)
         history_page = min(history_page, history_pages)
         commission_history = history_query.order_by(
             CommissionPayment.paid_at.desc(), CommissionPayment.id.desc()
         ).offset((history_page - 1) * history_per_page).limit(history_per_page).all()
+        for payment in commission_history:
+            items = list(payment.items)
+            if history_type == "etr":
+                items = [item for item in items if item.sale and item.sale.customer_type == "ETR"]
+            commission_history_rows.append({
+                "payment": payment,
+                "items": items,
+                "amount": sum((money(item.amount) for item in items), Decimal("0.00")),
+            })
         notification_query = OperationalNotification.query.filter(
             OperationalNotification.recipient_id == current_user.id,
             OperationalNotification.kind == "etr_commission_pending",
@@ -248,7 +267,9 @@ def index():
         seller_options=seller_options, commission_employees=commission_employees,
         commission_history=commission_history, history_month=history_month,
         history_year=history_year, history_page=history_page, history_pages=history_pages,
-        history_count=history_count, etr_notifications=etr_notifications,
+        history_count=history_count, history_type=history_type,
+        commission_history_rows=commission_history_rows,
+        etr_notifications=etr_notifications,
         etr_notification_sales=etr_notification_sales,
         commission_acquired=commission_acquired,
         commission_paid=commission_paid,
