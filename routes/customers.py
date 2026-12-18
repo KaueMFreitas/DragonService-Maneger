@@ -58,33 +58,55 @@ def validate_vehicle(form, vehicle_id=None):
 @bp.route("/")
 @login_required
 def list_customers():
-    search = request.args.get("q", "").strip()
+    search_id = request.args.get("id", "").strip()
+    search_name = request.args.get("name", "").strip()
+    search_phone = request.args.get("phone", "").strip()
+    search_document = request.args.get("document", "").strip()
     query = Customer.query
-    if search:
-        clean = normalize_document(search)
-        term = f"%{search}%"
-        search_filters = [
-            Customer.full_name.ilike(term),
-            Customer.phone.ilike(term),
-            Customer.email.ilike(term),
-        ]
-        # Só consulta documento quando há dígitos. Antes, uma busca por nome
-        # gerava LIKE '%%' e fazia o filtro retornar praticamente todos os clientes.
-        if clean:
-            search_filters.append(Customer.document.ilike(f"%{clean}%"))
-            phone_digits = func.replace(
-                func.replace(
-                    func.replace(func.replace(Customer.phone, "(", ""), ")", ""),
-                    "-", "",
-                ),
-                " ", "",
+
+    if search_id:
+        if search_id.isdigit():
+            query = query.filter(Customer.id == int(search_id))
+        else:
+            query = query.filter(db.false())
+
+    if search_name:
+        query = query.filter(Customer.full_name.ilike(f"%{search_name}%"))
+
+    if search_phone:
+        phone_digits = func.replace(
+            func.replace(
+                func.replace(func.replace(Customer.phone, "(", ""), ")", ""),
+                "-", "",
+            ),
+            " ", "",
+        )
+        clean_phone = normalize_document(search_phone)
+        query = query.filter(
+            or_(
+                Customer.phone.ilike(f"%{search_phone}%"),
+                phone_digits.ilike(f"%{clean_phone}%") if clean_phone else db.false(),
             )
-            search_filters.append(phone_digits.ilike(f"%{clean}%"))
-        if search.isdigit():
-            search_filters.append(Customer.id == int(search))
-        query = query.filter(or_(*search_filters))
+        )
+
+    if search_document:
+        clean_document = normalize_document(search_document)
+        if clean_document:
+            query = query.filter(Customer.document.ilike(f"%{clean_document}%"))
+        else:
+            query = query.filter(Customer.document.ilike(f"%{search_document}%"))
+
     customers = query.order_by(Customer.full_name.asc()).all()
-    return render_template("customers.html", customers=customers, search=search)
+    has_search = any((search_id, search_name, search_phone, search_document))
+    return render_template(
+        "customers.html",
+        customers=customers,
+        search_id=search_id,
+        search_name=search_name,
+        search_phone=search_phone,
+        search_document=search_document,
+        has_search=has_search,
+    )
 
 
 @bp.route("/novo", methods=["GET", "POST"])
