@@ -21,7 +21,7 @@
 
 <section class="panel section-gap finance-section finance-commissions">
   <div class="section-heading">
-    <div><p class="eyebrow">COMISSÕES</p><h2>{{ 'Financeiro de comissões' if current_user.is_admin else 'Meu resumo de comissões' }}</h2>
+    <div><p class="eyebrow">COLABORADORES</p><h2>Resumo do colaborador</h2>
     <p class="muted">Competência considera quando a comissão foi adquirida. Data de pagamento considera quando a quitação foi registrada.</p></div>
   </div>
   <form method="GET" class="form-grid compact-form">
@@ -57,6 +57,14 @@
     <article class="metric-card"><span>Total de comissões pendentes</span><strong>{{ commission_pending|brl }}</strong></article>
     {% if current_user.is_admin %}<article class="metric-card"><span>Funcionários com comissão</span><strong>{{ employee_count }}</strong></article>{% endif %}
   </section>
+  <div class="table-wrap section-gap"><table class="data-table">
+    <thead><tr><th>Colaborador</th><th>Pedido</th><th>Data de aquisição</th><th>Data do pagamento</th><th>Comissão</th><th>Situação</th></tr></thead>
+    <tbody>
+    {% for order in commission_summary_rows %}
+      <tr><td>{{ order.seller.display_name if order.seller else '—' }}</td><td><a class="table-action" href="{{ url_for('sales.detail', sale_id=order.id) }}">#{{ order.id }}</a></td><td>{{ (order.commission_earned_at or order.sold_at or order.created_at)|datetime_br }}</td><td>{{ order.commission_paid_at|datetime_br if order.commission_paid else '—' }}</td><td><strong>{{ order.commission_amount|brl }}</strong></td><td>{% if order.commission_paid %}<span class="status status-active">Paga</span>{% else %}<span class="status status-pending">Pendente</span>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="6" class="empty-cell">Nenhuma comissão encontrada no período selecionado.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
   {% if not current_user.is_admin %}
   <p class="field-help">Este resumo apresenta somente suas próprias comissões. Os detalhes de movimentações e pagamentos de outros funcionários não ficam disponíveis nesta conta.</p>
   {% endif %}

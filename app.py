@@ -255,6 +255,40 @@ def migrate_legacy_database():
             ))
 
 
+
+def migrate_sale_responsible_schema():
+    """Cria o responsável atual do pedido sem alterar vendedor ou comissões históricas."""
+    inspector = inspect(db.engine)
+    if "sale" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("sale")}
+    if "responsible_id" in columns:
+        return
+
+    if db.engine.dialect.name == "sqlite" and db.engine.url.database not in (None, "", ":memory:"):
+        database_path = Path(db.engine.url.database)
+        backup_dir = database_path.parent / "backups"
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.utcnow().strftime("%Y%m%dT%H%M%S%fZ")
+        backup_path = backup_dir / f"pre-sale-responsible-{stamp}.db"
+        source = sqlite3.connect(str(database_path))
+        destination = sqlite3.connect(str(backup_path))
+        try:
+            source.backup(destination)
+            destination.commit()
+        finally:
+            destination.close()
+            source.close()
+        print(f"Backup anterior à separação de responsável criado em: {backup_path}")
+
+    with db.engine.begin() as connection:
+        connection.execute(text("ALTER TABLE sale ADD COLUMN responsible_id INTEGER"))
+        connection.execute(text("UPDATE sale SET responsible_id=seller_id WHERE responsible_id IS NULL"))
+        connection.execute(text(
+            "CREATE INDEX IF NOT EXISTS ix_sale_responsible_id ON sale(responsible_id)"
+        ))
+
+
 def migrate_operational_schema():
     """Adiciona vínculo ao catálogo preservando uma cópia do banco antes da alteração."""
     inspector = inspect(db.engine)
@@ -644,8 +678,10 @@ def create_app():
         if current_user.is_authenticated:
             unread_reopen_notification_count = OperationalNotification.query.filter(
                 OperationalNotification.recipient_id == current_user.id,
-                OperationalNotification.kind.in_(("reopen_approved", "reopen_requested")),
-                OperationalNotification.read_at.is_(None),
+                or_(
+                    and_(OperationalNotification.kind.in_(("reopen_approved", "reopen_requested")), OperationalNotification.read_at.is_(None)),
+                    and_(OperationalNotification.kind == "responsibility_requested", OperationalNotification.resolved_at.is_(None)),
+                ),
             ).count()
             unresolved_etr_commission_notification_count = OperationalNotification.query.filter(
                 OperationalNotification.recipient_id == current_user.id,
@@ -703,6 +739,7 @@ def create_app():
     with app.app_context():
         migrate_legacy_database()
         db.create_all()
+        migrate_sale_responsible_schema()
         migrate_operational_schema()
         migrate_courtesy_schema()
         migrate_financial_ledger()

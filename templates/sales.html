@@ -13,7 +13,7 @@
     <a class="reopen-approved-item" href="{{ url_for('sales.open_notification', notification_id=notification.id) }}">
       <span class="notification-dot" aria-hidden="true"></span>
       <span><strong>{{ notification.title }}</strong><small>{{ notification.message }}</small><small>{{ notification.created_at.strftime('%d/%m/%Y %H:%M') }}</small></span>
-      <span class="notification-open">{{ 'Analisar solicitação →' if notification.kind == 'reopen_requested' else 'Ver pedido →' }}</span>
+      <span class="notification-open">{{ 'Analisar solicitação →' if notification.kind in ('reopen_requested', 'responsibility_requested') else 'Ver pedido →' }}</span>
     </a>
     {% endfor %}
   </div>
@@ -41,7 +41,7 @@
       <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Todos</option>
     </select></div>
     <div class="field"><label for="category-filter">Categoria</label><select id="category-filter" name="category"><option value="">Todas as categorias</option>{% for code, label in customer_categories %}<option value="{{ code }}" {% if category_filter == code %}selected{% endif %}>{{ code }} — {{ label }}</option>{% endfor %}</select></div>
-    <div class="field seller-filter-field"><label for="seller-filter">Vendedor responsável</label><select id="seller-filter" name="seller"><option value="">Todos os vendedores</option>{% for seller in sellers %}<option value="{{ seller.id }}" {% if seller_filter == seller.id|string %}selected{% endif %}>{{ seller.display_name }}</option>{% endfor %}</select></div>
+    <div class="field seller-filter-field"><label for="seller-filter">Responsável pelo pedido</label><select id="seller-filter" name="seller"><option value="">Todos os vendedores</option>{% for seller in sellers %}<option value="{{ seller.id }}" {% if seller_filter == seller.id|string %}selected{% endif %}>{{ seller.display_name }}</option>{% endfor %}</select></div>
     <div class="filter-actions">
       <button class="button button-secondary filter-submit" type="submit">Procurar</button>
       <a class="button button-quiet filter-submit" href="{{ url_for('sales.list_sales') }}">Limpar</a>
@@ -52,13 +52,13 @@
   {% for sale in sales %}
     <tr>
       <td><strong>#{{ sale.id }}</strong></td>
-      <td><strong>{{ sale.customer.full_name }}</strong><small class="table-sub">Resp.: {{ sale.seller.display_name }}</small></td>
+      <td><strong>{{ sale.customer.full_name }}</strong><small class="table-sub">Resp.: {{ sale.responsible.display_name if sale.responsible else sale.seller.display_name }}</small></td>
       <td>{{ sale.vehicle.model }}<small class="table-sub">{{ sale.vehicle.plate or sale.vehicle.chassis or 'Sem identificação' }}</small></td>
       <td>{{ sale.purchase_date|date_br }}</td>
       <td>{{ sale.customer_type }}</td>
       <td class="order-services-cell">
-{% for item in sale.items[:3] %}{% if not loop.first %} · {% endif %}{{ item.service_name }}{% endfor %}
-{% if sale.items|length > 3 %}<span class="more-services">+{{ sale.items|length - 3 }} serviços</span>{% endif %}
+{% for item in sale.items[:2] %}{% if not loop.first %} · {% endif %}{{ item.service_name }}{% endfor %}
+{% if sale.items|length > 2 %}<details class="more-services"><summary>+{{ sale.items|length - 2 }} serviços</summary><span>{% for item in sale.items[2:] %}{% if not loop.first %} · {% endif %}{{ item.service_name }}{% endfor %}</span></details>{% endif %}
 </td>
       <td>{{ sale.total|brl }}</td>
       <td>
@@ -67,7 +67,7 @@
         {% elif sale.delivered and sale.payment_confirmed %}<span class="status status-active">Finalizado</span>
         {% else %}<span class="status status-sold">Aberto</span>{% endif %}
       </td>
-      <td class="order-actions"><a class="table-action" href="{{ url_for('sales.detail', sale_id=sale.id) }}">Visualizar pedido</a>{% if current_user.is_admin or sale.seller_id == current_user.id %}{% if sale.status == 'open' and not sale.commission_paid %}<a class="table-action" href="{{ url_for('sales.edit_sale', sale_id=sale.id) }}">Editar</a>{% endif %}{% endif %}</td>
+      <td class="order-actions"><a class="table-action" href="{{ url_for('sales.detail', sale_id=sale.id) }}">Visualizar pedido</a>{% if current_user.is_admin or (sale.responsible_id or sale.seller_id) == current_user.id %}{% if sale.status == 'open' and not sale.commission_paid %}<a class="table-action" href="{{ url_for('sales.edit_sale', sale_id=sale.id) }}">Editar</a>{% endif %}{% endif %}</td>
     </tr>
   {% else %}<tr><td colspan="9" class="empty-cell">Nenhum pedido encontrado para esse filtro.</td></tr>{% endfor %}
   </tbody></table></div>

@@ -20,7 +20,7 @@ class User(UserMixin, db.Model):
     profile_photo = db.Column(db.String(255), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
-    sales = db.relationship("Sale", back_populates="seller", lazy=True)
+    sales = db.relationship("Sale", back_populates="seller", lazy=True, foreign_keys="Sale.seller_id")
 
     @property
     def is_active(self):

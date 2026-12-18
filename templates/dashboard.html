@@ -15,7 +15,7 @@
   <article class="metric-card"><span>A receber</span><strong>{{ receivable|brl }}</strong><small>Pedidos ainda a receber</small></article>
   <article class="metric-card"><span>{{ 'Comissões a pagar' if current_user.is_admin else 'Minha comissão pendente' }}</span><strong>{{ commission_due|brl if current_user.is_admin else commission_month|brl }}</strong><small>{{ 'Comissão dos vendedores' if current_user.is_admin else 'Inclui comissões de vendas quitadas mesmo após cancelamento' }}</small></article>
 </section>
-{% include "_financial_chart.html" %}
+{% include "_dashboard_chart.html" %}
 <div class="content-grid dashboard-lower">
   <section class="panel">
     <div class="section-heading"><div><p class="eyebrow">PREVISÃO COMERCIAL</p><h2>Próximas entregas</h2></div><a class="text-link" href="{{ url_for('finance.index') }}">Ver financeiro</a></div>

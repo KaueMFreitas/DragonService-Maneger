@@ -150,55 +150,91 @@ def start_new_payment_cycle(sale):
     sale.commission_amount = Decimal("0.00")
 
 
-def build_monthly_chart_data(seller_id=None, month_count=6):
-    """Séries mensais de vendas confirmadas, recebimentos e estornos."""
+def build_monthly_chart_data(seller_id=None, month_count=6, start_period=None, end_period=None):
+    """Séries mensais e movimentações detalhadas para o gráfico financeiro."""
     today = date.today()
-    months = []
-    year, month = today.year, today.month
-    for _ in range(month_count):
-        months.append((year, month))
-        month -= 1
-        if month == 0:
-            month, year = 12, year - 1
-    months.reverse()
+    if start_period and end_period and start_period <= end_period:
+        months = []
+        year, month = start_period.year, start_period.month
+        while (year, month) <= (end_period.year, end_period.month):
+            months.append((year, month))
+            month += 1
+            if month == 13:
+                month, year = 1, year + 1
+    else:
+        months = []
+        year, month = today.year, today.month
+        for _ in range(max(1, min(month_count, 24))):
+            months.append((year, month))
+            month -= 1
+            if month == 0:
+                month, year = 12, year - 1
+        months.reverse()
+
     first_year, first_month = months[0]
+    last_year, last_month = months[-1]
     start_date = date(first_year, first_month, 1)
+    end_date = date(last_year + (last_month == 12), 1 if last_month == 12 else last_month + 1, 1)
     start_datetime = datetime.combine(start_date, datetime.min.time())
+    end_datetime = datetime.combine(end_date, datetime.min.time())
 
     sales_query = Sale.query.filter(Sale.status == "sold")
-    payments_query = SalePayment.query.join(Sale).filter(SalePayment.paid_at >= start_datetime)
-    refunds_query = SaleRefund.query.join(Sale).filter(SaleRefund.refunded_at >= start_datetime)
+    payments_query = SalePayment.query.join(Sale).filter(
+        SalePayment.paid_at >= start_datetime, SalePayment.paid_at < end_datetime
+    )
+    refunds_query = SaleRefund.query.join(Sale).filter(
+        SaleRefund.refunded_at >= start_datetime, SaleRefund.refunded_at < end_datetime
+    )
     if seller_id is not None:
         sales_query = sales_query.filter(Sale.seller_id == seller_id)
         payments_query = payments_query.filter(Sale.seller_id == seller_id)
         refunds_query = refunds_query.filter(Sale.seller_id == seller_id)
 
-    sales_by_month = {}
+    sales_by_month, received_by_month, refunds_by_month = {}, {}, {}
+    sales_details, received_details, refunds_details = {}, {}, {}
     for sale in sales_query.all():
         sold_date = sale.sold_at.date() if sale.sold_at else sale.purchase_date
-        if sold_date < start_date:
+        if not (start_date <= sold_date < end_date):
             continue
         key = (sold_date.year, sold_date.month)
         sales_by_month[key] = sales_by_month.get(key, Decimal("0.00")) + money(sale.total)
+        sales_details.setdefault(key, []).append({
+            "sale_id": sale.id, "customer": sale.customer.full_name,
+            "vehicle": sale.vehicle.model, "seller": sale.seller.display_name if sale.seller else "—",
+            "amount": money(sale.total), "date": sold_date,
+        })
 
-    received_by_month = {}
     for payment in payments_query.all():
         key = (payment.paid_at.year, payment.paid_at.month)
         received_by_month[key] = received_by_month.get(key, Decimal("0.00")) + money(payment.amount)
+        received_details.setdefault(key, []).append({
+            "sale_id": payment.sale_id, "customer": payment.sale.customer.full_name,
+            "amount": money(payment.amount), "date": payment.paid_at,
+            "method": payment.method or "Não informado",
+            "notes": payment.notes or "",
+        })
 
-    refunds_by_month = {}
     for refund in refunds_query.all():
         key = (refund.refunded_at.year, refund.refunded_at.month)
         refunds_by_month[key] = refunds_by_month.get(key, Decimal("0.00")) + money(refund.amount)
+        refunds_details.setdefault(key, []).append({
+            "sale_id": refund.sale_id, "customer": refund.sale.customer.full_name,
+            "amount": money(refund.amount), "date": refund.refunded_at,
+            "reason": refund.reason,
+        })
 
     rows = []
     for year, month in months:
         key = (year, month)
         rows.append({
             "label": f"{MONTH_LABELS[month - 1]}/{str(year)[-2:]}",
+            "year": year, "month": month,
             "sales": money(sales_by_month.get(key, 0)),
             "received": money(received_by_month.get(key, 0)),
             "refunds": money(refunds_by_month.get(key, 0)),
+            "sales_details": sales_details.get(key, []),
+            "received_details": received_details.get(key, []),
+            "refunds_details": refunds_details.get(key, []),
         })
 
     maximum = max(

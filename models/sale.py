@@ -8,6 +8,8 @@ class Sale(db.Model):
     customer_id = db.Column(db.Integer, db.ForeignKey("customer.id"), nullable=False)
     vehicle_id = db.Column(db.Integer, db.ForeignKey("vehicle.id"), nullable=False)
     seller_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    # Responsável atual pode mudar sem alterar a autoria financeira/comissão original.
+    responsible_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True, index=True)
     customer_type = db.Column(db.String(20), nullable=False, default="ETR")
     purchase_date = db.Column(db.Date, nullable=False, default=date.today)
     delivery_date = db.Column(db.Date, nullable=True)
@@ -41,7 +43,8 @@ class Sale(db.Model):
 
     customer = db.relationship("Customer", back_populates="sales")
     vehicle = db.relationship("Vehicle", back_populates="sales")
-    seller = db.relationship("User", back_populates="sales")
+    seller = db.relationship("User", back_populates="sales", foreign_keys=[seller_id])
+    responsible = db.relationship("User", foreign_keys=[responsible_id])
     items = db.relationship(
         "SaleItem", back_populates="sale", cascade="all, delete-orphan",
         order_by="SaleItem.id"
@@ -157,3 +160,26 @@ class SaleCommissionHistory(db.Model):
 
     sale = db.relationship("Sale", back_populates="commission_history")
     created_by = db.relationship("User")
+
+
+class SaleResponsibilityRequest(db.Model):
+    """Histórico de transferência direta e solicitações de responsabilidade."""
+    __tablename__ = "sale_responsibility_request"
+
+    id = db.Column(db.Integer, primary_key=True)
+    sale_id = db.Column(db.Integer, db.ForeignKey("sale.id"), nullable=False, index=True)
+    requested_by_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    previous_responsible_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
+    new_responsible_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
+    reviewed_by_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
+    reason = db.Column(db.Text, nullable=False)
+    decision_note = db.Column(db.Text, nullable=True)
+    status = db.Column(db.String(20), nullable=False, default="pending", index=True)
+    requested_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    reviewed_at = db.Column(db.DateTime, nullable=True)
+
+    sale = db.relationship("Sale")
+    requested_by = db.relationship("User", foreign_keys=[requested_by_id])
+    previous_responsible = db.relationship("User", foreign_keys=[previous_responsible_id])
+    new_responsible = db.relationship("User", foreign_keys=[new_responsible_id])
+    reviewed_by = db.relationship("User", foreign_keys=[reviewed_by_id])

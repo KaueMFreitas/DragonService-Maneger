@@ -269,9 +269,43 @@ def index():
                 for sale in Sale.query.filter(Sale.id.in_(etr_sale_ids)).all()
             }
 
+    chart_period = request.args.get("chart_period", "6m")
+    if chart_period not in ("6m", "1y", "custom"):
+        chart_period = "6m"
+    today_local = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    if chart_period == "1y":
+        chart_end = date(today_local.year, today_local.month, 1)
+        chart_start = chart_end
+        for _ in range(11):
+            chart_start = date(chart_start.year - (chart_start.month == 1), 12 if chart_start.month == 1 else chart_start.month - 1, 1)
+    elif chart_period == "custom":
+        start_month, start_year, chart_start, _ = _parse_month_year(
+            request.args.get("chart_start_month"), request.args.get("chart_start_year")
+        )
+        end_month, end_year, _, chart_end_exclusive = _parse_month_year(
+            request.args.get("chart_end_month"), request.args.get("chart_end_year")
+        )
+        chart_end = date(end_year, end_month, 1)
+        if chart_start > chart_end or (chart_end.year - chart_start.year) * 12 + chart_end.month - chart_start.month > 59:
+            chart_period = "6m"
+            chart_end = date(today_local.year, today_local.month, 1)
+            chart_start = date(chart_end.year, chart_end.month, 1)
+            for _ in range(5):
+                chart_start = date(chart_start.year - (chart_start.month == 1), 12 if chart_start.month == 1 else chart_start.month - 1, 1)
+    else:
+        chart_end = date(today_local.year, today_local.month, 1)
+        chart_start = chart_end
+        for _ in range(5):
+            chart_start = date(chart_start.year - (chart_start.month == 1), 12 if chart_start.month == 1 else chart_start.month - 1, 1)
+
     chart_data = build_monthly_chart_data(
         seller_id=None if current_user.is_admin else current_user.id,
-        month_count=6,
+        start_period=chart_start,
+        end_period=chart_end,
+    )
+    commission_summary_rows = sorted(
+        filtered_sales,
+        key=lambda sale: ((sale.seller.display_name if sale.seller else "").lower(), sale.id),
     )
     return render_template(
         "finance.html",
@@ -280,7 +314,11 @@ def index():
         sales_total_month=sales_total_month, received_month=received_month,
         total_paid=total_paid, total_refunded=total_refunded,
         total_receivable=total_receivable, top_services=top_services, all_services=all_services,
-        chart_data=chart_data, sale_financials=financial_by_sale,
+        chart_data=chart_data, chart_period=chart_period,
+        chart_start_month=chart_start.month, chart_start_year=chart_start.year,
+        chart_end_month=chart_end.month, chart_end_year=chart_end.year,
+        commission_summary_rows=commission_summary_rows,
+        sale_financials=financial_by_sale,
         cycle_start=cycle_start, cycle_end=cycle_end,
         period_mode=period_mode, selected_month=selected_month, selected_year=selected_year,
         selected_seller_id=selected_seller_id,

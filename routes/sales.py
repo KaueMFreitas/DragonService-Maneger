@@ -9,9 +9,9 @@ from flask import (
     current_app, send_file, jsonify, abort
 )
 from flask_login import login_required, current_user
-from sqlalchemy import or_, func
+from sqlalchemy import and_, or_, func
 
-from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, Customer, Vehicle, Service, User, OperationalNotification
+from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, Customer, Vehicle, Service, User, OperationalNotification
 from services.financials import sale_amounts, refresh_sale_financial_state, start_new_payment_cycle
 from utils import money, admin_required
 from services.settings import get_setting
@@ -29,7 +29,7 @@ def parse_date(value):
 
 def can_manage_order(order):
     """Administrador ou vendedor responsável pode alterar o pedido."""
-    return current_user.is_admin or order.seller_id == current_user.id
+    return current_user.is_admin or (order.responsible_id or order.seller_id) == current_user.id
 
 
 def _ensure_etr_commission_notification(order):
@@ -66,9 +66,10 @@ def _ensure_etr_commission_notification(order):
 
 def _notify_reopen_approved(order, actor):
     """Notifica o vendedor responsável quando a reabertura é autorizada."""
-    if order.seller_id and order.seller_id != actor.id:
+    responsible_id = order.responsible_id or order.seller_id
+    if responsible_id and responsible_id != actor.id:
         db.session.add(OperationalNotification(
-            recipient_id=order.seller_id,
+            recipient_id=responsible_id,
             sale_id=order.id,
             title="Reabertura autorizada",
             message=f"A gerência autorizou a reabertura do pedido #{order.id}. Consulte o histórico para ver o motivo e a decisão.",
@@ -297,7 +298,7 @@ def _save_order_from_form(order=None, commit=True):
     delivery_date = parse_date(request.form.get("delivery_date"))
     lines, subtotal, discounts_total, global_discount, total, used_ids = _read_order_lines(request.form, order)
     if order is None:
-        order = Sale(customer_id=customer.id, vehicle_id=vehicle.id, seller_id=current_user.id, status="open")
+        order = Sale(customer_id=customer.id, vehicle_id=vehicle.id, seller_id=current_user.id, responsible_id=current_user.id, status="open")
         db.session.add(order)
     else:
         # Linhas retiradas do formulário também são removidas do pedido.
@@ -461,12 +462,12 @@ def list_sales():
             Customer.document.ilike(term), Vehicle.model.ilike(term),
             Vehicle.plate.ilike(term), Vehicle.chassis.ilike(term),
             Sale.items.any(SaleItem.service_name.ilike(term)),
-            Sale.seller.has(or_(User.full_name.ilike(term), User.username.ilike(term))),
+            Sale.responsible.has(or_(User.full_name.ilike(term), User.username.ilike(term))),
             Sale.id == (int(legacy_search) if legacy_search.isdigit() else -1),
         ))
 
     if seller_filter.isdigit():
-        query = query.filter(Sale.seller_id == int(seller_filter))
+        query = query.filter(Sale.responsible_id == int(seller_filter))
 
     page = max(request.args.get("page", 1, type=int) or 1, 1)
     pagination = query.order_by(Sale.created_at.desc(), Sale.id.desc()).paginate(
@@ -477,12 +478,12 @@ def list_sales():
             page=pagination.pages, per_page=20, error_out=False
         )
     sales = pagination.items
-    sellers = User.query.filter_by(role="vendedor").order_by(User.full_name, User.username).all()
+    sellers = User.query.filter(User.active.is_(True), User.role.in_(("vendedor", "admin", "gerencia"))).order_by(User.full_name, User.username).all()
     count_query = Sale.query
     if not current_user.is_admin:
-        count_query = count_query.filter(Sale.seller_id == current_user.id)
+        count_query = count_query.filter(Sale.responsible_id == current_user.id)
     elif seller_filter.isdigit():
-        count_query = count_query.filter(Sale.seller_id == int(seller_filter))
+        count_query = count_query.filter(Sale.responsible_id == int(seller_filter))
     counts = {
         "created": count_query.filter(Sale.status == "open").count(),
         "open": count_query.filter(
@@ -501,8 +502,16 @@ def list_sales():
     )
     unread_reopen_notifications = OperationalNotification.query.filter(
         OperationalNotification.recipient_id == current_user.id,
-        OperationalNotification.kind.in_(("reopen_approved", "reopen_requested")),
-        OperationalNotification.read_at.is_(None),
+        or_(
+            and_(
+                OperationalNotification.kind.in_(("reopen_approved", "reopen_requested")),
+                OperationalNotification.read_at.is_(None),
+            ),
+            and_(
+                OperationalNotification.kind == "responsibility_requested",
+                OperationalNotification.resolved_at.is_(None),
+            ),
+        ),
     ).order_by(OperationalNotification.created_at.desc()).all()
     return render_template(
         "sales.html", sales=sales, search=legacy_search,
@@ -530,6 +539,8 @@ def open_notification(notification_id):
     db.session.commit()
     if notification.kind == "reopen_requested":
         return redirect(url_for("sales.reopen_requests"))
+    if notification.kind == "responsibility_requested" and notification.sale_id:
+        return redirect(url_for("sales.detail", sale_id=notification.sale_id) + "#responsibility-history")
     if notification.sale_id:
         return redirect(url_for("sales.detail", sale_id=notification.sale_id))
     return redirect(url_for("sales.list_sales"))
@@ -655,15 +666,19 @@ def edit_sale(sale_id):
 def detail(sale_id):
     """Qualquer funcionário autenticado pode visualizar o pedido."""
     order = db.get_or_404(Sale, sale_id)
-    sellers = User.query.filter_by(role="vendedor", active=True).order_by(User.full_name, User.username).all() if current_user.is_admin else []
+    sellers = User.query.filter(User.active.is_(True), User.role.in_(("vendedor", "admin", "gerencia"))).order_by(User.full_name, User.username).all() if current_user.is_admin else []
     pending_reopen = SaleReopenRequest.query.filter_by(sale_id=order.id, status="pending").first()
     approved_reopen = SaleReopenRequest.query.filter_by(sale_id=order.id, status="approved", applied_at=None).first()
     is_finalized = bool(order.status == "sold" and order.delivered and order.payment_confirmed)
+    responsibility_requests = SaleResponsibilityRequest.query.filter_by(sale_id=order.id).order_by(SaleResponsibilityRequest.requested_at.desc()).all()
+    pending_responsibility = next((entry for entry in responsibility_requests if entry.status == "pending"), None)
     return render_template(
         "sale_detail.html", sale=order, can_edit=can_manage_order(order),
         can_review_reopen=can_review_reopen(), is_finalized=is_finalized,
         pending_reopen=pending_reopen, approved_reopen=approved_reopen,
-        sellers=sellers, financial=sale_amounts(order), today=datetime.now(ZoneInfo("America/Sao_Paulo")).date(),
+        sellers=sellers, responsibility_requests=responsibility_requests,
+        pending_responsibility=pending_responsibility,
+        financial=sale_amounts(order), today=datetime.now(ZoneInfo("America/Sao_Paulo")).date(),
     )
 
 
@@ -779,21 +794,111 @@ def cancel_sale(sale_id):
 
 
 @bp.route("/<int:sale_id>/transferir", methods=["POST"])
-@admin_required
+@login_required
 def transfer_sale(sale_id):
     order = db.get_or_404(Sale, sale_id)
+    if not current_user.is_admin:
+        abort(403)
     target = db.session.get(User, request.form.get("seller_id", type=int))
-    if order.status == "cancelled":
-        flash("Não é possível transferir um pedido cancelado.", "danger")
-    elif order.payments or order.refunds or order.commission_paid:
-        flash("O pedido já possui movimentação financeira ou comissão baixada. O responsável original e a comissão precisam ser preservados.", "danger")
-    elif not target or target.role != "vendedor" or not target.active:
-        flash("Selecione um vendedor ativo.", "danger")
+    if not target or not target.active or target.role not in ("vendedor", "admin", "gerencia"):
+        flash("Selecione um colaborador ativo de Comercial, Administrativo ou Gerência.", "danger")
+    elif target.id == (order.responsible_id or order.seller_id):
+        flash("Este colaborador já é o responsável pelo pedido.", "info")
     else:
-        order.seller_id = target.id
+        previous_id = order.responsible_id or order.seller_id
+        pending_requests = SaleResponsibilityRequest.query.filter_by(
+            sale_id=order.id, status="pending"
+        ).all()
+        for pending_item in pending_requests:
+            pending_item.status = "rejected"
+            pending_item.reviewed_by_id = current_user.id
+            pending_item.reviewed_at = datetime.utcnow()
+            pending_item.decision_note = "Encerrada por transferência direta realizada antes da análise."
+        OperationalNotification.query.filter_by(
+            sale_id=order.id, kind="responsibility_requested", resolved_at=None
+        ).update({"resolved_at": datetime.utcnow()}, synchronize_session=False)
+        db.session.add(SaleResponsibilityRequest(
+            sale_id=order.id, requested_by_id=current_user.id,
+            previous_responsible_id=previous_id, new_responsible_id=target.id,
+            reviewed_by_id=current_user.id, reason="Transferência direta realizada pela Administração/Gerência.",
+            decision_note="Transferência direta.", status="transferred",
+            requested_at=datetime.utcnow(), reviewed_at=datetime.utcnow(),
+        ))
+        order.responsible_id = target.id
         db.session.commit()
-        flash(f"Pedido transferido para {target.display_name}.", "success")
+        flash(f"Responsável pelo pedido alterado para {target.display_name}.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
+
+
+@bp.route("/<int:sale_id>/solicitar-responsabilidade", methods=["POST"])
+@login_required
+def request_responsibility(sale_id):
+    order = db.get_or_404(Sale, sale_id)
+    if current_user.is_admin or current_user.is_operational or (order.responsible_id or order.seller_id) == current_user.id:
+        abort(403)
+    reason = request.form.get("reason", "").strip()
+    pending = SaleResponsibilityRequest.query.filter_by(sale_id=order.id, status="pending").first()
+    if len(reason) < 5 or len(reason) > 350:
+        flash("Explique o motivo com pelo menos 5 e no máximo 350 caracteres.", "danger")
+    elif pending:
+        flash("Este pedido já possui uma solicitação de responsabilidade aguardando análise.", "warning")
+    else:
+        item = SaleResponsibilityRequest(
+            sale_id=order.id, requested_by_id=current_user.id,
+            previous_responsible_id=order.responsible_id or order.seller_id, reason=reason,
+        )
+        db.session.add(item)
+        db.session.flush()
+        recipients = User.query.filter(
+            User.active.is_(True), User.role.in_(("admin", "gerencia"))
+        ).all()
+        for recipient in recipients:
+            db.session.add(OperationalNotification(
+                recipient_id=recipient.id, sale_id=order.id,
+                title="Solicitação para assumir pedido",
+                message=f"{current_user.display_name[:100]} deseja assumir o pedido #{order.id}. Motivo: {reason}",
+                kind="responsibility_requested",
+            ))
+        db.session.commit()
+        flash("Solicitação enviada à Administração e à Gerência.", "success")
+    return redirect(url_for("sales.detail", sale_id=order.id))
+
+
+@bp.route("/responsabilidade/<int:request_id>/decidir", methods=["POST"])
+@login_required
+def decide_responsibility(request_id):
+    if not current_user.is_admin:
+        abort(403)
+    item = db.get_or_404(SaleResponsibilityRequest, request_id)
+    if item.status != "pending":
+        flash("Esta solicitação já foi analisada.", "warning")
+        return redirect(url_for("sales.detail", sale_id=item.sale_id))
+    decision = request.form.get("decision")
+    if decision not in ("approve", "reject"):
+        flash("Decisão inválida.", "danger")
+    else:
+        order = item.sale
+        item.reviewed_by_id = current_user.id
+        item.reviewed_at = datetime.utcnow()
+        item.decision_note = request.form.get("decision_note", "").strip() or None
+        if decision == "approve":
+            if (order.responsible_id or order.seller_id) != item.previous_responsible_id:
+                flash("O responsável foi alterado desde a solicitação. A solicitação não foi aplicada.", "warning")
+                item.status = "rejected"
+                item.decision_note = item.decision_note or "Responsável alterado antes da análise."
+            else:
+                order.responsible_id = item.requested_by_id
+                item.new_responsible_id = item.requested_by_id
+                item.status = "approved"
+                flash(f"Responsabilidade do pedido #{order.id} transferida para {item.requested_by.display_name}.", "success")
+        else:
+            item.status = "rejected"
+            flash("Solicitação recusada. O responsável atual foi mantido.", "info")
+        OperationalNotification.query.filter_by(
+            sale_id=item.sale_id, kind="responsibility_requested", resolved_at=None
+        ).update({"resolved_at": datetime.utcnow()}, synchronize_session=False)
+        db.session.commit()
+    return redirect(url_for("sales.detail", sale_id=item.sale_id))
 
 
 @bp.route("/<int:sale_id>/pagamento", methods=["POST"])
@@ -911,7 +1016,7 @@ def confirm_delivery(sale_id):
 @login_required
 def update_delivery(sale_id):
     order = db.get_or_404(Sale, sale_id)
-    if not (current_user.is_admin or order.seller_id == current_user.id):
+    if not (current_user.is_admin or (order.responsible_id or order.seller_id) == current_user.id):
         abort(403)
     if order.status != "sold":
         flash("A previsão só pode ser atualizada depois da confirmação da venda.", "warning")
@@ -969,7 +1074,7 @@ def reopen_requests():
 @login_required
 def request_reopen(sale_id):
     order = db.get_or_404(Sale, sale_id)
-    if not (current_user.is_admin or order.seller_id == current_user.id):
+    if not (current_user.is_admin or (order.responsible_id or order.seller_id) == current_user.id):
         abort(403)
     reason = request.form.get("reason", "").strip()
     pending = SaleReopenRequest.query.filter_by(sale_id=order.id, status="pending").first()
