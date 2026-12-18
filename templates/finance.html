@@ -77,7 +77,7 @@
 {% endif %}
 
 <section class="panel section-gap">
-  <div class="section-heading"><div><p class="eyebrow">QUITAR COMISSÕES</p><h2>Comissões pendentes por funcionário</h2><p class="muted">Selecione um funcionário para quitar de uma só vez todas as comissões pendentes dele. O histórico continuará identificando cada pedido contemplado.</p></div></div>
+  <div class="section-heading"><div><p class="eyebrow">QUITAR COMISSÕES</p><h2>Comissões pendentes por funcionário</h2><p class="muted">Selecione um funcionário para quitar de uma só vez todas as comissões pendentes dele, inclusive valores acumulados de meses anteriores. O histórico continuará identificando cada pedido contemplado.</p></div></div>
   <form method="POST" action="{{ url_for('finance.mark_commissions_paid') }}" id="commission-payment-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="table-wrap"><table class="data-table">
