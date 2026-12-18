@@ -167,10 +167,10 @@
       {% if history_page > 1 %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', history_page=history_page-1, history_month=history_month, history_year=history_year, history_type=history_type, seller_id=selected_seller_id, period_mode=period_mode, month=selected_month, year=selected_year) }}">Anterior</a>{% else %}<span class="button button-secondary button-small is-disabled">Anterior</span>{% endif %}
       {% for page_number in range(1, history_pages + 1) %}
         {% if page_number == 1 or page_number == history_pages or (page_number >= history_page - 2 and page_number <= history_page + 2) %}
-        <a class="finance-page-number {% if page_number == history_page %}is-current{% endif %}" href="{{ url_for('finance.index', history_page=page_number, history_month=history_month, history_year=history_year, seller_id=selected_seller_id, period_mode=period_mode, month=selected_month, year=selected_year) }}">{{ page_number }}</a>
+        <a class="finance-page-number {% if page_number == history_page %}is-current{% endif %}" href="{{ url_for('finance.index', history_page=page_number, history_month=history_month, history_year=history_year, history_type=history_type, seller_id=selected_seller_id, period_mode=period_mode, month=selected_month, year=selected_year) }}">{{ page_number }}</a>
         {% elif page_number == history_page - 3 or page_number == history_page + 3 %}<span class="finance-page-ellipsis">…</span>{% endif %}
       {% endfor %}
-      {% if history_page < history_pages %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', history_page=history_page+1, history_month=history_month, history_year=history_year, seller_id=selected_seller_id, period_mode=period_mode, month=selected_month, year=selected_year) }}">Próxima</a>{% else %}<span class="button button-secondary button-small is-disabled">Próxima</span>{% endif %}
+      {% if history_page < history_pages %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', history_page=history_page+1, history_month=history_month, history_year=history_year, history_type=history_type, seller_id=selected_seller_id, period_mode=period_mode, month=selected_month, year=selected_year) }}">Próxima</a>{% else %}<span class="button button-secondary button-small is-disabled">Próxima</span>{% endif %}
     </div>
   </nav>
   {% endif %}
