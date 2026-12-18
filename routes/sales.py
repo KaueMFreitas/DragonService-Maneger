@@ -43,6 +43,25 @@ def _notify_reopen_approved(order, actor):
         ))
 
 
+def _notify_reopen_requested(reopen_request):
+    """Notifica cada administrador/gerente sobre a nova solicitação, sem duplicar destinatários."""
+    recipients = User.query.filter(
+        User.active.is_(True),
+        or_(User.role.in_(("admin", "gerencia")), User.can_manage_reopens.is_(True)),
+    ).all()
+    seller_name = reopen_request.requested_by.display_name if reopen_request.requested_by else "Um vendedor"
+    for recipient in recipients:
+        if recipient.id == reopen_request.requested_by_id:
+            continue
+        db.session.add(OperationalNotification(
+            recipient_id=recipient.id,
+            sale_id=reopen_request.sale_id,
+            title="Nova solicitação de reabertura",
+            message=f"{seller_name} solicitou a reabertura do pedido #{reopen_request.sale_id}. Aguardando sua análise.",
+            kind="reopen_requested",
+        ))
+
+
 def _initial_form_context(order=None, form_data=None):
     """Prepara dados de reexibição sem carregar listas enormes de clientes/serviços."""
     form_data = form_data or {}
@@ -411,8 +430,10 @@ def list_sales():
         SaleReopenRequest.query.filter_by(status="pending").count()
         if can_review_reopen() else 0
     )
-    unread_reopen_notifications = OperationalNotification.query.filter_by(
-        recipient_id=current_user.id, kind="reopen_approved", read_at=None
+    unread_reopen_notifications = OperationalNotification.query.filter(
+        OperationalNotification.recipient_id == current_user.id,
+        OperationalNotification.kind.in_(("reopen_approved", "reopen_requested")),
+        OperationalNotification.read_at.is_(None),
     ).order_by(OperationalNotification.created_at.desc()).all()
     return render_template(
         "sales.html", sales=sales, search=legacy_search,
@@ -438,6 +459,8 @@ def open_notification(notification_id):
         abort(403)
     notification.read_at = notification.read_at or datetime.utcnow()
     db.session.commit()
+    if notification.kind == "reopen_requested":
+        return redirect(url_for("sales.reopen_requests"))
     if notification.sale_id:
         return redirect(url_for("sales.detail", sale_id=notification.sale_id))
     return redirect(url_for("sales.list_sales"))
@@ -886,9 +909,12 @@ def request_reopen(sale_id):
     elif len(reason) < 5:
         flash("Explique o motivo da reabertura com pelo menos 5 caracteres.", "danger")
     else:
-        db.session.add(SaleReopenRequest(
+        reopen_request = SaleReopenRequest(
             sale_id=order.id, requested_by_id=current_user.id, reason=reason
-        ))
+        )
+        db.session.add(reopen_request)
+        db.session.flush()
+        _notify_reopen_requested(reopen_request)
         db.session.commit()
         flash("Solicitação enviada para aprovação da gerência.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
