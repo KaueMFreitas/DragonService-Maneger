@@ -1128,3 +1128,55 @@ h2 { font-size: 18px; margin-bottom: 14px; }
   .order-detail-page .order-bottom-controls { display: grid; grid-template-columns: minmax(0, 1fr); }
   .order-detail-page .order-bottom-controls .button { width: 100%; }
 }
+
+/* Financeiro — hierarquia visual, lembretes, paginação e diálogos de quitação. */
+.finance-page{display:grid;gap:18px;width:100%;min-width:0}
+.finance-page>*{min-width:0}
+.finance-header{margin-bottom:0;padding:4px 2px 14px;border-bottom:1px solid var(--border)}
+.finance-overview-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0}
+.finance-overview-grid .metric-card{min-height:108px;padding:17px 18px;border-radius:13px}
+.finance-overview-grid .metric-card strong{font-size:clamp(20px,2vw,25px)}
+.finance-section{margin-top:0!important;padding:clamp(17px,2vw,24px);border-radius:15px}
+.finance-section .section-heading{margin-bottom:17px}
+.finance-section .section-heading h2{font-size:17px}
+.finance-section .muted{max-width:820px;line-height:1.55}
+.finance-commissions .form-grid{display:grid;grid-template-columns:minmax(180px,1.2fr) repeat(3,minmax(140px,1fr)) auto;align-items:end;gap:12px}
+.finance-commissions .form-grid .field{min-width:0}
+.finance-commissions .form-grid .button{min-height:42px;white-space:nowrap}
+.finance-commissions>.metric-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.finance-commissions>.metric-grid .metric-card{min-height:88px}
+.finance-etr-section{border-color:rgba(233,101,50,.38);background:linear-gradient(145deg,rgba(233,101,50,.075),var(--surface))}
+.etr-reminder-list{display:grid;gap:11px}
+.etr-reminder-card{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:13px;align-items:center;padding:15px;border:1px solid rgba(233,101,50,.3);border-radius:12px;background:rgba(15,18,22,.45)}
+.etr-reminder-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:rgba(233,101,50,.17);color:var(--orange-light);font-size:19px;font-weight:850}
+.etr-reminder-content{display:grid;gap:4px;min-width:0}
+.etr-reminder-content strong{font-size:13px}
+.etr-reminder-content p{margin:0;color:var(--text);font-size:12px;line-height:1.5}
+.etr-reminder-content small{color:var(--muted);font-size:10px}
+.etr-reminder-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.button-small{min-height:32px;padding:7px 11px;font-size:11px}
+.finance-settlement-section .commission-selection-summary{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;padding:15px;border:1px solid var(--border);border-radius:11px;background:var(--surface-2)}
+.finance-settlement-section .commission-selection-summary>div{display:grid;gap:4px;min-width:110px}
+.finance-settlement-section .commission-selection-summary>div:first-child{flex:1}
+.finance-settlement-section .commission-selection-summary small{color:var(--muted);font-size:10px}
+.finance-settlement-section .commission-selection-summary strong{font-size:15px}
+.finance-history-section .data-table th,.finance-history-section .data-table td{vertical-align:middle}
+.finance-orders-dialog{width:min(520px,calc(100vw - 32px));max-width:520px;max-height:min(75vh,680px);padding:0;border:1px solid var(--border);border-radius:15px;background:var(--surface);color:var(--text);box-shadow:0 24px 80px rgba(0,0,0,.48)}
+.finance-orders-dialog::backdrop{background:rgba(0,0,0,.68);backdrop-filter:blur(3px)}
+.finance-dialog-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px;border-bottom:1px solid var(--border)}
+.finance-dialog-header h3{margin:0 0 5px;font-size:17px}
+.finance-dialog-header small{color:var(--muted)}
+.finance-dialog-orders{display:grid;gap:8px;padding:14px 18px 18px;overflow-y:auto}
+.finance-dialog-order{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2)}
+.finance-dialog-order>div{display:grid;gap:4px}
+.finance-dialog-order small{color:var(--muted);font-size:11px}
+.finance-pagination{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:14px;padding-top:13px;border-top:1px solid var(--border)}
+.finance-pagination-info{color:var(--muted);font-size:11px}
+.finance-pagination-controls{display:flex;align-items:center;gap:5px}
+.finance-page-number{display:grid;place-items:center;min-width:32px;height:32px;padding:0 8px;border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:11px;font-weight:700;text-decoration:none}
+.finance-page-number:hover,.finance-page-number.is-current{border-color:var(--orange);background:rgba(233,101,50,.14);color:var(--orange-light)}
+.finance-page-ellipsis{padding:0 3px;color:var(--muted)}
+.finance-pagination .is-disabled{opacity:.4;pointer-events:none}
+@media(max-width:1050px){.finance-commissions .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.finance-commissions .form-grid .field:last-child{grid-column:1/-1}}
+@media(max-width:760px){.finance-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.finance-commissions>.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.etr-reminder-card{grid-template-columns:34px minmax(0,1fr)}.etr-reminder-actions{grid-column:2;justify-content:flex-start}}
+@media(max-width:520px){.finance-overview-grid{grid-template-columns:minmax(0,1fr)}.finance-commissions .form-grid{grid-template-columns:minmax(0,1fr)}.finance-commissions .form-grid .field:last-child{grid-column:1}.finance-commissions>.metric-grid{grid-template-columns:minmax(0,1fr)}.finance-pagination{align-items:flex-start}.finance-pagination-controls{flex-wrap:wrap}.finance-pagination-info{width:100%}.finance-dialog-order{align-items:flex-start}}
