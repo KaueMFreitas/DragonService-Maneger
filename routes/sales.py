@@ -148,7 +148,7 @@ def _initial_form_context(order=None, form_data=None):
     defaults = {
         "customer_type": order.customer_type if order else "",
         "purchase_date": order.purchase_date.isoformat() if order else date.today().isoformat(),
-        "delivery_date": order.delivery_date.isoformat() if order and order.delivery_date else "",
+        "delivery_date": order.delivery_date.isoformat() if order and order.delivery_date else date.today().isoformat(),
         "global_discount": str(order.global_discount if order else "0"),
         "notes": order.notes if order else "",
     }
