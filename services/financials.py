@@ -98,9 +98,9 @@ def refresh_sale_financial_state(sale):
 
     if amounts["balance"] > 0:
         sale.payment_confirmed = False
-    elif total > 0 and amounts["prior_net_received"] > 0:
-        # Se o crédito dos meses anteriores já cobre o novo valor, não há
-        # cobrança adicional nem necessidade de inventar um novo recebimento.
+    elif total > 0 and amounts["lifetime_net_received"] >= total:
+        # Se o crédito líquido acumulado cobre o valor atual, não há nova
+        # cobrança; a quitação pode ser confirmada sem criar recebimento fictício.
         sale.payment_confirmed = True
 
     current_month = _current_month_key()
