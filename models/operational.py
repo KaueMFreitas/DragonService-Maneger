@@ -60,5 +60,6 @@ class OperationalNotification(db.Model):
     kind = db.Column(db.String(30), nullable=False, default="info")
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
     read_at = db.Column(db.DateTime)
+    resolved_at = db.Column(db.DateTime, nullable=True, index=True)
     recipient = db.relationship("User")
     sale = db.relationship("Sale")
