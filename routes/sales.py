@@ -310,7 +310,15 @@ def _save_order_from_form(order=None, commit=True):
     # Ao retirar a categoria ETR, cancela somente a comissão ainda não quitada.
     # A quitação já realizada nunca é alterada e o histórico financeiro permanece intacto.
     if previous_customer_type == "ETR" and customer_type != "ETR" and not order.commission_paid:
-        order.commission_amount = Decimal("0.00")
+        # Recalcula pela regra da nova categoria (ex.: ETN), sem manter a taxa ETR.
+        new_commission_rate = money(get_setting(f"commission_{customer_type.lower()}"))
+        order.commission_rate = new_commission_rate
+        new_commission_amount = (
+            money(order.total * new_commission_rate / Decimal("100"))
+            if order.payment_confirmed else Decimal("0.00")
+        )
+        order.commission_amount = new_commission_amount
+
         resolved_at = datetime.utcnow()
         pending_notifications = OperationalNotification.query.filter_by(
             sale_id=order.id, kind="etr_commission_pending", resolved_at=None
@@ -323,12 +331,12 @@ def _save_order_from_form(order=None, commit=True):
                 sale_id=order.id,
                 created_by_id=current_user.id,
                 reason="Categoria alterada de ETR para "
-                    f"{customer_type}: comissão ETR pendente cancelada.",
-                commission_rate=money(order.commission_rate),
+                    f"{customer_type}: comissão recalculada e lembrete ETR encerrado.",
+                commission_rate=new_commission_rate,
                 previous_total=previous_order_total,
                 new_total=money(order.total),
                 previous_amount=previous_commission_amount,
-                new_amount=Decimal("0.00"),
+                new_amount=new_commission_amount,
             ))
 
     # Pedidos em aberto ainda não têm comissão adquirida. Em ajustes autorizados
