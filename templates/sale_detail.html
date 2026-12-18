@@ -206,7 +206,7 @@
   <h3>Pagamentos registrados</h3>
   <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Mês</th><th>Forma</th><th>Valor</th><th>Observação</th><th>Registrado por</th></tr></thead><tbody>
   {% for payment in sale.payments %}
-    <tr><td>{{ payment.paid_at.strftime('%d/%m/%Y %H:%M') if payment.paid_at else '—' }}</td><td><span class="history-cycle">{{ (payment.paid_at or payment.created_at)|month_br }}</span></td><td>{% if payment.method == 'cash' %}Dinheiro/à vista{% elif payment.method == 'pix' %}Pix{% elif payment.method == 'credit' %}Crédito {{ payment.credit_installments or '' }}x{% elif payment.method == 'debit' %}Débito{% else %}Registro anterior{% endif %}</td><td>{{ payment.amount|brl }}</td><td>{{ payment.notes or '—' }}</td><td>{{ payment.created_by.display_name if payment.created_by else 'Migração / sistema' }}</td></tr>
+    <tr><td>{{ (payment.paid_at or payment.created_at)|datetime_br }}</td><td><span class="history-cycle">{{ (payment.paid_at or payment.created_at)|month_br }}</span></td><td>{% if payment.method == 'cash' %}Dinheiro/à vista{% elif payment.method == 'pix' %}Pix{% elif payment.method == 'credit' %}Crédito {{ payment.credit_installments or '' }}x{% elif payment.method == 'debit' %}Débito{% else %}Registro anterior{% endif %}</td><td>{{ payment.amount|brl }}</td><td>{{ payment.notes or '—' }}</td><td>{{ payment.created_by.display_name if payment.created_by else 'Migração / sistema' }}</td></tr>
   {% endfor %}
   </tbody></table></div>
   {% endif %}
@@ -214,7 +214,7 @@
   <h3 class="section-gap">Estornos registrados</h3>
   <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Mês</th><th>Valor</th><th>Motivo</th><th>Registrado por</th></tr></thead><tbody>
   {% for refund in sale.refunds %}
-    <tr><td>{{ refund.refunded_at.strftime('%d/%m/%Y %H:%M') if refund.refunded_at else '—' }}</td><td><span class="history-cycle">{{ (refund.refunded_at or refund.created_at)|month_br }}</span></td><td>{{ refund.amount|brl }}</td><td>{{ refund.reason }}</td><td>{{ refund.created_by.display_name if refund.created_by else 'Sistema' }}</td></tr>
+    <tr><td>{{ (refund.refunded_at or refund.created_at)|datetime_br }}</td><td><span class="history-cycle">{{ (refund.refunded_at or refund.created_at)|month_br }}</span></td><td>{{ refund.amount|brl }}</td><td>{{ refund.reason }}</td><td>{{ refund.created_by.display_name if refund.created_by else 'Sistema' }}</td></tr>
   {% endfor %}
   </tbody></table></div>
   {% endif %}
