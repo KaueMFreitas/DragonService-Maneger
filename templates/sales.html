@@ -6,6 +6,18 @@
   {% if not current_user.is_operational %}<a class="button button-primary" href="{{ url_for('sales.new_sale') }}">+ Novo pedido</a>{% endif %}
 </header>
 <section class="panel">
+  {% if unread_reopen_notifications %}
+  <div class="reopen-approved-notifications">
+    <div class="reopen-approved-heading"><strong>Notificações</strong><span>{{ unread_reopen_notifications|length }} não lida(s)</span></div>
+    {% for notification in unread_reopen_notifications %}
+    <a class="reopen-approved-item" href="{{ url_for('sales.open_notification', notification_id=notification.id) }}">
+      <span class="notification-dot" aria-hidden="true"></span>
+      <span><strong>{{ notification.title }}</strong><small>{{ notification.message }}</small><small>{{ notification.created_at.strftime('%d/%m/%Y %H:%M') }}</small></span>
+      <span class="notification-open">Ver pedido →</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
   {% if pending_reopen_count > 0 %}
   <div class="reopen-notification-wrap">
     <a class="button button-secondary reopen-notification" href="{{ url_for('sales.reopen_requests') }}">
@@ -14,8 +26,12 @@
     </a>
   </div>
   {% endif %}
-  <form method="GET" class="order-filter-form">
-    <div class="field search-field"><label>Buscar pedido</label><input type="search" name="q" value="{{ search }}" placeholder="Cliente, vendedor, veículo, placa, serviço ou número do pedido"></div>
+  <form method="GET" class="order-filter-form customer-search-form order-search-form">
+    <div class="field"><label for="order-search-id">ID do pedido</label><input id="order-search-id" type="number" min="1" name="id" value="{{ search_id }}" placeholder="Ex.: 125"></div>
+    <div class="field"><label for="order-search-customer">Cliente</label><input id="order-search-customer" type="search" name="customer" value="{{ search_customer }}" placeholder="Nome do cliente"></div>
+    <div class="field"><label for="order-search-phone">Telefone</label><input id="order-search-phone" type="search" name="phone" value="{{ search_phone }}" placeholder="Telefone"></div>
+    <div class="field"><label for="order-search-document">Documentos</label><input id="order-search-document" type="search" name="document" value="{{ search_document }}" placeholder="CPF ou CNPJ"></div>
+    <div class="field"><label for="order-search-vehicle">Veículo / placa</label><input id="order-search-vehicle" type="search" name="vehicle" value="{{ search_vehicle }}" placeholder="Modelo, placa ou chassi"></div>
     <div class="field"><label>Situação</label><select name="status">
       <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Todos os ativos</option>
       <option value="created" {% if status_filter == 'created' %}selected{% endif %}>Pedido criado</option>
@@ -27,7 +43,7 @@
     <div class="field"><label for="category-filter">Categoria</label><select id="category-filter" name="category"><option value="">Todas as categorias</option>{% for code, label in customer_categories %}<option value="{{ code }}" {% if category_filter == code %}selected{% endif %}>{{ code }} — {{ label }}</option>{% endfor %}</select></div>
     <div class="field seller-filter-field"><label for="seller-filter">Vendedor responsável</label><select id="seller-filter" name="seller"><option value="">Todos os vendedores</option>{% for seller in sellers %}<option value="{{ seller.id }}" {% if seller_filter == seller.id|string %}selected{% endif %}>{{ seller.display_name }}</option>{% endfor %}</select></div>
     <div class="filter-actions">
-      <button class="button button-secondary filter-submit" type="submit">Filtrar</button>
+      <button class="button button-secondary filter-submit" type="submit">Procurar</button>
       <a class="button button-quiet filter-submit" href="{{ url_for('sales.list_sales') }}">Limpar</a>
     </div>
   </form>
@@ -59,20 +75,20 @@
   {% if pagination.pages > 1 %}
   <nav class="orders-pagination" aria-label="Paginação dos pedidos">
     <a class="pagination-link {% if not pagination.has_prev %}is-disabled{% endif %}"
-       {% if pagination.has_prev %}href="{{ url_for('sales.list_sales', page=pagination.prev_num, q=search, status=status_filter, category=category_filter, seller=seller_filter) }}"{% else %}aria-disabled="true"{% endif %}>Anterior</a>
+       {% if pagination.has_prev %}href="{{ url_for('sales.list_sales', page=pagination.prev_num, id=search_id, customer=search_customer, phone=search_phone, document=search_document, vehicle=search_vehicle, status=status_filter, category=category_filter, seller=seller_filter) }}"{% else %}aria-disabled="true"{% endif %}>Anterior</a>
     {% for page_number in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
       {% if page_number %}
         {% if page_number == pagination.page %}
           <span class="pagination-link is-current" aria-current="page">{{ page_number }}</span>
         {% else %}
-          <a class="pagination-link" href="{{ url_for('sales.list_sales', page=page_number, q=search, status=status_filter, category=category_filter, seller=seller_filter) }}">{{ page_number }}</a>
+          <a class="pagination-link" href="{{ url_for('sales.list_sales', page=page_number, id=search_id, customer=search_customer, phone=search_phone, document=search_document, vehicle=search_vehicle, status=status_filter, category=category_filter, seller=seller_filter) }}">{{ page_number }}</a>
         {% endif %}
       {% else %}
         <span class="pagination-ellipsis" aria-hidden="true">…</span>
       {% endif %}
     {% endfor %}
     <a class="pagination-link {% if not pagination.has_next %}is-disabled{% endif %}"
-       {% if pagination.has_next %}href="{{ url_for('sales.list_sales', page=pagination.next_num, q=search, status=status_filter, category=category_filter, seller=seller_filter) }}"{% else %}aria-disabled="true"{% endif %}>Próxima página</a>
+       {% if pagination.has_next %}href="{{ url_for('sales.list_sales', page=pagination.next_num, id=search_id, customer=search_customer, phone=search_phone, document=search_document, vehicle=search_vehicle, status=status_filter, category=category_filter, seller=seller_filter) }}"{% else %}aria-disabled="true"{% endif %}>Próxima página</a>
   </nav>
   <p class="pagination-summary">Página {{ pagination.page }} de {{ pagination.pages }} · {{ pagination.total }} pedido(s)</p>
   {% endif %}
