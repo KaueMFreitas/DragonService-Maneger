@@ -2,9 +2,9 @@ import re
 import uuid
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required
-from sqlalchemy import or_
+from sqlalchemy import or_, func
 from sqlalchemy.exc import IntegrityError
-from models import db, Customer, Vehicle
+from models import db, Customer, Vehicle, Sale
 from utils import normalize_document, normalize_identifier
 
 bp = Blueprint("customers", __name__, url_prefix="/clientes")
@@ -58,17 +58,55 @@ def validate_vehicle(form, vehicle_id=None):
 @bp.route("/")
 @login_required
 def list_customers():
-    search = request.args.get("q", "").strip()
+    search_id = request.args.get("id", "").strip()
+    search_name = request.args.get("name", "").strip()
+    search_phone = request.args.get("phone", "").strip()
+    search_document = request.args.get("document", "").strip()
     query = Customer.query
-    if search:
-        clean = normalize_document(search)
-        term = f"%{search}%"
-        query = query.filter(or_(
-            Customer.full_name.ilike(term), Customer.phone.ilike(term),
-            Customer.email.ilike(term), Customer.document.ilike(f"%{clean}%")
-        ))
+
+    if search_id:
+        if search_id.isdigit():
+            query = query.filter(Customer.id == int(search_id))
+        else:
+            query = query.filter((Customer.id == -1))
+
+    if search_name:
+        query = query.filter(Customer.full_name.ilike(f"%{search_name}%"))
+
+    if search_phone:
+        phone_digits = func.replace(
+            func.replace(
+                func.replace(func.replace(Customer.phone, "(", ""), ")", ""),
+                "-", "",
+            ),
+            " ", "",
+        )
+        clean_phone = normalize_document(search_phone)
+        query = query.filter(
+            or_(
+                Customer.phone.ilike(f"%{search_phone}%"),
+                phone_digits.ilike(f"%{clean_phone}%") if clean_phone else (Customer.id == -1),
+            )
+        )
+
+    if search_document:
+        clean_document = normalize_document(search_document)
+        if clean_document:
+            query = query.filter(Customer.document.ilike(f"%{clean_document}%"))
+        else:
+            query = query.filter(Customer.document.ilike(f"%{search_document}%"))
+
     customers = query.order_by(Customer.full_name.asc()).all()
-    return render_template("customers.html", customers=customers, search=search)
+    has_search = any((search_id, search_name, search_phone, search_document))
+    return render_template(
+        "customers.html",
+        customers=customers,
+        search_id=search_id,
+        search_name=search_name,
+        search_phone=search_phone,
+        search_document=search_document,
+        has_search=has_search,
+    )
 
 
 @bp.route("/novo", methods=["GET", "POST"])
@@ -103,7 +141,23 @@ def new_customer():
 @login_required
 def detail(customer_id):
     customer = db.get_or_404(Customer, customer_id)
-    return render_template("customer_detail.html", customer=customer)
+    last_sale = (
+        Sale.query.filter(Sale.customer_id == customer.id, Sale.status != "cancelled", or_(Sale.status == "sold", Sale.sold_at.isnot(None)))
+        .order_by(func.coalesce(Sale.sold_at, Sale.created_at).desc(), Sale.created_at.desc(), Sale.id.desc())
+        .first()
+    )
+    last_seller_name = last_sale.seller.display_name if last_sale and last_sale.seller else None
+    last_seller_date = (
+        (last_sale.sold_at.date() if last_sale.sold_at else last_sale.purchase_date)
+        if last_sale else None
+    )
+    return render_template(
+        "customer_detail.html",
+        customer=customer,
+        last_seller_sale=last_sale,
+        last_seller_name=last_seller_name,
+        last_seller_date=last_seller_date,
+    )
 
 
 @bp.route("/<int:customer_id>/editar", methods=["GET", "POST"])

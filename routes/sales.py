@@ -1,6 +1,7 @@
 """Pedidos: cada pedido agrupa vários serviços contratados pelo cliente."""
 from datetime import date, datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 import re
 
 from flask import (
@@ -8,10 +9,10 @@ from flask import (
     current_app, send_file, jsonify, abort
 )
 from flask_login import login_required, current_user
-from sqlalchemy import or_
+from sqlalchemy import or_, func
 
-from models import db, Sale, SaleItem, SalePayment, SaleRefund, Customer, Vehicle, Service, User
-from services.financials import sale_amounts, refresh_sale_financial_state
+from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, Customer, Vehicle, Service, User, OperationalNotification
+from services.financials import sale_amounts, refresh_sale_financial_state, start_new_payment_cycle
 from utils import money, admin_required
 from services.settings import get_setting
 from services.pdf_generator import create_sale_pdf
@@ -29,6 +30,69 @@ def parse_date(value):
 def can_manage_order(order):
     """Administrador ou vendedor responsável pode alterar o pedido."""
     return current_user.is_admin or order.seller_id == current_user.id
+
+
+def _ensure_etr_commission_notification(order):
+    """Sincroniza lembretes ETR com a situação financeira atual do pedido."""
+    eligible = (
+        order.customer_type == "ETR"
+        and order.status in ("sold", "cancelled")
+        and order.payment_confirmed
+        and not order.commission_paid
+        and money(order.commission_amount) > 0
+    )
+    existing = OperationalNotification.query.filter_by(
+        sale_id=order.id, kind="etr_commission_pending", resolved_at=None
+    ).all()
+    if not eligible:
+        for notification in existing:
+            notification.resolved_at = datetime.utcnow()
+        return
+    if existing:
+        return
+    recipients = User.query.filter(
+        User.active.is_(True),
+        or_(User.role.in_(("admin", "gerencia")), User.can_manage_reopens.is_(True)),
+    ).all()
+    for recipient in recipients:
+        db.session.add(OperationalNotification(
+            recipient_id=recipient.id,
+            sale_id=order.id,
+            title="ETR aguardando comissão",
+            message=f"A comissão do serviço ETR no pedido #{order.id} está pendente de pagamento.",
+            kind="etr_commission_pending",
+        ))
+
+
+def _notify_reopen_approved(order, actor):
+    """Notifica o vendedor responsável quando a reabertura é autorizada."""
+    if order.seller_id and order.seller_id != actor.id:
+        db.session.add(OperationalNotification(
+            recipient_id=order.seller_id,
+            sale_id=order.id,
+            title="Reabertura autorizada",
+            message=f"A gerência autorizou a reabertura do pedido #{order.id}. Consulte o histórico para ver o motivo e a decisão.",
+            kind="reopen_approved",
+        ))
+
+
+def _notify_reopen_requested(reopen_request):
+    """Notifica cada administrador/gerente sobre a nova solicitação, sem duplicar destinatários."""
+    recipients = User.query.filter(
+        User.active.is_(True),
+        or_(User.role.in_(("admin", "gerencia")), User.can_manage_reopens.is_(True)),
+    ).all()
+    seller_name = reopen_request.requested_by.display_name if reopen_request.requested_by else "Um vendedor"
+    for recipient in recipients:
+        if recipient.id == reopen_request.requested_by_id:
+            continue
+        db.session.add(OperationalNotification(
+            recipient_id=recipient.id,
+            sale_id=reopen_request.sale_id,
+            title="Nova solicitação de reabertura",
+            message=f"{seller_name} solicitou a reabertura do pedido #{reopen_request.sale_id}. Aguardando sua análise.",
+            kind="reopen_requested",
+        ))
 
 
 def _initial_form_context(order=None, form_data=None):
@@ -57,8 +121,10 @@ def _initial_form_context(order=None, form_data=None):
         item_ids = form_data.getlist("item_id[]")
         labels = form_data.getlist("service_label[]")
         quantities = form_data.getlist("quantity[]")
+        prices = form_data.getlist("unit_price[]")
         discounts = form_data.getlist("item_discount[]")
-        count = max(len(service_ids), len(item_ids), len(labels), len(quantities), len(discounts))
+        courtesies = form_data.getlist("item_courtesy[]")
+        count = max(len(service_ids), len(item_ids), len(labels), len(quantities), len(prices), len(discounts), len(courtesies))
         initial_items = []
         for index in range(count):
             sid = service_ids[index] if index < len(service_ids) else ""
@@ -70,9 +136,10 @@ def _initial_form_context(order=None, form_data=None):
                 "item_id": iid,
                 "service_id": sid,
                 "service_name": label or (existing.service_name if existing else service.name if service else ""),
-                "unit_price": str(existing.unit_price if existing and (not sid or str(existing.service_id or "") == sid) else service.price if service else 0),
-                "quantity": quantities[index] if index < len(quantities) else "1",
+                "unit_price": prices[index] if index < len(prices) else str(existing.unit_price if existing else service.price if service else 0),
+                "quantity": str(existing.quantity if existing and ((sid and str(existing.service_id or "") == sid) or (not sid and not existing.service_id and label == existing.service_name)) else 1),
                 "discount_amount": discounts[index] if index < len(discounts) else "0",
+                "is_courtesy": index < len(courtesies) and courtesies[index] in ("1", "on", "true"),
             })
     elif order:
         initial_items = [{
@@ -82,14 +149,16 @@ def _initial_form_context(order=None, form_data=None):
             "unit_price": str(item.unit_price),
             "quantity": item.quantity,
             "discount_amount": str(item.discount_amount),
+            "is_courtesy": bool(getattr(item, "is_courtesy", False)),
+            "courtesy_reason": getattr(item, "courtesy_reason", "") or "",
         } for item in order.items]
     else:
         initial_items = []
 
     defaults = {
-        "customer_type": order.customer_type if order else "ETR",
+        "customer_type": order.customer_type if order else "",
         "purchase_date": order.purchase_date.isoformat() if order else date.today().isoformat(),
-        "delivery_date": order.delivery_date.isoformat() if order and order.delivery_date else "",
+        "delivery_date": order.delivery_date.isoformat() if order and order.delivery_date else date.today().isoformat(),
         "global_discount": str(order.global_discount if order else "0"),
         "notes": order.notes if order else "",
     }
@@ -111,9 +180,11 @@ def _read_order_lines(form, order=None):
     item_ids = form.getlist("item_id[]")
     labels = form.getlist("service_label[]")
     quantities = form.getlist("quantity[]")
+    prices = form.getlist("unit_price[]")
     discounts = form.getlist("item_discount[]")
+    courtesies = form.getlist("item_courtesy[]")
 
-    lengths = {len(service_ids), len(item_ids), len(labels), len(quantities), len(discounts)}
+    lengths = {len(service_ids), len(item_ids), len(labels), len(quantities), len(prices), len(discounts), len(courtesies)}
     if len(lengths) != 1:
         raise ValueError("As linhas de serviços estão incompletas. Confira o pedido.")
 
@@ -123,9 +194,7 @@ def _read_order_lines(form, order=None):
     subtotal = Decimal("0.00")
     discounts_total = Decimal("0.00")
 
-    for item_id_text, service_id_text, service_label, quantity_text, discount_text in zip(
-        item_ids, service_ids, labels, quantities, discounts
-    ):
+    for row_index, (item_id_text, service_id_text, service_label, quantity_text, price_text, discount_text) in enumerate(zip(item_ids, service_ids, labels, quantities, prices, discounts)):
         item_id_text = item_id_text.strip()
         service_id_text = service_id_text.strip()
         service_label = service_label.strip()
@@ -165,11 +234,17 @@ def _read_order_lines(form, order=None):
             service_name = service.name
             unit_price = money(service.price)
 
-        quantity = int(quantity_text)
-        if quantity < 1 or quantity > 100:
-            raise ValueError("A quantidade de cada serviço deve ficar entre 1 e 100.")
+        # Quantidades históricas são preservadas; novos serviços recebem quantidade 1.
+        quantity = existing.quantity if preserve_snapshot else 1
+        unit_price = money(price_text if price_text.strip() else unit_price)
+        if unit_price < 0:
+            raise ValueError(f"Valor inválido para {service_name}.")
         discount = money(discount_text)
         gross = money(unit_price * quantity)
+        is_courtesy = courtesies[row_index] in ("1", "on", "true")
+        courtesy_reason = None
+        if is_courtesy:
+            discount = gross
         if discount < 0 or discount > gross:
             raise ValueError(f"Desconto inválido para {service_name}.")
         line_total = money(gross - discount)
@@ -182,6 +257,8 @@ def _read_order_lines(form, order=None):
             "quantity": quantity,
             "unit_price": unit_price,
             "discount": discount,
+            "is_courtesy": is_courtesy,
+            "courtesy_reason": courtesy_reason,
             "line_total": line_total,
         })
 
@@ -196,7 +273,7 @@ def _read_order_lines(form, order=None):
     return new_lines, subtotal, discounts_total, global_discount, total, used_existing_ids
 
 
-def _save_order_from_form(order=None):
+def _save_order_from_form(order=None, commit=True):
     try:
         customer_id = int(request.form.get("customer_id", "0"))
         vehicle_id = int(request.form.get("vehicle_id", "0"))
@@ -208,7 +285,11 @@ def _save_order_from_form(order=None):
     if not customer or not vehicle or vehicle.customer_id != customer.id:
         raise ValueError("Selecione um veículo pertencente ao cliente escolhido.")
 
-    customer_type = request.form.get("customer_type", "ETR")
+    previous_customer_type = order.customer_type if order else None
+    previous_commission_amount = money(order.commission_amount) if order else Decimal("0.00")
+    previous_order_total = money(order.total) if order else Decimal("0.00")
+
+    customer_type = request.form.get("customer_type", "")
     if customer_type not in ("ETU", "ETO", "ETN", "ETR"):
         raise ValueError("Selecione uma categoria válida: ETU, ETO, ETN ou ETR.")
 
@@ -235,8 +316,40 @@ def _save_order_from_form(order=None):
     order.total = total
     order.notes = request.form.get("notes", "").strip() or None
 
-    # A comissão não é recalculada na edição do pedido.
-    # Ela só é adquirida pelo lançamento de pagamento que quita a venda.
+    # Ao retirar a categoria ETR, cancela somente a comissão ainda não quitada.
+    # A quitação já realizada nunca é alterada e o histórico financeiro permanece intacto.
+    if previous_customer_type == "ETR" and customer_type != "ETR" and not order.commission_paid:
+        # Recalcula pela regra da nova categoria (ex.: ETN), sem manter a taxa ETR.
+        new_commission_rate = money(get_setting(f"commission_{customer_type.lower()}"))
+        order.commission_rate = new_commission_rate
+        new_commission_amount = (
+            money(order.total * new_commission_rate / Decimal("100"))
+            if order.payment_confirmed else Decimal("0.00")
+        )
+        order.commission_amount = new_commission_amount
+
+        resolved_at = datetime.utcnow()
+        pending_notifications = OperationalNotification.query.filter_by(
+            sale_id=order.id, kind="etr_commission_pending", resolved_at=None
+        ).all()
+        for notification in pending_notifications:
+            notification.resolved_at = resolved_at
+
+        if previous_commission_amount > 0:
+            db.session.add(SaleCommissionHistory(
+                sale_id=order.id,
+                created_by_id=current_user.id,
+                reason="Categoria alterada de ETR para "
+                    f"{customer_type}: comissão recalculada e lembrete ETR encerrado.",
+                commission_rate=new_commission_rate,
+                previous_total=previous_order_total,
+                new_total=money(order.total),
+                previous_amount=previous_commission_amount,
+                new_amount=new_commission_amount,
+            ))
+
+    # Pedidos em aberto ainda não têm comissão adquirida. Em ajustes autorizados
+    # de vendas, a rota de edição atualiza o estado financeiro e registra a auditoria.
 
     kept_objects = []
     for line in lines:
@@ -246,12 +359,15 @@ def _save_order_from_form(order=None):
         item.quantity = line["quantity"]
         item.unit_price = line["unit_price"]
         item.discount_amount = line["discount"]
+        item.is_courtesy = line["is_courtesy"]
+        item.courtesy_reason = line["courtesy_reason"]
         item.line_total = line["line_total"]
         if item not in order.items:
             order.items.append(item)
         kept_objects.append(item)
 
-    db.session.commit()
+    if commit:
+        db.session.commit()
     return order
 
 
@@ -259,7 +375,12 @@ def _save_order_from_form(order=None):
 @login_required
 def list_sales():
     """Todos os usuários autenticados podem consultar pedidos."""
-    search = request.args.get("q", "").strip()
+    search_id = request.args.get("id", "").strip()
+    search_customer = request.args.get("customer", "").strip()
+    search_phone = request.args.get("phone", "").strip()
+    search_document = request.args.get("document", "").strip()
+    search_vehicle = request.args.get("vehicle", "").strip()
+    legacy_search = request.args.get("q", "").strip()
     status_filter = request.args.get("status", "active")
     seller_filter = request.args.get("seller", "")
     category_filter = request.args.get("category", "").upper()
@@ -269,55 +390,149 @@ def list_sales():
         query = query.filter(Sale.customer_type == category_filter)
     else:
         category_filter = ""
+
+    finalized = Sale.delivered.is_(True) & Sale.payment_confirmed.is_(True)
     if status_filter == "active":
         query = query.filter(Sale.status != "cancelled")
-    elif status_filter in {"open", "sold", "cancelled"}:
-        query = query.filter(Sale.status == status_filter)
-    elif status_filter == "delivered":
-        query = query.filter(Sale.status == "sold", Sale.delivered.is_(True))
+    elif status_filter == "created":
+        query = query.filter(Sale.status == "open")
+    elif status_filter in {"open", "sold"}:
+        query = query.filter(Sale.status == "sold", ~finalized)
+    elif status_filter in {"finalized", "delivered"}:
+        query = query.filter(Sale.status == "sold", finalized)
+    elif status_filter == "cancelled":
+        query = query.filter(Sale.status == "cancelled")
     elif status_filter == "pending_payment":
-        query = query.filter(Sale.status == "sold", Sale.payment_status == "pending")
+        query = query.filter(Sale.status == "sold", Sale.payment_confirmed.is_(False))
     elif status_filter == "paid":
-        query = query.filter(Sale.status == "sold", Sale.payment_status == "paid")
+        query = query.filter(Sale.status == "sold", Sale.payment_confirmed.is_(True))
     elif status_filter != "all":
         status_filter = "active"
         query = query.filter(Sale.status != "cancelled")
 
-    if search:
-        term = f"%{search}%"
+    if search_id:
+        query = query.filter(Sale.id == (int(search_id) if search_id.isdigit() else -1))
+    if search_customer:
+        query = query.filter(Customer.full_name.ilike(f"%{search_customer}%"))
+    if search_phone:
+        phone_digits = re.sub(r"\D", "", search_phone)
+        normalized_phone = func.replace(
+            func.replace(
+                func.replace(
+                    func.replace(
+                        func.replace(func.replace(Customer.phone, "(", ""), ")", ""),
+                        "-", ""
+                    ),
+                    " ", ""
+                ),
+                "+", ""
+            ),
+            ".", ""
+        )
         query = query.filter(or_(
-            Customer.full_name.ilike(term),
-            Vehicle.model.ilike(term),
-            Vehicle.plate.ilike(term),
+            Customer.phone.ilike(f"%{search_phone}%"),
+            normalized_phone.ilike(f"%{phone_digits}%") if phone_digits else Customer.phone.ilike(f"%{search_phone}%"),
+        ))
+    if search_document:
+        document_digits = re.sub(r"\D", "", search_document)
+        normalized_document = func.replace(
+            func.replace(
+                func.replace(
+                    func.replace(func.replace(Customer.document, ".", ""), "/", ""),
+                    "-", ""
+                ),
+                " ", ""
+            ),
+            "+", ""
+        )
+        query = query.filter(or_(
+            Customer.document.ilike(f"%{search_document}%"),
+            normalized_document.ilike(f"%{document_digits}%") if document_digits else Customer.document.ilike(f"%{search_document}%"),
+        ))
+    if search_vehicle:
+        term = f"%{search_vehicle}%"
+        query = query.filter(or_(
+            Vehicle.model.ilike(term), Vehicle.plate.ilike(term), Vehicle.chassis.ilike(term)
+        ))
+    if legacy_search:
+        term = f"%{legacy_search}%"
+        query = query.filter(or_(
+            Customer.full_name.ilike(term), Customer.phone.ilike(term),
+            Customer.document.ilike(term), Vehicle.model.ilike(term),
+            Vehicle.plate.ilike(term), Vehicle.chassis.ilike(term),
             Sale.items.any(SaleItem.service_name.ilike(term)),
-            Sale.id == (int(search) if search.isdigit() else -1),
+            Sale.seller.has(or_(User.full_name.ilike(term), User.username.ilike(term))),
+            Sale.id == (int(legacy_search) if legacy_search.isdigit() else -1),
         ))
 
-    # Todos os usuários autenticados podem filtrar a lista por vendedor.
-    # A permissão de editar/confirmar pedidos continua protegida nas rotas próprias.
     if seller_filter.isdigit():
         query = query.filter(Sale.seller_id == int(seller_filter))
 
-    sales = query.order_by(Sale.created_at.desc(), Sale.id.desc()).limit(500).all()
-    # Inclui vendedores inativos também, pois eles podem ter pedidos históricos.
+    page = max(request.args.get("page", 1, type=int) or 1, 1)
+    pagination = query.order_by(Sale.created_at.desc(), Sale.id.desc()).paginate(
+        page=page, per_page=20, error_out=False
+    )
+    if pagination.pages and page > pagination.pages:
+        pagination = query.order_by(Sale.created_at.desc(), Sale.id.desc()).paginate(
+            page=pagination.pages, per_page=20, error_out=False
+        )
+    sales = pagination.items
     sellers = User.query.filter_by(role="vendedor").order_by(User.full_name, User.username).all()
+    count_query = Sale.query
+    if not current_user.is_admin:
+        count_query = count_query.filter(Sale.seller_id == current_user.id)
+    elif seller_filter.isdigit():
+        count_query = count_query.filter(Sale.seller_id == int(seller_filter))
     counts = {
-        "open": Sale.query.filter_by(status="open").count(),
-        "sold": Sale.query.filter_by(status="sold").count(),
-        "cancelled": Sale.query.filter_by(status="cancelled").count(),
+        "created": count_query.filter(Sale.status == "open").count(),
+        "open": count_query.filter(
+            Sale.status == "sold",
+            or_(Sale.delivered.is_(False), Sale.payment_confirmed.is_(False)),
+        ).count(),
+        "finalized": count_query.filter(
+            Sale.status == "sold", Sale.delivered.is_(True),
+            Sale.payment_confirmed.is_(True),
+        ).count(),
+        "cancelled": count_query.filter(Sale.status == "cancelled").count(),
     }
+    pending_reopen_count = (
+        SaleReopenRequest.query.filter_by(status="pending").count()
+        if can_review_reopen() else 0
+    )
+    unread_reopen_notifications = OperationalNotification.query.filter(
+        OperationalNotification.recipient_id == current_user.id,
+        OperationalNotification.kind.in_(("reopen_approved", "reopen_requested")),
+        OperationalNotification.read_at.is_(None),
+    ).order_by(OperationalNotification.created_at.desc()).all()
     return render_template(
-        "sales.html", sales=sales, search=search,
+        "sales.html", sales=sales, search=legacy_search,
+        search_id=search_id, search_customer=search_customer,
+        search_phone=search_phone, search_document=search_document,
+        search_vehicle=search_vehicle,
         status_filter=status_filter, seller_filter=seller_filter,
-        sellers=sellers, counts=counts,
-        category_filter=category_filter,
+        sellers=sellers, counts=counts, pending_reopen_count=pending_reopen_count,
+        unread_reopen_notifications=unread_reopen_notifications,
+        pagination=pagination, category_filter=category_filter,
         customer_categories=[
-            ("ETU", "Estética de Usados"),
-            ("ETO", "Estética da Oficina"),
-            ("ETN", "Estética de Novos"),
-            ("ETR", "Estética da Rua"),
+            ("ETU", "Estética de Usados"), ("ETO", "Estética da Oficina"),
+            ("ETN", "Estética de Novos"), ("ETR", "Estética da Rua"),
         ],
     )
+
+
+@bp.route("/notificacoes/<int:notification_id>")
+@login_required
+def open_notification(notification_id):
+    notification = db.get_or_404(OperationalNotification, notification_id)
+    if notification.recipient_id != current_user.id:
+        abort(403)
+    notification.read_at = notification.read_at or datetime.utcnow()
+    db.session.commit()
+    if notification.kind == "reopen_requested":
+        return redirect(url_for("sales.reopen_requests"))
+    if notification.sale_id:
+        return redirect(url_for("sales.detail", sale_id=notification.sale_id))
+    return redirect(url_for("sales.list_sales"))
 
 
 @bp.route("/api/clientes")
@@ -363,13 +578,13 @@ def new_sale():
     if request.method == "POST":
         try:
             order = _save_order_from_form()
-            flash("Pedido criado como Em aberto. Confira os dados e confirme a venda quando estiver fechado com o cliente.", "success")
+            flash("Pedido criado. Confira os dados e use Abrir pedido quando estiver pronto para iniciar o acompanhamento.", "success")
             return redirect(url_for("sales.detail", sale_id=order.id))
         except (ValueError, TypeError, ArithmeticError) as error:
             db.session.rollback()
             flash(str(error) or "Confira os dados informados.", "danger")
             return _initial_form_context(form_data=request.form)
-    return _initial_form_context()
+    return _initial_form_context(form_data=request.args)
 
 
 @bp.route("/<int:sale_id>/editar", methods=["GET", "POST"])
@@ -378,20 +593,54 @@ def edit_sale(sale_id):
     order = db.get_or_404(Sale, sale_id)
     if not can_manage_order(order):
         abort(403)
+    approved_reopen = SaleReopenRequest.query.filter_by(
+        sale_id=order.id, status="approved", applied_at=None
+    ).order_by(SaleReopenRequest.reviewed_at.desc()).first()
     if order.status == "cancelled":
         flash("Pedidos cancelados não podem ser editados.", "warning")
         return redirect(url_for("sales.detail", sale_id=order.id))
-    if order.payment_status == "paid" or order.payments or order.refunds:
-        flash("Este pedido já possui pagamento ou movimentação financeira. Para preservar o histórico, não é mais possível editar seus serviços ou valores.", "warning")
+    if order.status == "sold" and not approved_reopen:
+        flash("Pedidos em acompanhamento só podem ser alterados após a conclusão e uma reabertura autorizada.", "warning")
+        return redirect(url_for("sales.detail", sale_id=order.id))
+    if (order.payment_status == "paid" or order.payments or order.refunds) and not approved_reopen and order.status != "open":
+        flash("Este pedido possui movimentação financeira. A edição exige uma reabertura autorizada.", "warning")
         return redirect(url_for("sales.detail", sale_id=order.id))
     if order.commission_paid:
-        flash("Este pedido já teve a comissão baixada e não pode mais ser alterado.", "warning")
+        flash("A comissão já foi paga. Este pedido não pode receber ajustes de valor.", "warning")
         return redirect(url_for("sales.detail", sale_id=order.id))
 
     if request.method == "POST":
+        previous_total = money(order.total)
+        previous_commission = money(order.commission_amount)
         try:
-            _save_order_from_form(order)
-            flash("Pedido atualizado com sucesso.", "success")
+            _save_order_from_form(order, commit=False)
+            previous_reopen = next(
+                (entry for entry in order.reopen_requests if entry.status == "approved"),
+                None,
+            )
+            reopened_draft = order.status == "open" and previous_reopen is not None
+            if approved_reopen or reopened_draft:
+                refresh_sale_financial_state(order)
+                if order.payment_confirmed:
+                    _ensure_etr_commission_notification(order)
+                reopen_reason = (
+                    approved_reopen.reason if approved_reopen
+                    else previous_reopen.reason
+                )
+                db.session.add(SaleCommissionHistory(
+                    sale_id=order.id,
+                    created_by_id=current_user.id,
+                    reason="Ajuste após reabertura: " + reopen_reason,
+                    commission_rate=money(order.commission_rate),
+                    previous_total=previous_total,
+                    new_total=money(order.total),
+                    previous_amount=previous_commission,
+                    new_amount=money(order.commission_amount),
+                ))
+                if approved_reopen:
+                    approved_reopen.applied_at = datetime.utcnow()
+            db.session.commit()
+            flash("Pedido atualizado com sucesso. O histórico financeiro e a comissão foram recalculados sem apagar lançamentos anteriores.", "success")
             return redirect(url_for("sales.detail", sale_id=order.id))
         except (ValueError, TypeError, ArithmeticError) as error:
             db.session.rollback()
@@ -407,9 +656,14 @@ def detail(sale_id):
     """Qualquer funcionário autenticado pode visualizar o pedido."""
     order = db.get_or_404(Sale, sale_id)
     sellers = User.query.filter_by(role="vendedor", active=True).order_by(User.full_name, User.username).all() if current_user.is_admin else []
+    pending_reopen = SaleReopenRequest.query.filter_by(sale_id=order.id, status="pending").first()
+    approved_reopen = SaleReopenRequest.query.filter_by(sale_id=order.id, status="approved", applied_at=None).first()
+    is_finalized = bool(order.status == "sold" and order.delivered and order.payment_confirmed)
     return render_template(
         "sale_detail.html", sale=order, can_edit=can_manage_order(order),
-        sellers=sellers, financial=sale_amounts(order),
+        can_review_reopen=can_review_reopen(), is_finalized=is_finalized,
+        pending_reopen=pending_reopen, approved_reopen=approved_reopen,
+        sellers=sellers, financial=sale_amounts(order), today=datetime.now(ZoneInfo("America/Sao_Paulo")).date(),
     )
 
 
@@ -419,19 +673,67 @@ def confirm_sale(sale_id):
     order = db.get_or_404(Sale, sale_id)
     if not can_manage_order(order):
         abort(403)
+    unused_approval = SaleReopenRequest.query.filter_by(
+        sale_id=order.id, status="approved", applied_at=None
+    ).first()
     if order.status != "open":
-        flash("Somente pedidos em aberto podem ser confirmados.", "warning")
+        flash("Somente pedidos em Pedido criado podem ser abertos.", "warning")
+    elif unused_approval:
+        flash("Realize primeiro o ajuste autorizado antes de abrir novamente o pedido.", "warning")
     elif not order.items:
         flash("Adicione pelo menos um serviço antes de confirmar a venda.", "danger")
     else:
         rate_key = f"commission_{order.customer_type.lower()}"
         order.commission_rate = money(get_setting(rate_key))
-        # A comissão só é adquirida quando o pedido estiver integralmente pago.
         order.commission_amount = Decimal("0.00")
         order.status = "sold"
+        order.delivered = False
+        order.payment_confirmed = False
         order.sold_at = datetime.utcnow()
+        amounts = refresh_sale_financial_state(order)
+        if amounts["balance"] == 0 and money(order.total) > 0:
+            order.payment_confirmed = True
+            refresh_sale_financial_state(order)
+        if order.payment_confirmed:
+            _ensure_etr_commission_notification(order)
         db.session.commit()
-        flash("Pedido confirmado como vendido. A comissão foi calculada automaticamente.", "success")
+        if order.payment_confirmed:
+            flash("Pedido aberto. Os pagamentos anteriores cobrem o valor atual; falta confirmar a entrega.", "success")
+        else:
+            flash("Pedido aberto. Registre o saldo restante e confirme a entrega para finalizá-lo.", "success")
+    return redirect(url_for("sales.detail", sale_id=order.id))
+
+
+@bp.route("/<int:sale_id>/pagamento/confirmar", methods=["POST"])
+@login_required
+def confirm_payment(sale_id):
+    order = db.get_or_404(Sale, sale_id)
+    if not can_manage_order(order):
+        abort(403)
+    if order.status != "sold":
+        flash("O pagamento só pode ser confirmado depois de abrir o pedido.", "warning")
+    elif sale_amounts(order)["balance"] > 0:
+        flash("Ainda existe saldo a receber. Registre os pagamentos antes de confirmar.", "warning")
+    elif order.payment_confirmed:
+        flash("O pagamento deste mês já foi confirmado.", "info")
+    else:
+        previous_commission = money(order.commission_amount)
+        order.payment_confirmed = True
+        refresh_sale_financial_state(order)
+        if money(order.commission_amount) != previous_commission:
+            db.session.add(SaleCommissionHistory(
+                sale_id=order.id,
+                created_by_id=current_user.id,
+                reason="Comissão atualizada após confirmação do pagamento.",
+                commission_rate=money(order.commission_rate),
+                previous_total=money(order.total),
+                new_total=money(order.total),
+                previous_amount=previous_commission,
+                new_amount=money(order.commission_amount),
+            ))
+        _ensure_etr_commission_notification(order)
+        db.session.commit()
+        flash("Pagamento confirmado. A finalização ocorrerá quando a entrega também estiver confirmada.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 
@@ -453,7 +755,7 @@ def cancel_sale(sale_id):
     else:
         refund_amount = money(request.form.get("refund_amount", "0"))
         refund_reason = request.form.get("refund_reason", "").strip() or reason
-        available_to_refund = sale_amounts(order)["net_received"]
+        available_to_refund = sale_amounts(order)["lifetime_net_received"]
         if refund_amount < 0 or refund_amount > available_to_refund:
             flash("O estorno não pode superar o valor líquido já recebido.", "danger")
         elif refund_amount > 0 and len(refund_reason) < 5:
@@ -462,6 +764,7 @@ def cancel_sale(sale_id):
             if refund_amount > 0:
                 order.refunds.append(SaleRefund(
                     amount=refund_amount,
+                    payment_cycle=order.payment_cycle,
                     reason=refund_reason,
                     created_by_id=current_user.id,
                 ))
@@ -511,7 +814,7 @@ def update_payment(sale_id):
     if amount <= 0:
         flash("Informe um valor de pagamento maior que zero.", "danger")
     elif amount > available:
-        flash("O pagamento informado supera o saldo que falta receber.", "danger")
+        flash("O pagamento informado supera o saldo restante após considerar os pagamentos anteriores.", "danger")
     elif method not in PAYMENT_METHODS:
         flash("Selecione uma forma de pagamento válida.", "danger")
     else:
@@ -523,16 +826,36 @@ def update_payment(sale_id):
             if not 1 <= installments <= 24:
                 flash("Informe de 1 a 24 parcelas no crédito.", "danger")
                 return redirect(url_for("sales.detail", sale_id=order.id))
+        previous_commission = money(order.commission_amount)
         order.payments.append(SalePayment(
             amount=amount,
+            payment_cycle=order.payment_cycle,
             method=method,
             credit_installments=installments if method == "credit" else None,
             notes=notes,
             created_by_id=current_user.id,
         ))
-        refresh_sale_financial_state(order)
+        amounts_after_payment = refresh_sale_financial_state(order)
+        if amounts_after_payment["balance"] == 0 and money(order.total) > 0:
+            order.payment_confirmed = True
+            refresh_sale_financial_state(order)
+            if money(order.commission_amount) != previous_commission:
+                db.session.add(SaleCommissionHistory(
+                    sale_id=order.id,
+                    created_by_id=current_user.id,
+                    reason="Comissão atualizada automaticamente após o registro do pagamento integral.",
+                    commission_rate=money(order.commission_rate),
+                    previous_total=money(order.total),
+                    new_total=money(order.total),
+                    previous_amount=previous_commission,
+                    new_amount=money(order.commission_amount),
+                ))
+            flash("Pagamento integral registrado e confirmado. A entrega ainda precisa ser confirmada para finalizar o pedido.", "success")
+        else:
+            flash("Recebimento parcial registrado no histórico financeiro.", "success")
+        if order.payment_confirmed:
+            _ensure_etr_commission_notification(order)
         db.session.commit()
-        flash("Pagamento registrado no histórico financeiro.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 
@@ -548,7 +871,7 @@ def refund_sale(sale_id):
 
     amount = money(request.form.get("refund_amount", "0"))
     reason = request.form.get("refund_reason", "").strip()
-    available = sale_amounts(order)["net_received"]
+    available = sale_amounts(order)["lifetime_net_received"]
     if amount <= 0:
         flash("Informe um valor de estorno maior que zero.", "danger")
     elif amount > available:
@@ -558,6 +881,7 @@ def refund_sale(sale_id):
     else:
         order.refunds.append(SaleRefund(
             amount=amount,
+            payment_cycle=order.payment_cycle,
             reason=reason,
             created_by_id=current_user.id,
         ))
@@ -566,23 +890,39 @@ def refund_sale(sale_id):
         flash("Estorno registrado. O pagamento original foi mantido no histórico.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
-@bp.route("/<int:sale_id>/entrega", methods=["POST"])
+@bp.route("/<int:sale_id>/entrega/confirmar", methods=["POST"])
 @login_required
-def update_delivery(sale_id):
+def confirm_delivery(sale_id):
     order = db.get_or_404(Sale, sale_id)
     if not can_manage_order(order):
         abort(403)
     if order.status != "sold":
-        flash("A entrega só pode ser atualizada depois da confirmação da venda.", "warning")
+        flash("Somente pedidos vendidos podem ter a entrega confirmada.", "warning")
+    elif order.delivered:
+        flash("A entrega deste veículo já foi confirmada.", "warning")
+    else:
+        order.delivered = True
+        db.session.commit()
+        flash("Entrega confirmada. Os valores e a comissão do pedido foram preservados.", "success")
+    return redirect(url_for("sales.detail", sale_id=order.id))
+
+
+@bp.route("/<int:sale_id>/entrega", methods=["POST"])
+@login_required
+def update_delivery(sale_id):
+    order = db.get_or_404(Sale, sale_id)
+    if not (current_user.is_admin or order.seller_id == current_user.id):
+        abort(403)
+    if order.status != "sold":
+        flash("A previsão só pode ser atualizada depois da confirmação da venda.", "warning")
         return redirect(url_for("sales.detail", sale_id=order.id))
     try:
         order.delivery_date = parse_date(request.form.get("delivery_date"))
     except ValueError:
         flash("Data de entrega inválida.", "danger")
         return redirect(url_for("sales.detail", sale_id=order.id))
-    order.delivered = request.form.get("delivered") == "on"
     db.session.commit()
-    flash("Previsão e situação da entrega atualizadas.", "success")
+    flash("Previsão comercial de entrega atualizada.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 
@@ -608,3 +948,163 @@ def pdf(sale_id):
         as_attachment=True,
         download_name=filename,
     )
+
+
+def can_review_reopen():
+    return current_user.is_admin or bool(current_user.can_manage_reopens)
+
+
+@bp.route("/reaberturas")
+@login_required
+def reopen_requests():
+    if not can_review_reopen():
+        abort(403)
+    requests_list = SaleReopenRequest.query.filter_by(status="pending").order_by(
+        SaleReopenRequest.requested_at.desc()
+    ).all()
+    return render_template("reopen_requests.html", reopen_requests=requests_list)
+
+
+@bp.route("/<int:sale_id>/solicitar-reabertura", methods=["POST"])
+@login_required
+def request_reopen(sale_id):
+    order = db.get_or_404(Sale, sale_id)
+    if not (current_user.is_admin or order.seller_id == current_user.id):
+        abort(403)
+    reason = request.form.get("reason", "").strip()
+    pending = SaleReopenRequest.query.filter_by(sale_id=order.id, status="pending").first()
+    unused_approval = SaleReopenRequest.query.filter_by(sale_id=order.id, status="approved", applied_at=None).first()
+    if not (order.status == "sold" and order.delivered and order.payment_confirmed):
+        flash("A reabertura só fica disponível depois da confirmação do pagamento e da entrega.", "warning")
+    elif can_review_reopen():
+        flash("Sua conta já tem permissão para gerenciar reaberturas. Use a opção de reabertura direta.", "warning")
+    elif order.customer_type == "ETR" and order.commission_paid:
+        flash("Este pedido ETR não pode ser reaberto porque a comissão ETR já foi paga.", "danger")
+    elif order.commission_paid:
+        flash("A comissão já foi paga. Não é possível reabrir este pedido para alterar valores.", "danger")
+    elif pending or unused_approval:
+        flash("Este pedido já possui uma solicitação pendente ou uma autorização de ajuste ainda não utilizada.", "warning")
+    elif len(reason) < 5:
+        flash("Explique o motivo da reabertura com pelo menos 5 caracteres.", "danger")
+    else:
+        reopen_request = SaleReopenRequest(
+            sale_id=order.id, requested_by_id=current_user.id, reason=reason
+        )
+        db.session.add(reopen_request)
+        db.session.flush()
+        _notify_reopen_requested(reopen_request)
+        db.session.commit()
+        flash("Solicitação enviada para aprovação da gerência.", "success")
+    return redirect(url_for("sales.detail", sale_id=order.id))
+
+
+@bp.route("/<int:sale_id>/reabrir-direto", methods=["POST"])
+@login_required
+def reopen_directly(sale_id):
+    order = db.get_or_404(Sale, sale_id)
+    if not can_review_reopen() or not can_manage_order(order):
+        abort(403)
+    reason = request.form.get("reason", "").strip()
+    pending = SaleReopenRequest.query.filter_by(sale_id=order.id, status="pending").first()
+    unused_approval = SaleReopenRequest.query.filter_by(
+        sale_id=order.id, status="approved", applied_at=None
+    ).first()
+    if not (order.status == "sold" and order.delivered and order.payment_confirmed):
+        flash("Só é possível reabrir um pedido finalizado, com pagamento e entrega confirmados.", "warning")
+    elif pending or unused_approval:
+        flash("Este pedido já possui uma solicitação pendente ou autorização de reabertura não utilizada.", "warning")
+    elif order.customer_type == "ETR" and order.commission_paid:
+        flash("Este pedido ETR não pode ser reaberto porque a comissão ETR já foi paga.", "danger")
+    elif order.commission_paid:
+        flash("A comissão já foi paga. Este pedido não pode ser reaberto para ajustes.", "danger")
+    elif len(reason) < 5:
+        flash("Informe o motivo da reabertura com pelo menos 5 caracteres.", "danger")
+    else:
+        now = datetime.utcnow()
+        db.session.add(SaleReopenRequest(
+            sale_id=order.id, requested_by_id=current_user.id,
+            reviewed_by_id=current_user.id, reason=reason,
+            decision_note="Reabertura direta realizada por usuário autorizado.",
+            status="approved", requested_at=now, reviewed_at=now,
+            applied_at=now, was_delivered=bool(order.delivered),
+            was_payment_confirmed=bool(order.payment_confirmed),
+        ))
+        if money(order.commission_amount) > 0:
+            db.session.add(SaleCommissionHistory(
+                sale_id=order.id, created_by_id=current_user.id,
+                reason="Reabertura: comissão aguardando nova confirmação de pagamento.",
+                commission_rate=money(order.commission_rate),
+                previous_total=money(order.total), new_total=money(order.total),
+                previous_amount=money(order.commission_amount), new_amount=Decimal("0.00"),
+            ))
+        start_new_payment_cycle(order)
+        order.status = "open"
+        order.delivered = False
+        _notify_reopen_approved(order, current_user)
+        db.session.commit()
+        flash("Pedido reaberto e retornou para Pedido criado. Pagamentos, estornos e históricos anteriores foram mantidos.", "success")
+    return redirect(url_for("sales.detail", sale_id=order.id))
+
+
+@bp.route("/reaberturas/<int:request_id>/decidir", methods=["POST"])
+@login_required
+def decide_reopen(request_id):
+    if not can_review_reopen():
+        abort(403)
+    reopen = db.get_or_404(SaleReopenRequest, request_id)
+    if reopen.status != "pending":
+        flash("Esta solicitação já foi analisada.", "warning")
+        return redirect(url_for("sales.reopen_requests"))
+    decision = request.form.get("decision")
+    note = request.form.get("decision_note", "").strip()
+    order = reopen.sale
+    if decision not in ("approve", "reject"):
+        flash("Decisão inválida.", "danger")
+    elif decision == "approve" and order.customer_type == "ETR" and order.commission_paid:
+        flash("Este pedido ETR não pode ser reaberto porque a comissão ETR já foi paga.", "danger")
+    elif decision == "approve" and (
+        order.status != "sold" or not order.delivered
+        or not order.payment_confirmed or order.commission_paid
+    ):
+        flash("O pedido não pode ser reaberto: pagamento e entrega precisam estar confirmados e a comissão não pode estar baixada.", "danger")
+    else:
+        reopen.status = "approved" if decision == "approve" else "rejected"
+        reopen.reviewed_by_id = current_user.id
+        reopen.reviewed_at = datetime.utcnow()
+        reopen.decision_note = note or None
+        if decision == "approve":
+            reopen.was_delivered = bool(order.delivered)
+            reopen.was_payment_confirmed = bool(order.payment_confirmed)
+            if money(order.commission_amount) > 0:
+                db.session.add(SaleCommissionHistory(
+                    sale_id=order.id, created_by_id=current_user.id,
+                    reason="Reabertura: comissão aguardando nova confirmação de pagamento.",
+                    commission_rate=money(order.commission_rate),
+                    previous_total=money(order.total), new_total=money(order.total),
+                    previous_amount=money(order.commission_amount), new_amount=Decimal("0.00"),
+                ))
+            start_new_payment_cycle(order)
+            order.status = "open"
+            order.delivered = False
+            _notify_reopen_approved(order, current_user)
+            flash("Reabertura aprovada. O pedido voltou para Pedido criado; pagamentos, estornos e históricos foram preservados.", "success")
+        else:
+            flash("Solicitação de reabertura recusada.", "info")
+        db.session.commit()
+    return redirect(url_for("sales.reopen_requests"))
+
+
+@bp.route("/gerencia/reaberturas/<int:user_id>/alternar", methods=["POST"])
+@admin_required
+def toggle_reopen_manager(user_id):
+    target = db.get_or_404(User, user_id)
+    if target.is_operational:
+        flash("Contas do antigo setor operacional não podem receber permissões.", "warning")
+    else:
+        target.can_manage_reopens = not bool(target.can_manage_reopens)
+        db.session.commit()
+        flash(
+            "Permissão para aprovar reaberturas " + ("concedida" if target.can_manage_reopens else "retirada") + ".",
+            "success",
+        )
+    return redirect(url_for("admin.users"))

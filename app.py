@@ -2,15 +2,16 @@
 import os
 import shutil
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from dotenv import load_dotenv
 from flask import Flask, render_template, redirect, url_for, abort, request
 from flask_login import current_user, logout_user
-from sqlalchemy import inspect, text
+from sqlalchemy import and_, inspect, or_, text
 
 from extensions import db, login_manager, csrf
-from models import User
+from models import User, Sale, OperationalNotification
 from routes.auth import bp as auth_bp
 from routes.profile import bp as profile_bp
 from routes.dashboard import bp as dashboard_bp
@@ -140,12 +141,17 @@ def migrate_legacy_database():
                 connection.execute(text("UPDATE user SET role='admin' WHERE id=(SELECT MIN(id) FROM user)"))
             if "active" not in columns:
                 connection.execute(text("ALTER TABLE user ADD COLUMN active BOOLEAN NOT NULL DEFAULT 1"))
+            if "can_manage_reopens" not in columns:
+                connection.execute(text("ALTER TABLE user ADD COLUMN can_manage_reopens BOOLEAN NOT NULL DEFAULT 0"))
             if "must_change_password" not in columns:
                 connection.execute(text("ALTER TABLE user ADD COLUMN must_change_password BOOLEAN NOT NULL DEFAULT 0"))
             if "profile_photo" not in columns:
                 connection.execute(text("ALTER TABLE user ADD COLUMN profile_photo VARCHAR(255)"))
             if "full_name" not in columns:
                 connection.execute(text("ALTER TABLE user ADD COLUMN full_name VARCHAR(160)"))
+            # Contas do antigo setor operacional são desativadas sem apagar usuários,
+            # vínculos com pedidos ou registros históricos.
+            connection.execute(text("UPDATE user SET active=0 WHERE role='operador'"))
             if "phone" not in columns:
                 connection.execute(text("ALTER TABLE user ADD COLUMN phone VARCHAR(30)"))
             if "email" not in columns:
@@ -153,6 +159,8 @@ def migrate_legacy_database():
             if "cpf" not in columns:
                 connection.execute(text("ALTER TABLE user ADD COLUMN cpf VARCHAR(20)"))
             connection.execute(text("UPDATE user SET full_name=username WHERE full_name IS NULL OR full_name=''"))
+            # Converte a antiga permissão de gerência para o novo cargo, uma única vez.
+            connection.execute(text("UPDATE user SET role='gerencia', can_manage_reopens=0 WHERE can_manage_reopens=1 AND role='vendedor'"))
 
     if "sale" in tables:
         sale_columns = {c["name"] for c in inspector.get_columns("sale")}
@@ -166,6 +174,77 @@ def migrate_legacy_database():
                 connection.execute(text("ALTER TABLE sale ADD COLUMN cancelled_at DATETIME"))
             if "cancel_reason" not in sale_columns:
                 connection.execute(text("ALTER TABLE sale ADD COLUMN cancel_reason TEXT"))
+            if "payment_confirmed" not in sale_columns:
+                connection.execute(text("ALTER TABLE sale ADD COLUMN payment_confirmed BOOLEAN NOT NULL DEFAULT 0"))
+                # Backfill executado somente na criação da coluna. Em reinicializações
+                # futuras, não reativa a confirmação de pedidos que foram reabertos.
+                connection.execute(text("UPDATE sale SET payment_confirmed=1 WHERE payment_status='paid'"))
+
+    if "sale_reopen_request" in tables:
+        reopen_columns = {c["name"] for c in inspector.get_columns("sale_reopen_request")}
+        missing_reopen_columns = []
+        if "was_delivered" not in reopen_columns:
+            missing_reopen_columns.append(("was_delivered", "BOOLEAN NOT NULL DEFAULT 0"))
+        payment_history_column_added = "was_payment_confirmed" not in reopen_columns
+        if payment_history_column_added:
+            missing_reopen_columns.append(("was_payment_confirmed", "BOOLEAN NOT NULL DEFAULT 0"))
+        if missing_reopen_columns:
+            with db.engine.begin() as connection:
+                for column_name, definition in missing_reopen_columns:
+                    connection.execute(text(
+                        f"ALTER TABLE sale_reopen_request ADD COLUMN {column_name} {definition}"
+                    ))
+                if payment_history_column_added:
+                    connection.execute(text("""
+                        UPDATE sale_reopen_request
+                        SET was_payment_confirmed=1
+                        WHERE status='approved'
+                          AND sale_id IN (SELECT id FROM sale WHERE payment_status='paid')
+                    """))
+                # Autorizações aprovadas na versão anterior reabriam a venda sem
+                # retornar o pedido para rascunho. Autorizações antigas que não
+                # cumpriam pagamento + entrega são encerradas sem apagar o histórico.
+                connection.execute(text("""
+                    UPDATE sale_reopen_request
+                    SET status='rejected',
+                        decision_note=COALESCE(
+                            decision_note,
+                            'Autorização anterior encerrada: o pedido não atendia às novas regras de pagamento e entrega.'
+                        ),
+                        reviewed_at=COALESCE(reviewed_at, CURRENT_TIMESTAMP)
+                    WHERE status='approved' AND applied_at IS NULL
+                      AND (
+                        was_delivered=0 OR was_payment_confirmed=0
+                        OR sale_id IN (SELECT id FROM sale WHERE commission_paid=1)
+                      )
+                """))
+                if "sale_commission_history" in tables:
+                    connection.execute(text("""
+                        INSERT INTO sale_commission_history
+                            (sale_id, created_by_id, reason, commission_rate,
+                             previous_total, new_total, previous_amount, new_amount, created_at)
+                        SELECT s.id, r.reviewed_by_id,
+                               'Migração: comissão aguardando nova confirmação após reabertura.',
+                               s.commission_rate, s.total, s.total,
+                               s.commission_amount, 0, CURRENT_TIMESTAMP
+                        FROM sale AS s
+                        JOIN sale_reopen_request AS r ON r.sale_id=s.id
+                        WHERE r.status='approved' AND r.applied_at IS NULL
+                          AND s.status='sold' AND s.delivered=1
+                          AND s.payment_confirmed=1 AND s.commission_paid=0
+                          AND s.commission_amount > 0
+                    """))
+                connection.execute(text("""
+                    UPDATE sale
+                    SET status='open', delivered=0, payment_confirmed=0,
+                        commission_amount=0
+                    WHERE status='sold' AND delivered=1
+                      AND payment_confirmed=1 AND commission_paid=0
+                      AND id IN (
+                        SELECT sale_id FROM sale_reopen_request
+                        WHERE status='approved' AND applied_at IS NULL
+                      )
+                """))
 
     # CPF é opcional; quando informado, deve ser único. O índice parcial ignora nulos/vazios.
     if "user" in tables:
@@ -173,6 +252,114 @@ def migrate_legacy_database():
             connection.execute(text(
                 "CREATE UNIQUE INDEX IF NOT EXISTS uq_user_cpf_nonempty "
                 "ON user(cpf) WHERE cpf IS NOT NULL AND cpf <> ''"
+            ))
+
+
+def migrate_operational_schema():
+    """Adiciona vínculo ao catálogo preservando uma cópia do banco antes da alteração."""
+    inspector = inspect(db.engine)
+    if "extra_service_request" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("extra_service_request")}
+    if "service_id" in columns:
+        return
+
+    database_path = Path(db.engine.url.database)
+    backup_dir = database_path.parent / "backups"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.utcnow().strftime("%Y%m%dT%H%M%S%fZ")
+    backup_path = backup_dir / f"pre-operational-catalog-{stamp}.db"
+    source = sqlite3.connect(str(database_path))
+    destination = sqlite3.connect(str(backup_path))
+    try:
+        source.backup(destination)
+        destination.commit()
+    finally:
+        destination.close()
+        source.close()
+
+    with db.engine.begin() as connection:
+        connection.execute(text(
+            "ALTER TABLE extra_service_request ADD COLUMN service_id INTEGER"
+        ))
+    print(f"Backup anterior à migração operacional criado em: {backup_path}")
+
+
+
+def migrate_courtesy_schema():
+    """Adiciona campos de cortesia sem alterar linhas ou valores históricos."""
+    inspector = inspect(db.engine)
+    if "sale_item" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("sale_item")}
+    missing = []
+    if "is_courtesy" not in columns:
+        missing.append(("is_courtesy", "BOOLEAN NOT NULL DEFAULT 0"))
+    if "courtesy_reason" not in columns:
+        missing.append(("courtesy_reason", "TEXT"))
+    if not missing:
+        return
+    database_path = Path(db.engine.url.database)
+    backup_dir = database_path.parent / "backups"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.utcnow().strftime("%Y%m%dT%H%M%S%fZ")
+    backup_path = backup_dir / f"pre-courtesy-schema-{stamp}.db"
+    source = sqlite3.connect(str(database_path))
+    destination = sqlite3.connect(str(backup_path))
+    try:
+        source.backup(destination)
+        destination.commit()
+    finally:
+        destination.close()
+        source.close()
+    with db.engine.begin() as connection:
+        for column_name, definition in missing:
+            connection.execute(text(f"ALTER TABLE sale_item ADD COLUMN {column_name} {definition}"))
+    print(f"Backup anterior à migração de cortesias criado em: {backup_path}")
+
+
+def migrate_payment_cycle_schema():
+    """Separa os lançamentos de cada reabertura sem apagar o histórico financeiro."""
+    inspector = inspect(db.engine)
+    tables = set(inspector.get_table_names())
+    if "sale" not in tables:
+        return
+
+    sale_columns = {column["name"] for column in inspector.get_columns("sale")}
+    payment_columns = (
+        {column["name"] for column in inspector.get_columns("sale_payment")}
+        if "sale_payment" in tables else set()
+    )
+    refund_columns = (
+        {column["name"] for column in inspector.get_columns("sale_refund")}
+        if "sale_refund" in tables else set()
+    )
+    sale_cycle_added = "payment_cycle" not in sale_columns
+    with db.engine.begin() as connection:
+        if sale_cycle_added:
+            connection.execute(text(
+                "ALTER TABLE sale ADD COLUMN payment_cycle INTEGER NOT NULL DEFAULT 1"
+            ))
+            if "sale_reopen_request" in tables:
+                connection.execute(text("""
+                    UPDATE sale
+                    SET payment_cycle = 1 + (
+                        SELECT COUNT(*) FROM sale_reopen_request
+                        WHERE sale_reopen_request.sale_id=sale.id
+                          AND sale_reopen_request.status='approved'
+                    )
+                    WHERE id IN (
+                        SELECT sale_id FROM sale_reopen_request
+                        WHERE status='approved'
+                    )
+                """))
+        if "sale_payment" in tables and "payment_cycle" not in payment_columns:
+            connection.execute(text(
+                "ALTER TABLE sale_payment ADD COLUMN payment_cycle INTEGER NOT NULL DEFAULT 1"
+            ))
+        if "sale_refund" in tables and "payment_cycle" not in refund_columns:
+            connection.execute(text(
+                "ALTER TABLE sale_refund ADD COLUMN payment_cycle INTEGER NOT NULL DEFAULT 1"
             ))
 
 
@@ -288,6 +475,88 @@ def migrate_financial_ledger():
 
 
 
+
+def migrate_commission_schema():
+    """Adiciona campos de competência e resolução sem apagar dados existentes."""
+    inspector = inspect(db.engine)
+    tables = set(inspector.get_table_names())
+    sale_columns = {column["name"] for column in inspector.get_columns("sale")} if "sale" in tables else set()
+    notification_columns = (
+        {column["name"] for column in inspector.get_columns("operational_notification")}
+        if "operational_notification" in tables else set()
+    )
+    needs_migration = (
+        ("sale" in tables and "commission_earned_at" not in sale_columns)
+        or ("operational_notification" in tables and "resolved_at" not in notification_columns)
+    )
+    if needs_migration and db.engine.dialect.name == "sqlite":
+        database_path = Path(db.engine.url.database)
+        backup_dir = database_path.parent / "backups"
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.utcnow().strftime("%Y%m%dT%H%M%S%fZ")
+        backup_path = backup_dir / f"pre-commission-schema-{stamp}.db"
+        source = sqlite3.connect(str(database_path))
+        destination = sqlite3.connect(str(backup_path))
+        try:
+            source.backup(destination)
+            destination.commit()
+        finally:
+            destination.close()
+            source.close()
+        print(f"Backup anterior à migração de comissões criado em: {backup_path}")
+
+    with db.engine.begin() as connection:
+        if "sale" in tables:
+            sale_columns = {column["name"] for column in inspector.get_columns("sale")}
+            if "commission_earned_at" not in sale_columns:
+                connection.execute(text("ALTER TABLE sale ADD COLUMN commission_earned_at DATETIME"))
+                connection.execute(text("""
+                    UPDATE sale
+                    SET commission_earned_at = COALESCE(paid_at, sold_at, created_at)
+                    WHERE commission_amount > 0 AND commission_earned_at IS NULL
+                """))
+        if "operational_notification" in tables:
+            notification_columns = {column["name"] for column in inspector.get_columns("operational_notification")}
+            if "resolved_at" not in notification_columns:
+                connection.execute(text("ALTER TABLE operational_notification ADD COLUMN resolved_at DATETIME"))
+
+
+
+
+def ensure_pending_etr_commission_notifications():
+    """Garante lembretes para comissões ETR pendentes já existentes no banco."""
+    recipients = User.query.filter(
+        User.active.is_(True),
+        or_(User.role.in_(("admin", "gerencia")), User.can_manage_reopens.is_(True)),
+    ).all()
+    if not recipients:
+        return
+    pending_sales = Sale.query.filter(
+        Sale.customer_type == "ETR",
+        Sale.commission_paid.is_(False),
+        Sale.commission_amount > 0,
+        Sale.payment_confirmed.is_(True),
+    ).all()
+    for sale in pending_sales:
+        existing = OperationalNotification.query.filter_by(
+            sale_id=sale.id,
+            kind="etr_commission_pending",
+            resolved_at=None,
+        ).first()
+        if existing:
+            continue
+        for recipient in recipients:
+            db.session.add(OperationalNotification(
+                recipient_id=recipient.id,
+                sale_id=sale.id,
+                title="ETR aguardando comissão",
+                message=f"A comissão do serviço ETR no pedido #{sale.id} está pendente de pagamento.",
+                kind="etr_commission_pending",
+            ))
+    db.session.commit()
+
+
+
 def create_app():
     load_dotenv(BASE_DIR / ".env")
     app = Flask(__name__)
@@ -370,7 +639,24 @@ def create_app():
 
     @app.context_processor
     def inject_globals():
-        return {"current_year": __import__("datetime").date.today().year}
+        unread_reopen_notification_count = 0
+        unresolved_etr_commission_notification_count = 0
+        if current_user.is_authenticated:
+            unread_reopen_notification_count = OperationalNotification.query.filter(
+                OperationalNotification.recipient_id == current_user.id,
+                OperationalNotification.kind.in_(("reopen_approved", "reopen_requested")),
+                OperationalNotification.read_at.is_(None),
+            ).count()
+            unresolved_etr_commission_notification_count = OperationalNotification.query.filter(
+                OperationalNotification.recipient_id == current_user.id,
+                OperationalNotification.kind == "etr_commission_pending",
+                OperationalNotification.resolved_at.is_(None),
+            ).count()
+        return {
+            "current_year": __import__("datetime").date.today().year,
+            "unread_reopen_notification_count": unread_reopen_notification_count,
+            "unresolved_etr_commission_notification_count": unresolved_etr_commission_notification_count,
+        }
 
     @app.template_filter("brl")
     def brl_filter(value):
@@ -380,6 +666,27 @@ def create_app():
     @app.template_filter("date_br")
     def date_br(value):
         return value.strftime("%d/%m/%Y") if value else "—"
+
+    @app.template_filter("month_br")
+    def month_br(value):
+        if not value:
+            return "—"
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        value = value.astimezone(ZoneInfo("America/Sao_Paulo"))
+        months = (
+            "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+            "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
+        )
+        return f"{months[value.month - 1]}/{value.year}"
+
+    @app.template_filter("datetime_br")
+    def datetime_br(value):
+        if not value:
+            return "—"
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value.astimezone(ZoneInfo("America/Sao_Paulo")).strftime("%d/%m/%Y %H:%M")
 
     @app.errorhandler(403)
     def forbidden(_error):
@@ -396,7 +703,12 @@ def create_app():
     with app.app_context():
         migrate_legacy_database()
         db.create_all()
+        migrate_operational_schema()
+        migrate_courtesy_schema()
         migrate_financial_ledger()
+        migrate_payment_cycle_schema()
+        migrate_commission_schema()
+        ensure_pending_etr_commission_notifications()
         # Índice parcial: CPF é opcional, mas não pode ser repetido quando informado.
         with db.engine.begin() as connection:
             connection.execute(text(

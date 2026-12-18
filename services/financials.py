@@ -1,52 +1,153 @@
 """Cálculos financeiros compartilhados pelas telas e rotas."""
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from models import Sale, SalePayment, SaleRefund
 from utils import money
 
 MONTH_LABELS = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
+LOCAL_TIMEZONE = "America/Sao_Paulo"
+
+
+def _local_month_key(value):
+    """Retorna ano/mês no horário de São Paulo para uma data armazenada em UTC."""
+    if not value:
+        return None
+    from zoneinfo import ZoneInfo
+    local_zone = ZoneInfo(LOCAL_TIMEZONE)
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return (value.astimezone(local_zone).year, value.astimezone(local_zone).month)
+
+
+def _current_month_key():
+    from zoneinfo import ZoneInfo
+    now = datetime.now(ZoneInfo(LOCAL_TIMEZONE))
+    return (now.year, now.month)
 
 
 def sale_amounts(sale):
-    """Retorna os valores brutos, estornos, recebido líquido e saldo da venda."""
-    gross_paid = sum((money(payment.amount) for payment in sale.payments), Decimal("0.00"))
-    refunded = sum((money(refund.amount) for refund in sale.refunds), Decimal("0.00"))
-    net_received = max(money(gross_paid - refunded), Decimal("0.00"))
-    balance = max(money(sale.total) - net_received, Decimal("0.00"))
+    """Calcula saldo e crédito usando o mês-calendário das movimentações.
+
+    O campo payment_cycle legado continua armazenado para compatibilidade e
+    auditoria, mas não define mais o período financeiro. Cada pagamento e
+    estorno pertence ao mês em que foi registrado, sem apagar o histórico.
+    """
+    current_month = _current_month_key()
+
+    def movement_month(movement, primary_date):
+        value = getattr(movement, primary_date, None) or getattr(movement, "created_at", None)
+        return _local_month_key(value)
+
+    current_payments = [
+        payment for payment in sale.payments
+        if movement_month(payment, "paid_at") == current_month
+    ]
+    current_refunds = [
+        refund for refund in sale.refunds
+        if movement_month(refund, "refunded_at") == current_month
+    ]
+    prior_payments = [
+        payment for payment in sale.payments
+        if movement_month(payment, "paid_at") and movement_month(payment, "paid_at") < current_month
+    ]
+    prior_refunds = [
+        refund for refund in sale.refunds
+        if movement_month(refund, "refunded_at") and movement_month(refund, "refunded_at") < current_month
+    ]
+
+    gross_paid = sum((money(payment.amount) for payment in current_payments), Decimal("0.00"))
+    refunded = sum((money(refund.amount) for refund in current_refunds), Decimal("0.00"))
+    current_net_signed = money(gross_paid - refunded)
+    net_received = max(current_net_signed, Decimal("0.00"))
+
+    prior_gross = sum((money(payment.amount) for payment in prior_payments), Decimal("0.00"))
+    prior_refunded = sum((money(refund.amount) for refund in prior_refunds), Decimal("0.00"))
+    prior_net_signed = money(prior_gross - prior_refunded)
+
+    lifetime_gross = sum((money(payment.amount) for payment in sale.payments), Decimal("0.00"))
+    lifetime_refunded = sum((money(refund.amount) for refund in sale.refunds), Decimal("0.00"))
+    lifetime_net = max(money(lifetime_gross - lifetime_refunded), Decimal("0.00"))
+    total = money(sale.total)
+    balance = max(money(total - lifetime_net), Decimal("0.00"))
+    credit_applied = min(
+        max(money(prior_net_signed + min(current_net_signed, Decimal("0.00"))), Decimal("0.00")),
+        total,
+    )
+    credit_remaining = max(money(lifetime_net - total), Decimal("0.00"))
+
     return {
         "gross_paid": money(gross_paid),
         "refunded": money(refunded),
         "net_received": money(net_received),
         "balance": money(balance),
+        "prior_net_received": max(money(prior_net_signed), Decimal("0.00")),
+        "credit_applied": money(credit_applied),
+        "credit_remaining": money(credit_remaining),
+        "lifetime_gross_paid": money(lifetime_gross),
+        "lifetime_refunded": money(lifetime_refunded),
+        "lifetime_net_received": money(lifetime_net),
     }
 
 
 def refresh_sale_financial_state(sale):
-    """Atualiza campos-resumo sem apagar lançamentos financeiros."""
+    """Atualiza os campos-resumo com crédito histórico e movimentações do mês."""
     amounts = sale_amounts(sale)
     total = money(sale.total)
     sale.payment_status = "paid" if total > 0 and amounts["balance"] == 0 else "pending"
 
-    if sale.payments:
+    if amounts["balance"] > 0:
+        sale.payment_confirmed = False
+    elif total > 0 and amounts["lifetime_net_received"] >= total:
+        # Se o crédito líquido acumulado cobre o valor atual, não há nova
+        # cobrança; a quitação pode ser confirmada sem criar recebimento fictício.
+        sale.payment_confirmed = True
+
+    current_month = _current_month_key()
+    current_payments = [
+        payment for payment in sale.payments
+        if _local_month_key(payment.paid_at or payment.created_at) == current_month
+    ]
+    if current_payments:
         latest_payment = max(
-            sale.payments,
+            current_payments,
             key=lambda payment: payment.paid_at or payment.created_at or datetime.min,
         )
         sale.payment_method = latest_payment.method
         sale.credit_installments = latest_payment.credit_installments
         if sale.payment_status == "paid":
             sale.paid_at = latest_payment.paid_at
+    else:
+        sale.payment_method = None
+        sale.credit_installments = None
+        sale.paid_at = None
 
-    # A comissão é adquirida somente quando o pedido fica integralmente pago.
-    # Depois disso, estornos não apagam o direito já adquirido pelo vendedor.
-    if not sale.commission_paid:
-        sale.commission_amount = (
+    if not sale.commission_paid and sale.payment_confirmed:
+        previous_amount = money(sale.commission_amount)
+        calculated_amount = (
             money(total * money(sale.commission_rate) / Decimal("100"))
-            if amounts["gross_paid"] >= total and total > 0
+            if amounts["lifetime_net_received"] >= total and total > 0
             else Decimal("0.00")
         )
+        sale.commission_amount = calculated_amount
+        if calculated_amount > 0 and previous_amount <= 0:
+            sale.commission_earned_at = datetime.utcnow()
     return amounts
+
+
+def start_new_payment_cycle(sale):
+    """Registra nova reabertura mantendo o histórico financeiro intacto.
+
+    O contador antigo é mantido apenas para compatibilidade com bancos já
+    existentes; a competência financeira passa a ser o mês das movimentações.
+    """
+    sale.payment_cycle = (getattr(sale, "payment_cycle", 1) or 1) + 1
+    sale.payment_confirmed = False
+    sale.payment_status = "pending"
+    sale.payment_method = None
+    sale.credit_installments = None
+    sale.paid_at = None
+    sale.commission_amount = Decimal("0.00")
 
 
 def build_monthly_chart_data(seller_id=None, month_count=6):
