@@ -36,8 +36,8 @@ def index():
     sales_total_month = sum((money(s.total) for s in month_sales), Decimal("0.00"))
 
     financial_by_sale = {sale.id: sale_amounts(sale) for sale in all_sales}
-    total_paid = sum((values["net_received"] for values in financial_by_sale.values()), Decimal("0.00"))
-    total_refunded = sum((values["refunded"] for values in financial_by_sale.values()), Decimal("0.00"))
+    total_paid = sum((values["lifetime_net_received"] for values in financial_by_sale.values()), Decimal("0.00"))
+    total_refunded = sum((values["lifetime_refunded"] for values in financial_by_sale.values()), Decimal("0.00"))
     total_receivable = sum(
         (financial_by_sale[sale.id]["balance"] for sale in sales),
         Decimal("0.00"),
