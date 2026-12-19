@@ -37,6 +37,8 @@ PERMISSIONS = [
     ("reports.view_all", "Consultar relatórios gerais", "reports"),
     ("branches.view_all", "Consultar todas as filiais", "branches"),
     ("branches.view", "Consultar filiais autorizadas", "branches"),
+    ("branches.create", "Cadastrar filiais", "branches"),
+    ("branches.edit", "Editar filiais", "branches"),
     ("profile.view", "Acessar próprio perfil", "profile"),
 ]
 MANAGER = {
@@ -98,6 +100,10 @@ def apply_role_permissions():
                 {"version": VERSION},
             ).first()
         if applied:
+            for code, name, module in PERMISSIONS:
+                if code in ("branches.create", "branches.edit") and not Permission.query.filter_by(code=code).first():
+                    db.session.add(Permission(code=code, name=name, module=module))
+            db.session.commit()
             return False
     if "user" not in inspector.get_table_names():
         raise RuntimeError("Tabela user ausente; não é possível migrar os cargos.")
