@@ -1149,9 +1149,11 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .finance-section .section-heading{margin-bottom:17px}
 .finance-section .section-heading h2{font-size:17px}
 .finance-section .muted{max-width:820px;line-height:1.55}
-.finance-commissions .form-grid{display:grid;grid-template-columns:minmax(180px,1.2fr) repeat(3,minmax(140px,1fr)) auto;align-items:end;gap:12px}
-.finance-commissions .form-grid .field{min-width:0}
-.finance-commissions .form-grid .button{min-height:42px;white-space:nowrap}
+.finance-commissions .commission-summary-filter-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end;column-gap:10px;row-gap:9px;margin:0 0 14px}
+.finance-commissions .commission-summary-filter-grid.has-branch-filter{grid-template-columns:minmax(170px,1.2fr) minmax(180px,1.2fr) repeat(3,minmax(120px,.85fr)) auto}
+.finance-commissions .commission-summary-filter-grid .field{min-width:0;margin:0}
+.finance-commissions .commission-summary-filter-grid select{width:100%;min-width:0}
+.finance-commissions .commission-summary-filter-grid .button{min-height:42px;white-space:nowrap;padding-inline:16px}
 .finance-commissions>.metric-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .finance-commissions>.metric-grid .metric-card{min-height:88px}
 .finance-etr-section{border-color:rgba(233,101,50,.38);background:linear-gradient(145deg,rgba(233,101,50,.075),var(--surface))}
@@ -1186,9 +1188,9 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .finance-page-number:hover,.finance-page-number.is-current{border-color:var(--orange);background:rgba(233,101,50,.14);color:var(--orange-light)}
 .finance-page-ellipsis{padding:0 3px;color:var(--muted)}
 .finance-pagination .is-disabled{opacity:.4;pointer-events:none}
-@media(max-width:1050px){.finance-commissions .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.finance-commissions .form-grid .field:last-child{grid-column:1/-1}}
+@media(max-width:1050px){.finance-commissions .commission-summary-filter-grid,.finance-commissions .commission-summary-filter-grid.has-branch-filter{grid-template-columns:repeat(2,minmax(0,1fr))}.finance-commissions .commission-summary-filter-grid .field:last-child{grid-column:1/-1;justify-self:start}}
 @media(max-width:760px){.finance-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.finance-commissions>.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.etr-reminder-card{grid-template-columns:34px minmax(0,1fr)}.etr-reminder-actions{grid-column:2;justify-content:flex-start}}
-@media(max-width:520px){.finance-overview-grid{grid-template-columns:minmax(0,1fr)}.finance-commissions .form-grid{grid-template-columns:minmax(0,1fr)}.finance-commissions .form-grid .field:last-child{grid-column:1}.finance-commissions>.metric-grid{grid-template-columns:minmax(0,1fr)}.finance-pagination{align-items:flex-start}.finance-pagination-controls{flex-wrap:wrap}.finance-pagination-info{width:100%}.finance-dialog-order{align-items:flex-start}}
+@media(max-width:520px){.finance-overview-grid{grid-template-columns:minmax(0,1fr)}.finance-commissions .commission-summary-filter-grid,.finance-commissions .commission-summary-filter-grid.has-branch-filter{grid-template-columns:minmax(0,1fr)}.finance-commissions .commission-summary-filter-grid .field:last-child{grid-column:1;width:100%}.finance-commissions .commission-summary-filter-grid .button{width:100%}.finance-commissions>.metric-grid{grid-template-columns:minmax(0,1fr)}.finance-pagination{align-items:flex-start}.finance-pagination-controls{flex-wrap:wrap}.finance-pagination-info{width:100%}.finance-dialog-order{align-items:flex-start}}
 
 .finance-page > .section-gap { margin-top: 0 !important; }
 .finance-page > .content-grid { margin-top: 0; }
