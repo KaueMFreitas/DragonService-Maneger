@@ -412,6 +412,7 @@ def index():
             OperationalNotification.resolved_at.is_(None),
         ).order_by(OperationalNotification.created_at.desc()).all()
         now = datetime.utcnow()
+        resolved_notifications = False
         for notification in active_notifications:
             order = notification.sale
             if order and (
@@ -430,7 +431,8 @@ def index():
                 etr_notifications.append(notification)
             else:
                 notification.resolved_at = now
-        if len(etr_notifications) != len(active_notifications):
+                resolved_notifications = True
+        if resolved_notifications:
             db.session.commit()
     etr_notification_sales = {
         notification.sale_id: notification.sale
