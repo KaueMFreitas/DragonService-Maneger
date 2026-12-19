@@ -2,12 +2,13 @@
 {% block title %}Serviços | DragonServiceManeger{% endblock %}
 {% block content %}
 <header class="page-header page-header-wrap">
-  <div><p class="eyebrow">CATÁLOGO CENTRALIZADO</p><h1>Serviços</h1><p class="muted">Gerencie o catálogo, os preços padrão e a disponibilidade de cada filial.</p></div>
+  <div><p class="eyebrow">CATÁLOGO CENTRALIZADO</p><h1>Serviços</h1><p class="muted">Consulte os serviços e configure preços e disponibilidade por filial.</p></div>
   {% if can_manage %}<a class="button button-primary" href="#novo-servico">＋ Novo serviço</a>{% endif %}
 </header>
+
 {% if can_manage %}
 <section class="panel section-gap service-create-panel" id="novo-servico">
-  <div class="section-heading"><div><p class="eyebrow">NOVO CADASTRO</p><h2>Cadastrar serviço</h2><p class="muted">O preço informado será aplicado como padrão a todas as filiais existentes.</p></div></div>
+  <div class="section-heading"><div><p class="eyebrow">NOVO CADASTRO</p><h2>Cadastrar serviço</h2><p class="muted">O preço informado será o preço padrão para as filiais.</p></div></div>
   <form method="POST" class="service-create-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="create">
     <div class="field"><label>Nome do serviço *</label><input name="name" maxlength="120" required placeholder="Ex.: Vitrificação 9H"></div>
@@ -17,77 +18,97 @@
   </form>
 </section>
 {% endif %}
-<section class="panel section-gap">
-  <div class="section-heading"><div><p class="eyebrow">CATÁLOGO</p><h2>Serviços cadastrados</h2><p class="muted">Os preços e a disponibilidade são apresentados somente nas filiais às quais você tem acesso.</p></div></div>
-  <div class="service-filter"><label for="service-filter-input">ID | Serviço</label><input id="service-filter-input" type="search" placeholder="Digite o ID ou nome do serviço"></div>
-  <div class="service-catalog-list">
-  {% for letter, service_group in services|groupby('name.0') %}
-    <details class="service-category">
-      <summary class="service-category-summary"><strong>{{ letter|upper }}</strong><span>{{ service_group|length }} serviço(s)</span></summary>
-      <div class="service-category-content">
-      {% for service in service_group %}
-    <details class="service-catalog-card" data-service-id="{{ service.id }}" data-service-name="{{ service.name|lower }}">
-      <summary class="service-catalog-summary">
-        <span><strong>#{{ service.id }} | {{ service.name }}</strong><small>{{ service.description or 'Sem descrição cadastrada.' }}</small></span>
-        <span class="service-status {{ 'is-active' if service.active else 'is-inactive' }}">{{ 'Ativo' if service.active else 'Inativo' }}</span>
-      </summary>
-      <div class="service-catalog-content">
-      {% if can_manage %}
-      <form method="POST" class="service-default-form">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="update"><input type="hidden" name="service_id" value="{{ service.id }}">
+
+<section class="panel section-gap service-list-panel">
+  <div class="section-heading"><div><p class="eyebrow">CATÁLOGO</p><h2>Serviços cadastrados</h2><p class="muted">Clique em um serviço para abrir sua configuração.</p></div></div>
+  <div class="service-filter service-filter-toolbar">
+    <label for="service-filter-input">Pesquisar serviço</label>
+    <div class="service-filter-control"><span aria-hidden="true">⌕</span><input id="service-filter-input" type="search" placeholder="Buscar por ID ou nome..." autocomplete="off"><button type="button" id="service-filter-clear" aria-label="Limpar pesquisa" title="Limpar">×</button></div>
+    <small>Você pode pesquisar pelo número do ID ou pelo nome.</small>
+  </div>
+  <div class="service-list-head"><span>ID | Serviço</span><span>Preço padrão</span><span>Descrição</span><span>Status</span></div>
+  <div class="service-list" id="service-list">
+    {% for service in services %}
+    <button type="button" class="service-list-item" data-service-id="{{ service.id }}" data-service-name="{{ service.name|lower }}" data-service-modal="service-modal-{{ service.id }}">
+      <span class="service-list-name"><strong>#{{ service.id }} | {{ service.name }}</strong><small>Ver configurações</small></span>
+      <strong class="service-list-price">{{ service.price|brl }}</strong>
+      <span class="service-list-description">{{ service.description or 'Sem descrição cadastrada.' }}</span>
+      <span class="service-status {{ 'is-active' if service.active else 'is-inactive' }}">{{ 'Ativo' if service.active else 'Inativo' }}</span>
+      <span class="service-list-chevron" aria-hidden="true">›</span>
+    </button>
+    {% else %}
+    <div class="empty-note">Nenhum serviço disponível para consulta.</div>
+    {% endfor %}
+  </div>
+  <p class="service-filter-empty" id="service-filter-empty" hidden>Nenhum serviço encontrado para essa pesquisa.</p>
+</section>
+
+{% for service in services %}
+<dialog class="service-config-modal" id="service-modal-{{ service.id }}" aria-labelledby="service-modal-title-{{ service.id }}">
+  <div class="service-modal-header">
+    <div><p class="eyebrow">CONFIGURAÇÃO DO SERVIÇO · #{{ service.id }}</p><h2 id="service-modal-title-{{ service.id }}">{{ service.name }}</h2></div>
+    <button type="button" class="service-modal-close" aria-label="Fechar">×</button>
+  </div>
+  <div class="service-modal-body">
+    {% if can_manage %}
+    <form method="POST" class="service-config-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="update"><input type="hidden" name="service_id" value="{{ service.id }}">
+      <div class="service-config-fields">
         <div class="field"><label>Nome</label><input name="name" value="{{ service.name }}" maxlength="120" required></div>
-        <div class="field"><label>Descrição</label><input name="description" value="{{ service.description or '' }}" maxlength="500"></div>
-        <div class="field price-field"><label>Preço padrão (R$)</label><input name="price" type="number" min="0" step="0.01" value="{{ service.price }}" required></div>
-        <label class="checkbox-label"><input type="checkbox" name="active" {% if service.active %}checked{% endif %}> Serviço ativo globalmente</label>
-        <button class="button button-secondary" type="submit">Salvar dados e preço padrão</button>
-      </form>
-      {% else %}
-      <div class="service-default-read"><span>Preço padrão</span><strong>{{ service.price|brl }}</strong></div>
-      {% endif %}
-      <div class="service-branch-prices">
-        <h4>Preços e disponibilidade por filial</h4>
+        <div class="field"><label>Preço padrão (R$)</label><input name="price" type="number" min="0" step="0.01" value="{{ service.price }}" required><small>As filiais no modo global acompanham este valor automaticamente.</small></div>
+        <div class="field service-description-field"><label>Descrição</label><textarea name="description" rows="3" maxlength="500" placeholder="Descrição do serviço">{{ service.description or '' }}</textarea></div>
+      </div>
+      <div class="service-global-status">
+        <div><strong>Serviço ativo</strong><small>Quando desativado, não poderá ser selecionado em novos pedidos.</small></div>
+        <label class="service-switch" aria-label="Ativar ou desativar serviço">
+          <input type="checkbox" name="active" {% if service.active %}checked{% endif %}>
+          <span class="service-switch-track"></span><span class="service-switch-state">{{ 'Ligado' if service.active else 'Desligado' }}</span>
+        </label>
+      </div>
+      <div class="service-modal-actions"><button class="button button-primary" type="submit">Salvar alterações</button></div>
+    </form>
+    {% else %}
+    <div class="service-readonly-fields"><div><small>Preço padrão</small><strong>{{ service.price|brl }}</strong></div><div><small>Descrição</small><span>{{ service.description or 'Sem descrição cadastrada.' }}</span></div><div><small>Status</small><strong>{{ 'Ativo' if service.active else 'Inativo' }}</strong></div></div>
+    {% endif %}
+
+    <details class="service-branch-settings" open>
+      <summary><span><strong>Preço por filial</strong><small>Defina se cada filial acompanha o preço padrão ou possui um valor próprio.</small></span><span class="service-details-chevron" aria-hidden="true">⌄</span></summary>
+      <div class="service-branch-settings-content">
         {% for branch in branches %}
           {% set row = branch_prices.get((service.id, branch.id)) %}
-          <div class="service-branch-row">
-            <div class="service-branch-identity"><strong>{{ branch.name }}</strong><small>{% if row and row.uses_default_price %}Acompanha preço padrão{% elif row %}Preço personalizado{% else %}Preço não configurado{% endif %}{% if not branch.is_active %} · Filial desativada{% endif %}</small></div>
-            {% if row %}
-              <strong class="service-branch-value">{{ row.price|brl }}</strong>
-              <span class="service-status {{ 'is-active' if row.active and service.active else 'is-inactive' }}">{{ 'Disponível' if row.active and service.active else 'Indisponível' }}</span>
-            {% else %}
-              <strong class="service-branch-value">—</strong><span class="service-status is-inactive">Indisponível</span>
-            {% endif %}
-            {% if can_manage %}
-              <form method="POST" class="service-branch-price-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="branch_price"><input type="hidden" name="service_id" value="{{ service.id }}"><input type="hidden" name="branch_id" value="{{ branch.id }}">
-                <label class="sr-only" for="service-price-{{ service.id }}-{{ branch.id }}">Preço em {{ branch.name }}</label>
-                <input id="service-price-{{ service.id }}-{{ branch.id }}" name="price" type="number" min="0" step="0.01" value="{{ row.price if row else service.price }}" required>
-                <button class="button button-small button-secondary" type="submit">Definir preço</button>
-              </form>
-              {% if row and not row.uses_default_price %}
-              <form method="POST" class="service-inline-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reset_price"><input type="hidden" name="service_id" value="{{ service.id }}"><input type="hidden" name="branch_id" value="{{ branch.id }}">
-                <button class="button button-small button-quiet" type="submit">Voltar ao padrão</button>
-              </form>
+          <form method="POST" class="service-branch-config-form" data-branch-price-form>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="{{ 'branch_price' if row and not row.uses_default_price else 'reset_price' }}" data-price-action>
+            <input type="hidden" name="service_id" value="{{ service.id }}"><input type="hidden" name="branch_id" value="{{ branch.id }}">
+            <div class="service-branch-config-top">
+              <strong>{{ branch.name }}</strong>
+              {% if not branch.is_active %}<span class="service-branch-inactive">Filial desativada</span>{% endif %}
+            </div>
+            <div class="service-price-mode">
+              <label><input type="radio" name="price_mode_{{ branch.id }}" value="global" {% if not row or row.uses_default_price %}checked{% endif %} {% if not can_manage %}disabled{% endif %}> <span>Preço global</span></label>
+              <label><input type="radio" name="price_mode_{{ branch.id }}" value="individual" {% if row and not row.uses_default_price %}checked{% endif %} {% if not can_manage %}disabled{% endif %}> <span>Preço individual</span></label>
+            </div>
+            <div class="service-branch-individual-price" {% if not row or row.uses_default_price %}hidden{% endif %}>
+              {% if can_manage %}
+              <label>Preço nesta filial (R$)</label><input type="number" name="price" min="0" step="0.01" value="{{ row.price if row and not row.uses_default_price else service.price }}">
+              {% else %}
+              <span>Preço da filial</span><strong>{{ row.price|brl if row else service.price|brl }}</strong>
               {% endif %}
-              <form method="POST" class="service-inline-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="branch_availability"><input type="hidden" name="service_id" value="{{ service.id }}"><input type="hidden" name="branch_id" value="{{ branch.id }}">
-                <input type="hidden" name="active" value="{{ '' if row and row.active else 'on' }}">
-                <button class="button button-small button-quiet" type="submit">{{ 'Indisponibilizar' if row and row.active else 'Disponibilizar' }}</button>
-              </form>
-            {% endif %}
-          </div>
+            </div>
+            <div class="service-branch-config-footer">
+              <span class="service-branch-current-price">Valor aplicado: <strong>{{ row.price|brl if row else service.price|brl }}</strong></span>
+              {% if can_manage %}<button class="button button-small button-secondary" type="submit">Salvar filial</button>{% endif %}
+            </div>
+          </form>
+        {% else %}
+          <p class="muted">Nenhuma filial disponível para configuração.</p>
         {% endfor %}
       </div>
-      </div>
     </details>
-      {% endfor %}
-      </div>
-    </details>
-  {% else %}
-    <div class="empty-note">Nenhum serviço disponível para consulta.</div>
-  {% endfor %}
   </div>
-</section>
+</dialog>
+{% endfor %}
+
 {% if can_manage %}
 <section class="panel section-gap">
   <div class="section-heading"><div><p class="eyebrow">AUDITORIA</p><h2>Histórico de preços</h2><p class="muted">Últimas 250 alterações registradas.</p></div></div>
@@ -98,23 +119,55 @@
   </tbody></table></div>
 </section>
 {% endif %}
+
 <script>
 (function () {
-  const input = document.getElementById("service-filter-input");
-  if (!input) return;
-  const cards = Array.from(document.querySelectorAll(".service-catalog-card"));
-  const categories = Array.from(document.querySelectorAll(".service-category"));
-  input.addEventListener("input", function () {
-    const term = input.value.trim().toLocaleLowerCase("pt-BR");
-    cards.forEach(function (card) {
-      const matches = !term || card.dataset.serviceId.includes(term) || card.dataset.serviceName.includes(term);
-      card.hidden = !matches;
+  const search = document.getElementById("service-filter-input");
+  const clear = document.getElementById("service-filter-clear");
+  const rows = Array.from(document.querySelectorAll(".service-list-item"));
+  const empty = document.getElementById("service-filter-empty");
+  function filterServices() {
+    const term = (search.value || "").trim().toLocaleLowerCase("pt-BR");
+    let visible = 0;
+    rows.forEach(row => {
+      const match = !term || row.dataset.serviceId.includes(term) || row.dataset.serviceName.includes(term);
+      row.hidden = !match;
+      if (match) visible += 1;
     });
-    categories.forEach(function (category) {
-      category.hidden = !Array.from(category.querySelectorAll(".service-catalog-card")).some(function (card) {
-        return !card.hidden;
+    empty.hidden = visible > 0 || !term;
+    clear.hidden = !term;
+  }
+  search?.addEventListener("input", filterServices);
+  clear?.addEventListener("click", () => { search.value = ""; filterServices(); search.focus(); });
+  clear && (clear.hidden = true);
+
+  function closeDialog(dialog) { if (dialog?.open) dialog.close(); }
+  rows.forEach(row => row.addEventListener("click", () => {
+    const dialog = document.getElementById(row.dataset.serviceModal);
+    if (dialog && !dialog.open) dialog.showModal();
+  }));
+  document.querySelectorAll(".service-config-modal").forEach(dialog => {
+    dialog.querySelector(".service-modal-close")?.addEventListener("click", () => closeDialog(dialog));
+    dialog.addEventListener("click", event => { if (event.target === dialog) closeDialog(dialog); });
+    dialog.querySelectorAll(".service-switch input").forEach(toggle => {
+      toggle.addEventListener("change", () => {
+        const state = toggle.closest(".service-switch")?.querySelector(".service-switch-state");
+        if (state) state.textContent = toggle.checked ? "Ligado" : "Desligado";
       });
-      if (term && !category.hidden) category.open = true;
+    });
+    dialog.querySelectorAll("[data-branch-price-form]").forEach(form => {
+      const radios = Array.from(form.querySelectorAll('input[type="radio"]'));
+      const priceArea = form.querySelector(".service-branch-individual-price");
+      const priceInput = priceArea?.querySelector('input[name="price"]');
+      const action = form.querySelector("[data-price-action]");
+      function syncMode() {
+        const individual = form.querySelector('input[type="radio"]:checked')?.value === "individual";
+        if (priceArea) priceArea.hidden = !individual;
+        if (priceInput) priceInput.disabled = !individual;
+        if (action) action.value = individual ? "branch_price" : "reset_price";
+      }
+      radios.forEach(radio => radio.addEventListener("change", syncMode));
+      syncMode();
     });
   });
 })();
