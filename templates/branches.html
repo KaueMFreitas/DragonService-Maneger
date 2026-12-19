@@ -1,7 +1,102 @@
 {% extends "base.html" %}
 {% block title %}Filiais | DragonServiceManeger{% endblock %}
 {% block content %}
-<header class="page-header"><p class="eyebrow">ADMINISTRAÇÃO</p><h1>Filiais</h1><p class="muted">Cadastre e gerencie unidades reais. “Todas as filiais” continua sendo uma visão consolidada, nunca uma filial cadastrável.</p></header>
-<section class="panel"><h2>Cadastrar filial</h2><form method="POST" class="form-grid"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="create"><div class="field"><label>Código *</label><input name="code" maxlength="30" required placeholder="Ex.: SAO-VICENTE"></div><div class="field"><label>Nome da filial *</label><input name="name" maxlength="120" required placeholder="Ex.: São Vicente"></div><button class="button button-primary" type="submit">Cadastrar filial</button></form></section>
-<section class="panel section-gap"><h2>Filiais cadastradas</h2>{% for branch in branches %}<div class="branch-admin-card"><form method="POST" class="form-grid"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="update"><input type="hidden" name="branch_id" value="{{ branch.id }}"><div class="field"><label>Código</label><input name="code" value="{{ branch.code }}" maxlength="30" required></div><div class="field"><label>Nome</label><input name="name" value="{{ branch.name }}" maxlength="120" required></div><div class="branch-admin-actions"><span class="status {{ 'status-active' if branch.is_active else 'status-pending' }}">{{ 'Ativa' if branch.is_active else 'Desativada' }}</span><button class="button button-secondary" type="submit">Salvar dados</button></div></form><div class="branch-members"><strong>Colaboradores vinculados</strong>{% if branch_members[branch.id] %}<div class="branch-member-list">{% for member in branch_members[branch.id] %}<span>{{ member.display_name }} <small>{{ member.access_role.name if member.access_role else member.role }}{% if member.primary_branch_id == branch.id %} · Principal{% else %} · Adicional{% endif %}</small></span>{% endfor %}</div>{% else %}<p class="empty-note">Nenhum colaborador vinculado.</p>{% endif %}</div><form method="POST" class="branch-toggle-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="toggle"><input type="hidden" name="branch_id" value="{{ branch.id }}"><button class="button button-small button-quiet" type="submit">{{ 'Desativar filial' if branch.is_active else 'Reativar filial' }}</button></form></div>{% else %}<p class="empty-note">Nenhuma filial cadastrada.</p>{% endfor %}</section>
+<div class="branch-page">
+    <header class="page-header branch-page-header">
+        <div>
+            <p class="eyebrow">ADMINISTRAÇÃO</p>
+            <h1>Filiais</h1>
+            <p class="muted">Gerencie as unidades da empresa, acompanhe os colaboradores vinculados e mantenha os acessos organizados.</p>
+        </div>
+        <a class="button button-primary" href="#nova-filial">＋ Nova filial</a>
+    </header>
+
+    <section class="branch-overview" aria-label="Resumo das filiais">
+        <article class="branch-stat-card">
+            <span class="branch-stat-icon">▦</span>
+            <div><small>Total de filiais</small><strong>{{ branches|length }}</strong></div>
+        </article>
+        <article class="branch-stat-card">
+            <span class="branch-stat-icon branch-stat-active">✓</span>
+            <div><small>Filiais ativas</small><strong>{{ branches|selectattr('is_active')|list|length }}</strong></div>
+        </article>
+        <article class="branch-stat-card">
+            <span class="branch-stat-icon branch-stat-inactive">Ⅱ</span>
+            <div><small>Filiais desativadas</small><strong>{{ branches|rejectattr('is_active')|list|length }}</strong></div>
+        </article>
+    </section>
+
+    <section class="branch-create-panel" id="nova-filial">
+        <div class="branch-create-copy">
+            <span class="branch-create-icon">＋</span>
+            <div>
+                <h2>Adicionar uma filial</h2>
+                <p>Cadastre uma nova unidade para começar a organizar os vínculos e a operação.</p>
+            </div>
+        </div>
+        <form method="POST" class="branch-create-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="create">
+            <div class="field"><label for="branch-new-code">Código da filial</label><input id="branch-new-code" name="code" maxlength="30" required placeholder="Ex.: SAO-VICENTE"></div>
+            <div class="field"><label for="branch-new-name">Nome da filial</label><input id="branch-new-name" name="name" maxlength="120" required placeholder="Ex.: São Vicente"></div>
+            <button class="button button-primary" type="submit">Cadastrar filial</button>
+        </form>
+    </section>
+
+    <div class="branch-list-heading">
+        <div><h2>Unidades cadastradas</h2><p class="muted">As filiais desativadas permanecem no histórico e podem ser reativadas.</p></div>
+        <span class="branch-total-label">{{ branches|length }} {{ 'unidade' if branches|length == 1 else 'unidades' }}</span>
+    </div>
+
+    <section class="branch-card-grid">
+        {% for branch in branches %}
+        <article class="branch-card {{ 'is-inactive' if not branch.is_active else '' }}">
+            <div class="branch-card-top">
+                <div class="branch-card-identity">
+                    <span class="branch-card-symbol">⌂</span>
+                    <div><h3>{{ branch.name }}</h3><span class="branch-code">CÓDIGO · {{ branch.code }}</span></div>
+                </div>
+                <span class="branch-status {{ 'is-active' if branch.is_active else 'is-disabled' }}"><i></i>{{ 'Ativa' if branch.is_active else 'Desativada' }}</span>
+            </div>
+
+            <div class="branch-card-members">
+                <div class="branch-members-heading"><strong>Colaboradores</strong><span>{{ branch_members[branch.id]|length }}</span></div>
+                {% if branch_members[branch.id] %}
+                <div class="branch-member-list">
+                    {% for member in branch_members[branch.id] %}
+                    <span class="branch-member-chip"><b>{{ (member.display_name or member.username)[:1]|upper }}</b><span>{{ member.display_name or member.username }}<small>{{ member.access_role.name if member.access_role else member.role }}{% if member.primary_branch_id == branch.id %} · Principal{% else %} · Adicional{% endif %}</small></span></span>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="branch-no-members">Nenhum colaborador vinculado a esta unidade.</p>
+                {% endif %}
+            </div>
+
+            <div class="branch-card-footer">
+                <details class="branch-edit-details">
+                    <summary>Editar dados</summary>
+                    <form method="POST" class="branch-edit-form">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="action" value="update">
+                        <input type="hidden" name="branch_id" value="{{ branch.id }}">
+                        <div class="field"><label>Código</label><input name="code" value="{{ branch.code }}" maxlength="30" required></div>
+                        <div class="field"><label>Nome da filial</label><input name="name" value="{{ branch.name }}" maxlength="120" required></div>
+                        <button class="button button-secondary" type="submit">Salvar alterações</button>
+                    </form>
+                </details>
+                <form method="POST" class="branch-toggle-form" onsubmit="return confirm('{{ 'Deseja desativar esta filial?' if branch.is_active else 'Deseja reativar esta filial?' }}')">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="action" value="toggle">
+                    <input type="hidden" name="branch_id" value="{{ branch.id }}">
+                    <button class="button {{ 'button-quiet' if branch.is_active else 'button-secondary' }} button-small" type="submit">{{ 'Desativar filial' if branch.is_active else 'Reativar filial' }}</button>
+                </form>
+            </div>
+        </article>
+        {% else %}
+        <div class="branch-empty-state"><span>▦</span><h3>Nenhuma filial cadastrada</h3><p>Cadastre a primeira unidade para começar a estruturar a operação multi-filial.</p></div>
+        {% endfor %}
+    </section>
+
+    <aside class="branch-virtual-note"><strong>Sobre “Todas as filiais”</strong><p>Essa opção é uma visão consolidada das unidades às quais o usuário tem acesso. Ela não é uma filial real e não pode receber novos pedidos.</p></aside>
+</div>
 {% endblock %}
