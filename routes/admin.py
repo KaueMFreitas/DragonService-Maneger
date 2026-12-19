@@ -510,7 +510,7 @@ def services():
     search_id = request.args.get("id", "").strip()
     search_name = request.args.get("name", "").strip()
     page = request.args.get("page", 1, type=int) or 1
-    if request.args.get("reset_page") == "1" or search_id or search_name:
+    if request.args.get("reset_page") == "1":
         page = 1
     services_query = Service.query
     if not can_manage:
