@@ -40,7 +40,7 @@
 </section>
 {% include "_financial_chart.html" %}
 <section class="panel section-gap finance-section finance-payment-methods">
-  <div class="section-heading"><div><p class="eyebrow">RECEBIMENTOS</p><h2>Recebimentos por forma de pagamento</h2><p class="muted">Valores brutos recebidos no período, antes dos estornos.</p></div></div>
+  <div class="section-heading"><div><p class="eyebrow">RECEBIMENTOS</p><h2>Recebimentos líquidos por forma de pagamento</h2><p class="muted">Recebimentos menos estornos vinculados a cada forma de pagamento no período.</p></div></div>
   <div class="stack-list">{% for item in payment_method_rows %}<div class="list-row"><span class="list-main"><strong>{{ item.method }}</strong></span><strong class="row-value">{{ item.amount|brl }}</strong></div>{% else %}<p class="empty-note">Nenhum recebimento no período selecionado.</p>{% endfor %}</div>
 </section>
 
