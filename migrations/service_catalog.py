@@ -1,11 +1,58 @@
 """Migração aditiva do catálogo centralizado e preços herdados por filial."""
 from datetime import datetime
+import sqlite3
+from pathlib import Path
 
 from sqlalchemy import inspect, text
 
 from extensions import db
 
 VERSION = "2026_12_19_service_catalog_branch_prices_v1"
+
+
+
+def backup_service_catalog_database():
+    """Cria cópia consistente antes da migração de preços por filial."""
+    if db.engine.dialect.name != "sqlite":
+        return None
+    database_path = db.engine.url.database
+    if not database_path or database_path == ":memory:":
+        return None
+    source_path = Path(database_path)
+    if not source_path.is_file():
+        return None
+    tables = set(inspect(db.engine).get_table_names())
+    if not tables:
+        return None
+    if "schema_migration" in tables:
+        with db.engine.connect() as connection:
+            applied = connection.execute(
+                text("SELECT 1 FROM schema_migration WHERE version=:version"),
+                {"version": VERSION},
+            ).first()
+        if applied:
+            return None
+
+    backup_dir = source_path.parent / "backups"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.utcnow().strftime("%Y%m%dT%H%M%S%fZ")
+    backup_path = backup_dir / f"pre-service-catalog-v3-{stamp}.db"
+    source = sqlite3.connect(str(source_path))
+    destination = sqlite3.connect(str(backup_path))
+    try:
+        source.backup(destination)
+        destination.commit()
+    except Exception:
+        destination.close()
+        source.close()
+        if backup_path.exists():
+            backup_path.unlink()
+        raise
+    else:
+        destination.close()
+        source.close()
+    print(f"Backup anterior ao catálogo multi-filial criado em: {backup_path}")
+    return backup_path
 
 
 def apply_service_catalog_migration():
