@@ -19,14 +19,19 @@
 {% endif %}
 <section class="panel section-gap">
   <div class="section-heading"><div><p class="eyebrow">CATÁLOGO</p><h2>Serviços cadastrados</h2><p class="muted">Os preços e a disponibilidade são apresentados somente nas filiais às quais você tem acesso.</p></div></div>
-  <div class="service-filter"><label for="service-filter-input">Buscar serviço</label><input id="service-filter-input" type="search" placeholder="Digite o nome do serviço"></div>
+  <div class="service-filter"><label for="service-filter-input">ID | Serviço</label><input id="service-filter-input" type="search" placeholder="Digite o ID ou nome do serviço"></div>
   <div class="service-catalog-list">
-  {% for service in services %}
-    <article class="service-catalog-card" data-service-name="{{ service.name|lower }}">
-      <div class="service-catalog-heading">
-        <div><h3>{{ service.name }}</h3><p>{{ service.description or 'Sem descrição cadastrada.' }}</p></div>
+  {% for letter, service_group in services|groupby('name[0]') %}
+    <details class="service-category">
+      <summary class="service-category-summary"><strong>{{ letter|upper }}</strong><span>{{ service_group|length }} serviço(s)</span></summary>
+      <div class="service-category-content">
+      {% for service in service_group %}
+    <details class="service-catalog-card" data-service-id="{{ service.id }}" data-service-name="{{ service.name|lower }}">
+      <summary class="service-catalog-summary">
+        <span><strong>#{{ service.id }} | {{ service.name }}</strong><small>{{ service.description or 'Sem descrição cadastrada.' }}</small></span>
         <span class="service-status {{ 'is-active' if service.active else 'is-inactive' }}">{{ 'Ativo' if service.active else 'Inativo' }}</span>
-      </div>
+      </summary>
+      <div class="service-catalog-content">
       {% if can_manage %}
       <form method="POST" class="service-default-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="update"><input type="hidden" name="service_id" value="{{ service.id }}">
@@ -73,7 +78,11 @@
           </div>
         {% endfor %}
       </div>
-    </article>
+      </div>
+    </details>
+      {% endfor %}
+      </div>
+    </details>
   {% else %}
     <div class="empty-note">Nenhum serviço disponível para consulta.</div>
   {% endfor %}
@@ -94,9 +103,19 @@
   const input = document.getElementById("service-filter-input");
   if (!input) return;
   const cards = Array.from(document.querySelectorAll(".service-catalog-card"));
+  const categories = Array.from(document.querySelectorAll(".service-category"));
   input.addEventListener("input", function () {
     const term = input.value.trim().toLocaleLowerCase("pt-BR");
-    cards.forEach(function (card) { card.hidden = !card.dataset.serviceName.includes(term); });
+    cards.forEach(function (card) {
+      const matches = !term || card.dataset.serviceId.includes(term) || card.dataset.serviceName.includes(term);
+      card.hidden = !matches;
+    });
+    categories.forEach(function (category) {
+      category.hidden = !Array.from(category.querySelectorAll(".service-catalog-card")).some(function (card) {
+        return !card.hidden;
+      });
+      if (term && !category.hidden) category.open = true;
+    });
   });
 })();
 </script>
