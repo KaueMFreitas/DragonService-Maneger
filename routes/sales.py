@@ -14,7 +14,7 @@ from sqlalchemy import and_, or_, func
 from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, SaleDiscount, Customer, Vehicle, Service, User, OperationalNotification, Branch, BranchServicePrice, SaleBranchAssignment
 from services.financials import sale_amounts, refresh_sale_financial_state, start_new_payment_cycle
 from utils import money, admin_required
-from services.authorization import has_permission, permission_required, can_access_sale as user_can_access_sale, sale_scope_query, branch_scope_query, can_access_branch
+from services.authorization import has_permission, is_platform_admin, permission_required, can_access_sale as user_can_access_sale, sale_scope_query, branch_scope_query, can_access_branch
 from services.settings import get_setting
 from services.pdf_generator import create_sale_pdf
 
@@ -39,9 +39,11 @@ def can_manage_order(order):
 
 
 def _user_linked_to_branch(user, branch_id):
-    """Vínculo explícito usado para aprovações restritas à filial."""
+    """Administradores globais atuam em qualquer filial; demais cargos exigem vínculo explícito."""
     if not user or not branch_id:
         return False
+    if is_platform_admin(user):
+        return True
     if user.primary_branch_id == branch_id:
         return True
     return any(access.branch_id == branch_id for access in (user.branch_accesses or []))
