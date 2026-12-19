@@ -14,6 +14,53 @@ from services.excel_exporter import export_sales_xlsx
 
 bp = Blueprint("admin", __name__)
 
+MODULE_LABELS = {
+    "dashboard": "Painel",
+    "sales": "Pedidos",
+    "customers": "Clientes",
+    "vehicles": "Veículos",
+    "services": "Serviços",
+    "finance": "Financeiro",
+    "commissions": "Comissões",
+    "users": "Funcionários",
+    "reports": "Relatórios",
+    "branches": "Filiais",
+    "profile": "Perfil",
+}
+
+PERMISSION_DESCRIPTIONS = {
+    "dashboard.view_all": "Visualiza os indicadores gerais da operação dentro das filiais autorizadas.",
+    "dashboard.view_own": "Visualiza somente os próprios resultados e indicadores.",
+    "sales.view_all": "Consulta os pedidos da equipe dentro do escopo de filiais permitido.",
+    "sales.view_own": "Consulta pedidos criados pelo funcionário ou atribuídos a ele.",
+    "sales.create": "Registra novos pedidos no sistema.",
+    "sales.manage": "Executa ações de gestão nos pedidos que pode acessar.",
+    "sales.manage_own": "Altera os próprios pedidos ou aqueles atribuídos ao funcionário.",
+    "sales.cancel": "Cancela pedidos conforme as regras do sistema.",
+    "sales.refund": "Registra estornos vinculados aos pedidos autorizados.",
+    "sales.transfer": "Transfere a responsabilidade de um pedido para outro funcionário.",
+    "sales.reopen.review": "Analisa e decide solicitações de reabertura de pedidos.",
+    "customers.view": "Consulta os cadastros centralizados de clientes.",
+    "customers.create": "Cadastra novos clientes.",
+    "customers.edit": "Atualiza os dados dos clientes cadastrados.",
+    "vehicles.view": "Consulta veículos vinculados aos clientes.",
+    "vehicles.create": "Cadastra veículos no sistema.",
+    "vehicles.edit": "Atualiza os dados dos veículos cadastrados.",
+    "services.view": "Consulta o catálogo de serviços.",
+    "services.select": "Seleciona serviços ao montar um pedido.",
+    "services.manage": "Cadastra, altera ou administra serviços e preços.",
+    "finance.view_all": "Consulta os dados financeiros gerais dentro do escopo autorizado.",
+    "finance.view_own": "Consulta somente os próprios resultados financeiros.",
+    "commissions.view_team": "Consulta as comissões da equipe dentro do escopo autorizado.",
+    "commissions.view_own": "Consulta somente as próprias comissões.",
+    "commissions.settle": "Registra a quitação de comissões.",
+    "users.view_team": "Consulta os funcionários da equipe, sem administrar suas contas.",
+    "reports.view_all": "Acessa relatórios gerais dentro das permissões e filiais autorizadas.",
+    "branches.view_all": "Consulta informações de todas as filiais permitidas.",
+    "branches.view": "Consulta informações das filiais às quais possui acesso.",
+    "profile.view": "Acessa os dados da própria conta.",
+}
+
 
 def clean_cpf(value):
     digits = re.sub(r"\D", "", value or "")
@@ -366,6 +413,7 @@ def roles():
         "roles.html", roles=roles_list,
         permissions=Permission.query.order_by(Permission.module, Permission.name).all(),
         role_permission_ids={role.id: {link.permission_id for link in role.permissions} for role in roles_list},
+        module_labels=MODULE_LABELS, permission_descriptions=PERMISSION_DESCRIPTIONS,
     )
 
 
@@ -398,17 +446,28 @@ def user_permissions(user_id):
                     user_id=target.id, permission_id=permission.id,
                     effect=value, updated_by_id=current_user.id,
                 ))
-        db.session.add(PermissionAuditLog(
-            actor_id=current_user.id, target_user_id=target.id,
-            action="user.permission_overrides", subject=target.username,
-            before_value=str(before),
-            after_value=str({
-                row.permission_id: row.effect
+        try:
+            db.session.flush()
+            after = {
+                row.permission.code: row.effect
                 for row in UserPermissionOverride.query.filter_by(user_id=target.id).all()
-            }),
-        ))
-        db.session.commit()
-        flash("Exceções individuais salvas.", "success")
+            }
+            before_by_code = {
+                permission.code: effect
+                for permission_id, effect in before.items()
+                if (permission := db.session.get(Permission, permission_id)) is not None
+            }
+            db.session.add(PermissionAuditLog(
+                actor_id=current_user.id, target_user_id=target.id,
+                action="user.permission_overrides", subject=target.username,
+                before_value=str(before_by_code),
+                after_value=str(after),
+            ))
+            db.session.commit()
+            flash("Permissões individuais atualizadas com sucesso.", "success")
+        except Exception:
+            db.session.rollback()
+            flash("Não foi possível salvar as permissões. Nenhuma alteração foi aplicada.", "danger")
         return redirect(url_for("admin.user_permissions", user_id=target.id))
 
     overrides = {
