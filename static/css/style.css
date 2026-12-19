@@ -1273,3 +1273,9 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .permission-toggle-text{min-width:20px;color:var(--muted);font-size:10px;font-weight:750}
 .self-permission-note{display:inline-flex;align-items:center;min-height:32px;padding:7px 9px;border:1px solid var(--border);border-radius:8px;color:var(--muted);font-size:9px;white-space:nowrap}
 @media(max-width:760px){.permission-help-grid{grid-template-columns:1fr}.permission-help-card{padding:11px}.role-create-form{grid-template-columns:1fr}.role-create-form .button{width:100%}.role-editor-header{align-items:flex-start}.role-save-footer{align-items:stretch}.role-save-footer .button,.permission-editor-footer .button{width:100%}.permission-editor-footer{display:grid;grid-template-columns:1fr}}
+
+
+/* Respeita o estado oculto dos contadores atualizados pelo polling. */
+.navigation-notification-count[hidden] {
+  display: none !important;
+}
