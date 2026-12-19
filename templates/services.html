@@ -71,7 +71,7 @@
     <div class="service-readonly-fields"><div><small>Preço padrão</small><strong>{{ service.price|brl }}</strong></div><div><small>Descrição</small><span>{{ service.description or 'Sem descrição cadastrada.' }}</span></div><div><small>Status</small><strong>{{ 'Ativo' if service.active else 'Inativo' }}</strong></div></div>
     {% endif %}
 
-    <details class="service-branch-settings" open>
+    <details class="service-branch-settings">
       <summary><span><strong>Preço por filial</strong><small>Defina se cada filial acompanha o preço padrão ou possui um valor próprio.</small></span><span class="service-details-chevron" aria-hidden="true">⌄</span></summary>
       <div class="service-branch-settings-content">
         {% for branch in branches %}
