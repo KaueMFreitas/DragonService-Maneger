@@ -80,6 +80,13 @@ def _finance_data_version():
         func.coalesce(func.sum(Sale.commission_amount), 0),
         func.max(Sale.sold_at), func.max(Sale.commission_paid_at),
     ).first()
+    sold_sales = sales_query.filter(Sale.status == "sold").with_entities(
+        func.count(Sale.id), func.coalesce(func.sum(Sale.total), 0),
+        func.coalesce(func.sum(Sale.commission_amount), 0),
+    ).first()
+    cancelled_sales = sales_query.filter(Sale.status == "cancelled").with_entities(
+        func.count(Sale.id), func.coalesce(func.sum(Sale.total), 0),
+    ).first()
     payments = payments_query.with_entities(
         func.count(SalePayment.id), func.max(SalePayment.id),
         func.coalesce(func.sum(SalePayment.amount), 0),
@@ -95,7 +102,10 @@ def _finance_data_version():
         func.coalesce(func.sum(CommissionPaymentItem.amount), 0),
     ).first()
 
-    values = tuple(sales or ()) + tuple(payments or ()) + tuple(refunds or ()) + tuple(commission_items or ())
+    values = (
+        tuple(sales or ()) + tuple(sold_sales or ()) + tuple(cancelled_sales or ())
+        + tuple(payments or ()) + tuple(refunds or ()) + tuple(commission_items or ())
+    )
     return "|".join(str(value or "") for value in values)
 
 

@@ -370,7 +370,13 @@
         if (!response.ok) return;
         const data = await response.json();
         if (data.version && data.version !== currentVersion) updatePending = true;
-        if (updatePending && !financePageIsBusy()) window.location.reload();
+        const pendingNotice = document.getElementById("dsm-finance-update-pending");
+        if (updatePending && financePageIsBusy()) {
+          if (pendingNotice) pendingNotice.hidden = false;
+        } else if (updatePending) {
+          if (pendingNotice) pendingNotice.hidden = true;
+          window.location.reload();
+        }
       } catch (error) {
         // Uma falha temporária não interrompe as próximas verificações.
       } finally {
