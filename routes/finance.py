@@ -533,7 +533,7 @@ def index():
 def mark_commissions_paid():
     redirect_filters = {
         key: request.form.get(key)
-        for key in ("period", "start_month", "start_year", "end_month", "end_year")
+        for key in ("period", "selected_date", "selected_month", "selected_year", "start_date", "end_date", "seller_id")
         if request.form.get(key)
     }
     if request.form.get("branch_id"):
