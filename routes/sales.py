@@ -11,7 +11,7 @@ from flask import (
 from flask_login import login_required, current_user
 from sqlalchemy import and_, or_, func
 
-from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, Customer, Vehicle, Service, User, OperationalNotification, Branch
+from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, Customer, Vehicle, Service, User, OperationalNotification, Branch, SaleBranchAssignment
 from services.financials import sale_amounts, refresh_sale_financial_state, start_new_payment_cycle
 from utils import money, admin_required
 from services.settings import get_setting
@@ -310,6 +310,18 @@ def _save_order_from_form(order=None, commit=True):
             origin_branch_id=branch.id, responsible_branch_id=branch.id,
             status="open"
         )
+        order.branch_assignments.extend([
+            SaleBranchAssignment(
+                assignment_type="origin", to_branch_id=branch.id,
+                assigned_by_id=current_user.id,
+                reason="Atribuição inicial do pedido à filial de origem."
+            ),
+            SaleBranchAssignment(
+                assignment_type="responsible", to_branch_id=branch.id,
+                assigned_by_id=current_user.id,
+                reason="Atribuição inicial da responsabilidade à filial."
+            ),
+        ])
         db.session.add(order)
     else:
         # Linhas retiradas do formulário também são removidas do pedido.
