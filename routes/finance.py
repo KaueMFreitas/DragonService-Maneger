@@ -289,7 +289,15 @@ def index():
         allowed_seller_ids = {seller.id for seller in seller_options}
         if selected_seller_id and selected_seller_id not in allowed_seller_ids:
             selected_seller_id = None
-            commission_sales = commission_query.order_by(Sale.seller_id, Sale.id).all()
+            fallback_commission_query = branch_origin_scope_query(Sale.query.filter(
+                Sale.status.in_(("sold", "cancelled")),
+                Sale.commission_amount > 0,
+            ))
+            if commission_branch_id:
+                fallback_commission_query = fallback_commission_query.filter(
+                    Sale.origin_branch_id == commission_branch_id
+                )
+            commission_sales = fallback_commission_query.order_by(Sale.seller_id, Sale.id).all()
             if period_mode == "payment":
                 filtered_sales = [
                     sale for sale in commission_sales
