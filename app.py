@@ -15,7 +15,7 @@ from models import User, Sale, OperationalNotification
 from services.authorization import has_permission
 from migrations.multi_branch import backup_multi_branch_database, apply_multi_branch_foundation
 from migrations.role_permissions import apply_role_permissions
-from migrations.service_catalog import apply_service_catalog_migration
+from migrations.service_catalog import backup_service_catalog_database, apply_service_catalog_migration
 from routes.auth import bp as auth_bp
 from routes.profile import bp as profile_bp
 from routes.dashboard import bp as dashboard_bp
@@ -752,6 +752,7 @@ def create_app():
     with app.app_context():
         # Snapshot anterior às alterações estruturais da fundação multi-filial.
         backup_multi_branch_database()
+        backup_service_catalog_database()
         migrate_legacy_database()
         db.create_all()
         migrate_sale_responsible_schema()
