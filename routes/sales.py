@@ -682,8 +682,11 @@ def search_services():
     term = request.args.get("q", "").strip()
     if len(term) < 2:
         return jsonify([])
-    branch_id = request.args.get("branch_id", type=int) or current_user.primary_branch_id
-    branch = db.session.get(Branch, branch_id) if branch_id else None
+    requested_branch_id = request.args.get("branch_id", type=int)
+    branch = (
+        db.session.get(Branch, requested_branch_id)
+        if requested_branch_id else _service_branch_for_order()
+    )
     if not branch or not branch.is_active or not can_access_branch(branch.id):
         return jsonify([])
     services = Service.query.join(
