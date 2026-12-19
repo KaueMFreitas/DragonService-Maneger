@@ -45,8 +45,23 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="action" value="permissions">
     <input type="hidden" name="role_id" value="{{ role.id }}">
+    {% set all_branches_permission = permissions|selectattr('code', 'equalto', 'branches.view_all')|first %}
+    {% if all_branches_permission %}
+    <details class="permission-module-menu permission-all-branches-menu">
+      <summary>
+        <span class="permission-menu-leading"><span class="permission-menu-hamburger" aria-hidden="true">☰</span><strong>Todas as filiais</strong></span>
+        <span class="permission-menu-meta">Abrangência do cargo <span class="permission-menu-chevron" aria-hidden="true">⌄</span></span>
+      </summary>
+      <div class="permission-module-content permission-all-branches-content">
+        <label class="permission-all-branches-option">
+          <span><strong>Acesso a todas as filiais</strong><small>Funcionários com este cargo terão acesso a todas as filiais atuais e também às que forem cadastradas futuramente, sem vínculo individual.</small></span>
+          <input type="checkbox" name="permission_ids" value="{{ all_branches_permission.id }}" {% if all_branches_permission.id in role_permission_ids[role.id] %}checked{% endif %}>
+        </label>
+      </div>
+    </details>
+    {% endif %}
     <div class="role-permission-groups">
-      {% for module, module_permissions in permissions|groupby('module') %}
+      {% for module, module_permissions in permissions|rejectattr('code', 'equalto', 'branches.view_all')|groupby('module') %}
       <details class="permission-module-menu">
         <summary>
           <span class="permission-menu-leading"><span class="permission-menu-hamburger" aria-hidden="true">☰</span><strong>{{ module_labels.get(module, module|title) }}</strong></span>
