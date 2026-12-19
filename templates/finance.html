@@ -10,7 +10,7 @@
   <p class="muted">Indicadores conforme a filial de origem das vendas e a filial responsável por cada movimentação financeira.</p>
 </header>
 <section class="panel finance-global-filters">
-  <div class="section-heading"><div><p class="eyebrow">FILTROS GERAIS</p><h2>Visão do Financeiro</h2><p class="muted">A filial e o período atualizam os indicadores, o gráfico e o resumo de comissões desta página.</p></div></div>
+  <div class="section-heading"><div><p class="eyebrow">FILTROS GERAIS</p><h2>Visão do Financeiro</h2><p class="muted">Filial, vendedor e período são aplicados a todos os indicadores, gráficos, recebimentos, estornos, comparativos e comissões.</p></div></div>
   <form method="GET" class="form-grid compact-form finance-global-filter-form" id="finance-global-filter-form">
     <div class="field"><label for="finance-branch">Filial</label><select id="finance-branch" name="branch_id">
       <option value="">Todas as filiais</option>
@@ -207,10 +207,11 @@
     <input type="hidden" name="period_mode" value="{{ period_mode }}">
     <input type="hidden" name="branch_id" value="{{ selected_branch_id or '' }}">
     <input type="hidden" name="period" value="{{ period }}">
-    <input type="hidden" name="start_month" value="{{ start_month }}">
-    <input type="hidden" name="start_year" value="{{ start_year }}">
-    <input type="hidden" name="end_month" value="{{ end_month }}">
-    <input type="hidden" name="end_year" value="{{ end_year }}">
+    <input type="hidden" name="selected_date" value="{{ selected_date.isoformat() }}">
+    <input type="hidden" name="selected_month" value="{{ selected_month }}">
+    <input type="hidden" name="selected_year" value="{{ selected_year }}">
+    <input type="hidden" name="start_date" value="{{ start_date }}">
+    <input type="hidden" name="end_date" value="{{ end_date }}">
     {% if not selected_branch_id %}
     <div class="field"><label for="history-branch">Filial de origem da comissão</label><select id="history-branch" name="history_branch_id">
       <option value="">Todas as filiais</option>
@@ -260,13 +261,13 @@
   <nav class="finance-pagination" aria-label="Paginação do histórico de quitações">
     <span class="finance-pagination-info">Página {{ history_page }} de {{ history_pages }} · {{ history_count }} quitações</span>
     <div class="finance-pagination-controls">
-      {% if history_page > 1 %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', history_page=history_page-1, history_month=history_month, history_year=history_year, history_type=history_type, history_branch_id=history_branch_id, seller_id=selected_seller_id, period_mode=period_mode, branch_id=selected_branch_id, period=period, start_month=start_month, start_year=start_year, end_month=end_month, end_year=end_year) }}">Anterior</a>{% else %}<span class="button button-secondary button-small is-disabled">Anterior</span>{% endif %}
+      {% if history_page > 1 %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', history_page=history_page-1, history_month=history_month, history_year=history_year, history_type=history_type, history_branch_id=history_branch_id, seller_id=selected_seller_id, period_mode=period_mode, branch_id=selected_branch_id, period=period, selected_date=selected_date.isoformat(), selected_month=selected_month, selected_year=selected_year, start_date=start_date, end_date=end_date) }}">Anterior</a>{% else %}<span class="button button-secondary button-small is-disabled">Anterior</span>{% endif %}
       {% for page_number in range(1, history_pages + 1) %}
         {% if page_number == 1 or page_number == history_pages or (page_number >= history_page - 2 and page_number <= history_page + 2) %}
-        <a class="finance-page-number {% if page_number == history_page %}is-current{% endif %}" href="{{ url_for('finance.index', history_page=page_number, history_month=history_month, history_year=history_year, history_type=history_type, history_branch_id=history_branch_id, seller_id=selected_seller_id, period_mode=period_mode, branch_id=selected_branch_id, period=period, start_month=start_month, start_year=start_year, end_month=end_month, end_year=end_year) }}">{{ page_number }}</a>
+        <a class="finance-page-number {% if page_number == history_page %}is-current{% endif %}" href="{{ url_for('finance.index', history_page=page_number, history_month=history_month, history_year=history_year, history_type=history_type, history_branch_id=history_branch_id, seller_id=selected_seller_id, period_mode=period_mode, branch_id=selected_branch_id, period=period, selected_date=selected_date.isoformat(), selected_month=selected_month, selected_year=selected_year, start_date=start_date, end_date=end_date) }}">{{ page_number }}</a>
         {% elif page_number == history_page - 3 or page_number == history_page + 3 %}<span class="finance-page-ellipsis">…</span>{% endif %}
       {% endfor %}
-      {% if history_page < history_pages %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', history_page=history_page+1, history_month=history_month, history_year=history_year, history_type=history_type, history_branch_id=history_branch_id, seller_id=selected_seller_id, period_mode=period_mode, branch_id=selected_branch_id, period=period, start_month=start_month, start_year=start_year, end_month=end_month, end_year=end_year) }}">Próxima</a>{% else %}<span class="button button-secondary button-small is-disabled">Próxima</span>{% endif %}
+      {% if history_page < history_pages %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', history_page=history_page+1, history_month=history_month, history_year=history_year, history_type=history_type, history_branch_id=history_branch_id, seller_id=selected_seller_id, period_mode=period_mode, branch_id=selected_branch_id, period=period, selected_date=selected_date.isoformat(), selected_month=selected_month, selected_year=selected_year, start_date=start_date, end_date=end_date) }}">Próxima</a>{% else %}<span class="button button-secondary button-small is-disabled">Próxima</span>{% endif %}
     </div>
   </nav>
   {% endif %}
@@ -330,11 +331,16 @@ document.addEventListener("DOMContentLoaded", function () {
       if (event.target === dialog) dialog.close();
     });
   });
-  const summaryFilters = document.getElementById("commission-summary-filters");
-  if (summaryFilters) {
-    summaryFilters.querySelectorAll("select:not(#commission-branch)").forEach(select => {
-      select.addEventListener("change", () => summaryFilters.submit());
+  const globalFilters = document.getElementById("finance-global-filter-form");
+  if (globalFilters) {
+    const branch = globalFilters.querySelector("#finance-branch");
+    const period = globalFilters.querySelector("#finance-period");
+    if (branch) branch.addEventListener("change", function () {
+      const seller = globalFilters.querySelector("#finance-seller");
+      if (seller) seller.value = "";
+      globalFilters.submit();
     });
+    if (period) period.addEventListener("change", () => globalFilters.submit());
   }
   const form = document.getElementById("commission-payment-form");
   if (!form) return;
