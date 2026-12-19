@@ -40,7 +40,27 @@
     <div class="empty-note">Nenhum serviço disponível para consulta.</div>
     {% endfor %}
   </div>
-  <p class="service-filter-empty" id="service-filter-empty" hidden>Nenhum serviço encontrado para essa pesquisa.</p>
+  <p class="service-filter-empty" id="service-filter-empty" hidden>Nenhum serviço encontrado nesta página para essa pesquisa.</p>
+  {% if pagination.pages > 1 %}
+  <nav class="orders-pagination" aria-label="Paginação dos serviços">
+    <a class="pagination-link {% if not pagination.has_prev %}is-disabled{% endif %}"
+       {% if pagination.has_prev %}href="{{ url_for('admin.services', page=pagination.prev_num) }}"{% else %}aria-disabled="true"{% endif %}>Anterior</a>
+    {% for page_number in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+      {% if page_number %}
+        {% if page_number == pagination.page %}
+          <span class="pagination-link is-current" aria-current="page">{{ page_number }}</span>
+        {% else %}
+          <a class="pagination-link" href="{{ url_for('admin.services', page=page_number) }}">{{ page_number }}</a>
+        {% endif %}
+      {% else %}
+        <span class="pagination-ellipsis" aria-hidden="true">…</span>
+      {% endif %}
+    {% endfor %}
+    <a class="pagination-link {% if not pagination.has_next %}is-disabled{% endif %}"
+       {% if pagination.has_next %}href="{{ url_for('admin.services', page=pagination.next_num) }}"{% else %}aria-disabled="true"{% endif %}>Próxima página</a>
+  </nav>
+  <p class="pagination-summary">Página {{ pagination.page }} de {{ pagination.pages }} · {{ pagination.total }} serviços cadastrados · 15 por página</p>
+  {% endif %}
 </section>
 
 {% for service in services %}
