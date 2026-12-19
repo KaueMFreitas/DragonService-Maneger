@@ -39,7 +39,7 @@
   <article class="metric-card"><span>Ticket médio</span><strong>{{ average_ticket|brl }}</strong><small>Faturamento bruto ÷ pedidos vendidos</small></article>
 </section>
 {% include "_financial_chart.html" %}
-{% if annual_trend_rows|length > 1 %}
+{% if annual_trend_rows %}
 <section class="panel section-gap finance-section finance-annual-trends">
   <div class="section-heading"><div><p class="eyebrow">EVOLUÇÃO ANUAL</p><h2>Comparativo por ano</h2><p class="muted">Totais anuais calculados a partir das movimentações mensais do período selecionado.</p></div></div>
   <div class="table-wrap"><table class="data-table">
