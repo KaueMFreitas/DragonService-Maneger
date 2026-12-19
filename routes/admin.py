@@ -6,9 +6,13 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import current_user, login_required
 from sqlalchemy.exc import IntegrityError
 
-from models import db, User, Service, Sale, Branch, UserBranchAccess, UserBranchAccessHistory, BranchServicePrice, Role, Permission, RolePermission, UserPermissionOverride, PermissionAuditLog
+from models import db, User, Service, ServicePriceHistory, Sale, Branch, UserBranchAccess, UserBranchAccessHistory, BranchServicePrice, Role, Permission, RolePermission, UserPermissionOverride, PermissionAuditLog
 from utils import admin_required, money
 from services.authorization import permission_required, has_permission, can_access_branch
+from services.catalog import (
+    create_service_prices_for_all_branches, ensure_branch_service_prices,
+    reset_branch_service_price, set_branch_service_price, update_service_default_price,
+)
 from services.settings import get_setting, set_setting
 from services.excel_exporter import export_sales_xlsx
 
@@ -292,6 +296,7 @@ def branches():
                 db.session.add(item)
                 db.session.flush()
                 item.code = f"FILIAL-{item.id}"
+                ensure_branch_service_prices(item, current_user.id)
                 db.session.add(PermissionAuditLog(actor_id=current_user.id, action="branch.create", subject=item.name, after_value=f"id=#{item.id};name={item.name}"))
                 db.session.commit()
                 flash(f"Filial #{item.id} cadastrada com sucesso.", "success")
@@ -409,6 +414,121 @@ def user_branches(user_id):
     )
 
 
+@bp.route("/servicos", methods=["GET", "POST"])
+@login_required
+def services():
+    can_manage = has_permission("services.manage")
+    can_view = has_permission("services.view") or can_manage
+    if not can_view:
+        abort(403)
+
+    if request.method == "POST":
+        if not can_manage:
+            abort(403)
+        action = request.form.get("action", "")
+        try:
+            if action == "create":
+                name = request.form.get("name", "").strip()
+                description = request.form.get("description", "").strip() or None
+                price = money(request.form.get("price", ""))
+                if not name or price < 0:
+                    raise ValueError("Informe nome e preço válido.")
+                service = Service(name=name, description=description, price=price, active=True)
+                db.session.add(service)
+                db.session.flush()
+                create_service_prices_for_all_branches(service)
+                db.session.add(ServicePriceHistory(
+                    service_id=service.id, changed_by_id=current_user.id,
+                    change_type="created_default", previous_price=None, new_price=price,
+                ))
+                db.session.commit()
+                flash("Serviço cadastrado e disponibilizado nas filiais existentes.", "success")
+
+            elif action == "update":
+                service = db.session.get(Service, request.form.get("service_id", type=int))
+                if not service:
+                    abort(404)
+                name = request.form.get("name", "").strip()
+                description = request.form.get("description", "").strip() or None
+                price = money(request.form.get("price", ""))
+                if not name or price < 0:
+                    raise ValueError("Informe nome e preço válido.")
+                service.name = name
+                service.description = description
+                service.active = request.form.get("active") == "on"
+                update_service_default_price(service, price, current_user.id)
+                db.session.commit()
+                flash("Serviço atualizado. Os preços personalizados foram preservados.", "success")
+
+            elif action in ("branch_price", "reset_price", "branch_availability"):
+                service = db.session.get(Service, request.form.get("service_id", type=int))
+                branch = db.session.get(Branch, request.form.get("branch_id", type=int))
+                if not service or not branch:
+                    abort(404)
+                if not can_access_branch(branch.id):
+                    abort(403)
+                row = BranchServicePrice.query.filter_by(
+                    service_id=service.id, branch_id=branch.id
+                ).first()
+                if row is None:
+                    row = BranchServicePrice(
+                        service_id=service.id, branch_id=branch.id,
+                        price=service.price, active=service.active,
+                        uses_default_price=True,
+                    )
+                    db.session.add(row)
+                    db.session.flush()
+
+                if action == "branch_price":
+                    price = money(request.form.get("price", ""))
+                    if price < 0:
+                        raise ValueError("Informe um preço válido.")
+                    set_branch_service_price(service, branch, price, current_user.id)
+                    flash(f"Preço de {service.name} atualizado para {branch.name}.", "success")
+                elif action == "reset_price":
+                    reset_branch_service_price(service, branch, current_user.id)
+                    flash(f"{branch.name} voltou a acompanhar o preço padrão.", "success")
+                else:
+                    row.active = request.form.get("active") == "on"
+                    db.session.add(PermissionAuditLog(
+                        actor_id=current_user.id, action="service.branch_availability",
+                        subject=f"{service.name} · {branch.name}",
+                        after_value="active" if row.active else "inactive",
+                    ))
+                    flash(f"Disponibilidade de {service.name} atualizada em {branch.name}.", "success")
+                db.session.commit()
+            else:
+                abort(400)
+        except (ValueError, InvalidOperation, IntegrityError):
+            db.session.rollback()
+            flash("Não foi possível salvar. Confira os dados informados.", "danger")
+        return redirect(url_for("admin.services"))
+
+    branches = Branch.query.order_by(Branch.name).all()
+    if not has_permission("branches.view_all"):
+        branches = [branch for branch in branches if can_access_branch(branch.id)]
+    services_list = Service.query.order_by(Service.active.desc(), Service.name.asc()).all()
+    if not can_manage:
+        services_list = [service for service in services_list if service.active]
+    branch_prices = {
+        (row.service_id, row.branch_id): row
+        for row in BranchServicePrice.query.filter(
+            BranchServicePrice.branch_id.in_([branch.id for branch in branches])
+        ).all()
+    } if branches else {}
+    history = ServicePriceHistory.query.order_by(
+        ServicePriceHistory.created_at.desc(), ServicePriceHistory.id.desc()
+    ).limit(250).all() if can_manage else []
+    if not can_manage:
+        allowed_service_ids = {service.id for service in services_list}
+        history = [entry for entry in history if entry.service_id in allowed_service_ids
+                   and (entry.branch_id is None or can_access_branch(entry.branch_id))]
+    return render_template(
+        "services.html", services=services_list, branches=branches,
+        branch_prices=branch_prices, history=history, can_manage=can_manage,
+    )
+
+
 @bp.route("/configuracoes", methods=["GET", "POST"])
 @admin_required
 def settings():
@@ -442,63 +562,10 @@ def settings():
             except (InvalidOperation, ValueError):
                 db.session.rollback()
                 flash("Informe percentuais entre 0 e 100.", "danger")
-        elif action == "create_service":
-            name = request.form.get("name", "").strip()
-            description = request.form.get("description", "").strip() or None
-            try:
-                price = money(request.form.get("price", "0"))
-                if not name or price < 0:
-                    raise ValueError
-                service = Service(name=name, description=description, price=price)
-                db.session.add(service)
-                db.session.flush()
-                santos = Branch.query.filter_by(code="SANTOS", is_active=True).first()
-                if santos:
-                    db.session.add(BranchServicePrice(
-                        branch_id=santos.id, service_id=service.id,
-                        price=price, active=True
-                    ))
-                db.session.commit()
-                flash("Serviço cadastrado.", "success")
-            except (ValueError, InvalidOperation, IntegrityError):
-                db.session.rollback()
-                flash("Não foi possível cadastrar. Confira o nome (não pode repetir) e o preço.", "danger")
-        elif action == "update_service":
-            service = db.session.get(Service, request.form.get("service_id", type=int))
-            if not service:
-                flash("Serviço não encontrado.", "danger")
-            else:
-                name = request.form.get("name", "").strip()
-                description = request.form.get("description", "").strip() or None
-                try:
-                    price = money(request.form.get("price", "0"))
-                    if not name or price < 0:
-                        raise ValueError
-                    service.name, service.description, service.price = name, description, price
-                    service.active = request.form.get("active") == "on"
-                    santos = Branch.query.filter_by(code="SANTOS", is_active=True).first()
-                    if santos:
-                        branch_price = BranchServicePrice.query.filter_by(
-                            branch_id=santos.id, service_id=service.id
-                        ).first()
-                        if branch_price is None:
-                            branch_price = BranchServicePrice(
-                                branch_id=santos.id, service_id=service.id,
-                                price=price, active=service.active
-                            )
-                            db.session.add(branch_price)
-                        else:
-                            branch_price.price = price
-                            branch_price.active = service.active
-                    db.session.commit()
-                    flash("Serviço atualizado. Pedidos antigos mantêm o histórico.", "success")
-                except (ValueError, InvalidOperation, IntegrityError):
-                    db.session.rollback()
-                    flash("Não foi possível atualizar. Verifique nome e preço.", "danger")
         return redirect(url_for("admin.settings"))
 
     return render_template(
-        "settings.html", services=Service.query.order_by(Service.name).all(),
+        "settings.html",
         commission_rates={
             "ETU": get_setting("commission_etu"),
             "ETO": get_setting("commission_eto"),
