@@ -226,6 +226,9 @@ def index():
     for payment in period_payments:
         method = payment.method or "Não informado"
         received_by_method[method] = received_by_method.get(method, Decimal("0.00")) + money(payment.amount)
+    for refund in period_refunds:
+        method = (refund.payment.method if refund.payment else None) or "Não informado"
+        received_by_method[method] = received_by_method.get(method, Decimal("0.00")) - money(refund.amount)
     payment_method_rows = [
         {"method": method, "amount": amount}
         for method, amount in sorted(received_by_method.items(), key=lambda item: item[1], reverse=True)
