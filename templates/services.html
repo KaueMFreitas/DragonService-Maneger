@@ -38,10 +38,9 @@
       <span class="service-list-chevron" aria-hidden="true">›</span>
     </button>
     {% else %}
-    <div class="empty-note">Nenhum serviço disponível para consulta.</div>
+    <div class="empty-note">{% if search_id or search_name %}Nenhum serviço encontrado para essa pesquisa.{% else %}Nenhum serviço disponível para consulta.{% endif %}</div>
     {% endfor %}
   </div>
-  <p class="service-filter-empty" id="service-filter-empty" hidden>Nenhum serviço encontrado para essa pesquisa.</p>
   {% if pagination.pages > 1 %}
   <nav class="orders-pagination" aria-label="Paginação dos serviços">
     <a class="pagination-link {% if not pagination.has_prev %}is-disabled{% endif %}"
