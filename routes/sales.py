@@ -541,6 +541,8 @@ def list_sales():
         query = query.filter(Sale.responsible_id == int(seller_filter))
 
     page = max(request.args.get("page", 1, type=int) or 1, 1)
+    if request.args.get("reset_page") == "1":
+        page = 1
     pagination = query.order_by(Sale.created_at.desc(), Sale.id.desc()).paginate(
         page=page, per_page=20, error_out=False
     )
