@@ -28,6 +28,9 @@ class CommissionPaymentItem(db.Model):
     payment_id = db.Column(db.Integer, db.ForeignKey("commission_payment.id", ondelete="RESTRICT"), nullable=False, index=True)
     sale_id = db.Column(db.Integer, db.ForeignKey("sale.id", ondelete="RESTRICT"), nullable=False, unique=True, index=True)
     amount = db.Column(db.Numeric(12, 2), nullable=False)
+    # Filial imutável da venda que originou esta comissão.
+    branch_id = db.Column(db.Integer, db.ForeignKey("branch.id", ondelete="RESTRICT"), nullable=False, index=True)
 
     payment = db.relationship("CommissionPayment", back_populates="items")
+    branch = db.relationship("Branch")
     sale = db.relationship("Sale")
