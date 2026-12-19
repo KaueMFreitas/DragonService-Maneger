@@ -27,6 +27,7 @@
   </div>
   {% endif %}
   <form method="GET" class="order-filter-form customer-search-form order-search-form">
+    <input type="hidden" name="reset_page" value="1">
     <div class="field"><label for="order-search-id">ID do pedido</label><input id="order-search-id" type="number" min="1" name="id" value="{{ search_id }}" placeholder="Ex.: 125"></div>
     <div class="field"><label for="order-search-customer">Cliente</label><input id="order-search-customer" type="search" name="customer" value="{{ search_customer }}" placeholder="Nome do cliente"></div>
     <div class="field"><label for="order-search-phone">Telefone</label><input id="order-search-phone" type="search" name="phone" value="{{ search_phone }}" placeholder="Telefone"></div>
