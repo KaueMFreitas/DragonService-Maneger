@@ -283,34 +283,29 @@ def branches():
         if action in ("update", "toggle") and not can_edit:
             abort(403)
         if action == "create":
-            code = re.sub(r"[^A-Z0-9_-]", "", request.form.get("code", "").strip().upper())[:30]
             name = request.form.get("name", "").strip()
-            if not code or not name:
-                flash("Informe o código e o nome da filial.", "danger")
-            elif Branch.query.filter_by(code=code).first():
-                flash("Já existe uma filial com esse código.", "danger")
+            if not name:
+                flash("Informe o nome da filial.", "danger")
             else:
-                item = Branch(code=code, name=name, is_active=True)
+                import uuid
+                item = Branch(code=f"NEW-{uuid.uuid4().hex[:12].upper()}", name=name, is_active=True)
                 db.session.add(item)
                 db.session.flush()
-                db.session.add(PermissionAuditLog(actor_id=current_user.id, action="branch.create", subject=item.name, after_value=f"code={item.code}"))
+                item.code = f"FILIAL-{item.id}"
+                db.session.add(PermissionAuditLog(actor_id=current_user.id, action="branch.create", subject=item.name, after_value=f"id=#{item.id};name={item.name}"))
                 db.session.commit()
-                flash("Filial cadastrada com sucesso.", "success")
+                flash(f"Filial #{item.id} cadastrada com sucesso.", "success")
         elif action == "update":
             item = db.session.get(Branch, request.form.get("branch_id", type=int))
-            code = re.sub(r"[^A-Z0-9_-]", "", request.form.get("code", "").strip().upper())[:30]
             name = request.form.get("name", "").strip()
-            duplicate = Branch.query.filter(Branch.code == code, Branch.id != (item.id if item else 0)).first() if code else None
-            if not item or not code or not name:
-                flash("Filial, código e nome são obrigatórios.", "danger")
-            elif duplicate:
-                flash("Já existe outra filial com esse código.", "danger")
+            if not item or not name:
+                flash("Filial e nome são obrigatórios.", "danger")
             else:
-                before = f"{item.code}|{item.name}"
-                item.code, item.name = code, name
-                db.session.add(PermissionAuditLog(actor_id=current_user.id, action="branch.update", subject=item.name, before_value=before, after_value=f"{item.code}|{item.name}"))
+                before = item.name
+                item.name = name
+                db.session.add(PermissionAuditLog(actor_id=current_user.id, action="branch.update", subject=item.name, before_value=before, after_value=f"id=#{item.id};name={item.name}"))
                 db.session.commit()
-                flash("Dados da filial atualizados.", "success")
+                flash("Nome da filial atualizado. O identificador permanece o mesmo.", "success")
         elif action == "toggle":
             item = db.session.get(Branch, request.form.get("branch_id", type=int))
             if not item:
