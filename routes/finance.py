@@ -231,6 +231,35 @@ def index():
         for method, amount in sorted(received_by_method.items(), key=lambda item: item[1], reverse=True)
     ]
 
+    branch_comparison_rows = []
+    if not selected_branch_id:
+        branch_totals = {
+            branch.id: {
+                "branch": branch, "gross": Decimal("0.00"), "received_gross": Decimal("0.00"),
+                "refunded": Decimal("0.00"), "receivable": Decimal("0.00"), "orders": 0,
+            }
+            for branch in branch_options
+        }
+        for sale in period_sales:
+            row = branch_totals.get(sale.origin_branch_id)
+            if row is not None:
+                row["gross"] += money(sale.total)
+                row["orders"] += 1
+                row["receivable"] += sale_financials[sale.id]["balance"]
+        for payment in period_payments:
+            row = branch_totals.get(payment.branch_id)
+            if row is not None:
+                row["received_gross"] += money(payment.amount)
+        for refund in period_refunds:
+            row = branch_totals.get(refund.branch_id)
+            if row is not None:
+                row["refunded"] += money(refund.amount)
+        branch_comparison_rows = []
+        for row in branch_totals.values():
+            row["received"] = money(row["received_gross"] - row["refunded"])
+            row["average_ticket"] = money(row["gross"] / row["orders"]) if row["orders"] else Decimal("0.00")
+            branch_comparison_rows.append(row)
+
     item_query = db.session.query(
         SaleItem.service_name,
         func.sum(SaleItem.quantity).label("quantity"),
@@ -431,6 +460,7 @@ def index():
         total_received_gross=total_received_gross, total_refunded=total_refunded,
         total_receivable=total_receivable, top_services=top_services,
         all_services=all_services, payment_method_rows=payment_method_rows,
+        branch_comparison_rows=branch_comparison_rows,
         chart_data=chart_data, period=period, period_start=period_start,
         period_end=period_end, start_month=period_start.month,
         start_year=period_start.year, end_month=period_end.month,
