@@ -2,11 +2,11 @@ import re
 import uuid
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required
-from sqlalchemy import or_, func
+from sqlalchemy import and_, or_, func
 from sqlalchemy.exc import IntegrityError
-from models import db, Customer, Vehicle, Sale
+from models import db, Customer, Vehicle, Sale, Branch
 from utils import normalize_document, normalize_identifier
-from services.authorization import permission_required
+from services.authorization import permission_required, can_access_branch, branch_scope_query
 
 bp = Blueprint("customers", __name__, url_prefix="/clientes")
 
@@ -63,7 +63,25 @@ def list_customers():
     search_name = request.args.get("name", "").strip()
     search_phone = request.args.get("phone", "").strip()
     search_document = request.args.get("document", "").strip()
+    search_branch = request.args.get("branch", "").strip()
+    branches = [
+        branch for branch in Branch.query.filter_by(is_active=True).order_by(Branch.name).all()
+        if can_access_branch(branch.id)
+    ]
+    allowed_branch_ids = {branch.id for branch in branches}
+    selected_branch_id = (
+        int(search_branch)
+        if search_branch.isdigit() and int(search_branch) in allowed_branch_ids
+        else None
+    )
+    if selected_branch_id is None:
+        search_branch = ""
     query = Customer.query
+    if selected_branch_id is not None:
+        query = query.filter(Customer.sales.any(
+            (Sale.responsible_branch_id == selected_branch_id)
+            | (and_(Sale.responsible_branch_id.is_(None), Sale.origin_branch_id == selected_branch_id))
+        ))
 
     if search_id:
         if search_id.isdigit():
@@ -98,7 +116,19 @@ def list_customers():
             query = query.filter(Customer.document.ilike(f"%{search_document}%"))
 
     customers = query.order_by(Customer.full_name.asc()).all()
-    has_search = any((search_id, search_name, search_phone, search_document))
+    customer_ids = [customer.id for customer in customers]
+    sales_by_customer = {}
+    if customer_ids:
+        scoped_sales = branch_scope_query(Sale.query.filter(Sale.customer_id.in_(customer_ids))).all()
+        for sale in scoped_sales:
+            branch = sale.responsible_branch or sale.origin_branch
+            if branch:
+                sales_by_customer.setdefault(sale.customer_id, set()).add(branch.name)
+    customer_branches = {
+        customer.id: ", ".join(sorted(sales_by_customer.get(customer.id, set()))) or "—"
+        for customer in customers
+    }
+    has_search = any((search_id, search_name, search_phone, search_document, search_branch))
     return render_template(
         "customers.html",
         customers=customers,
@@ -106,6 +136,8 @@ def list_customers():
         search_name=search_name,
         search_phone=search_phone,
         search_document=search_document,
+        search_branch=search_branch, branches=branches,
+        customer_branches=customer_branches,
         has_search=has_search,
     )
 
