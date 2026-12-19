@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Transferências entre filiais | DragonServiceManeger{% endblock %}
+{% block content %}
+<header class="page-header">
+  <p class="eyebrow">PEDIDOS · MULTI-FILIAL</p>
+  <h1>Transferências aguardando autorização</h1>
+  <p class="muted">Analise solicitações destinadas às filiais às quais você está vinculado e para as quais possui permissão de aprovação.</p>
+</header>
+
+{% if transfer_requests %}
+  {% for item in transfer_requests %}
+  <section class="panel section-gap branch-transfer-request-card">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">PEDIDO #{{ item.sale_id }} · SOLICITADO EM {{ item.requested_at|datetime_br }}</p>
+        <h2>{{ item.sale.customer.full_name if item.sale and item.sale.customer else 'Cliente não disponível' }}</h2>
+        <p class="muted">{{ item.sale.vehicle.model if item.sale and item.sale.vehicle else 'Veículo não disponível' }}</p>
+      </div>
+      <span class="status status-pending">Aguardando autorização</span>
+    </div>
+    <div class="detail-grid">
+      <div><small>Filial atual</small><strong>{{ item.previous_branch.name if item.previous_branch else 'Não identificada' }}</strong></div>
+      <div><small>Filial solicitada</small><strong>{{ item.destination_branch.name if item.destination_branch else 'Não identificada' }}</strong></div>
+      <div><small>Solicitante e novo responsável</small><strong>{{ item.requested_by.display_name if item.requested_by else 'Colaborador indisponível' }}</strong></div>
+      <div><small>Responsável atual</small><strong>{{ item.previous_responsible.display_name if item.previous_responsible else '—' }}</strong></div>
+    </div>
+    <div class="order-notes"><strong>Motivo da transferência</strong><p>{{ item.reason }}</p></div>
+    <div class="header-actions">
+      <a class="button button-secondary" href="{{ url_for('sales.detail', sale_id=item.sale_id) }}">Abrir pedido</a>
+    </div>
+    <form method="POST" action="{{ url_for('sales.decide_branch_transfer', request_id=item.id) }}" class="form-stack compact-form section-gap">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Observação da decisão (opcional)</label>
+      <input name="decision_note" maxlength="500" placeholder="Informe uma justificativa, se necessário">
+      <div class="header-actions">
+        <button class="button button-primary" type="submit" name="decision" value="approve" onclick="return confirm('Aprovar a transferência? O solicitante passará a ser o responsável pelo pedido.')">Aprovar transferência</button>
+        <button class="button button-danger" type="submit" name="decision" value="reject" onclick="return confirm('Recusar a transferência? O pedido permanecerá na filial atual.')">Recusar</button>
+      </div>
+    </form>
+  </section>
+  {% endfor %}
+{% else %}
+  <section class="panel empty-state section-gap">
+    <h2>Nenhuma transferência pendente</h2>
+    <p class="muted">Não há solicitações aguardando autorização nas filiais vinculadas à sua conta.</p>
+  </section>
+{% endif %}
+{% endblock %}
