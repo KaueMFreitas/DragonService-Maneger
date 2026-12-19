@@ -1668,6 +1668,11 @@ def decide_sale_discount(discount_id):
                 kind="sale_discount_rejected",
             ))
             flash("Desconto recusado. O pedido permaneceu inalterado.", "info")
+        OperationalNotification.query.filter_by(
+            sale_id=order.id,
+            kind="sale_discount_requested",
+            resolved_at=None,
+        ).update({"resolved_at": datetime.utcnow()}, synchronize_session=False)
         db.session.commit()
     return redirect(url_for("sales.detail", sale_id=order.id))
 
