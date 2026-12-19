@@ -151,7 +151,7 @@
 {% endif %}
 
 {% if sale.status == 'sold' %}
-<section class="panel section-gap discount-management-panel">
+<section id="discount-management-panel" class="panel section-gap discount-management-panel">
   <div class="section-heading"><div><p class="eyebrow">AJUSTE FINANCEIRO</p><h2>Descontos</h2><p class="muted">O limite sem aprovação é o saldo devedor atual: {{ financial.balance|brl }}. Descontos acima desse valor dependem da Gerência/Administração vinculada à filial responsável.</p></div></div>
   {% if pending_discount %}
     <div class="notice notice-warning">
