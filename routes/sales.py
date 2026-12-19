@@ -661,11 +661,11 @@ def list_sales():
         OperationalNotification.recipient_id == current_user.id,
         or_(
             and_(
-                OperationalNotification.kind.in_(("reopen_approved", "reopen_requested", "responsibility_transferred")),
+                OperationalNotification.kind.in_(("reopen_approved", "reopen_requested", "responsibility_transferred", "sale_discount_approved", "sale_discount_rejected")),
                 OperationalNotification.read_at.is_(None),
             ),
             and_(
-                OperationalNotification.kind.in_(("responsibility_requested", "branch_transfer_requested")),
+                OperationalNotification.kind.in_(("responsibility_requested", "branch_transfer_requested", "sale_discount_requested")),
                 OperationalNotification.resolved_at.is_(None),
             ),
         ),
@@ -699,6 +699,10 @@ def open_notification(notification_id):
         return redirect(url_for("sales.reopen_requests"))
     if notification.kind == "branch_transfer_requested":
         return redirect(url_for("sales.branch_transfer_requests"))
+    if notification.kind == "sale_discount_requested" and notification.sale_id:
+        return redirect(url_for("sales.detail", sale_id=notification.sale_id) + "#discount-management-panel")
+    if notification.kind in ("sale_discount_approved", "sale_discount_rejected") and notification.sale_id:
+        return redirect(url_for("sales.detail", sale_id=notification.sale_id) + "#discount-management-panel")
     if notification.kind in ("branch_transfer_approved", "branch_transfer_rejected") and notification.sale_id:
         return redirect(url_for("sales.detail", sale_id=notification.sale_id) + "#branch-transfer-history")
     if notification.kind == "responsibility_requested" and notification.sale_id:
