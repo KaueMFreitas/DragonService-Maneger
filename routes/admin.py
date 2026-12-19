@@ -477,6 +477,7 @@ def user_permissions(user_id):
     return render_template(
         "user_permissions.html", target=target, overrides=overrides,
         permissions=Permission.query.order_by(Permission.module, Permission.name).all(),
+        module_labels=MODULE_LABELS, permission_descriptions=PERMISSION_DESCRIPTIONS,
     )
 
 
