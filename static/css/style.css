@@ -1216,3 +1216,60 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .more-services summary{cursor:pointer;font-weight:700;list-style-position:inside}
 .more-services span{display:block;margin-top:4px;white-space:normal;line-height:1.5;color:var(--muted)}
 @media(max-width:600px){.finance-chart-filters{display:grid;grid-template-columns:1fr}.finance-chart-filters .field{min-width:0}}
+
+
+/* Administração — edição clara de cargos e exceções individuais. */
+.permission-help-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 15px}
+.permission-help-card{display:flex;align-items:center;gap:11px;min-width:0;padding:13px;border:1px solid var(--border);border-radius:11px;background:var(--surface)}
+.permission-help-card>div{display:grid;gap:4px;min-width:0}
+.permission-help-card strong{font-size:12px}
+.permission-help-card small{color:var(--muted);font-size:10px;line-height:1.45}
+.permission-help-icon{display:grid;place-items:center;width:32px;height:32px;flex:0 0 32px;border-radius:9px;background:rgba(233,101,50,.13);color:var(--orange-light);font-size:17px;font-weight:900}
+.permission-help-allow{background:rgba(79,193,141,.13);color:var(--green)}
+.permission-help-deny{background:rgba(225,109,104,.13);color:var(--red)}
+.permission-editor-panel{padding:clamp(14px,2vw,22px)}
+.permission-editor-heading{align-items:flex-start}
+.permission-editor-heading h2{margin-bottom:5px}
+.permission-editor-heading .muted{margin:0;font-size:11px}
+.permission-count{padding:6px 9px;border:1px solid var(--border);border-radius:20px;color:var(--muted);font-size:10px;white-space:nowrap}
+.permission-table,.role-permission-table{min-width:620px}
+.permission-table th:last-child,.role-permission-table th:last-child{text-align:center}
+.permission-table td,.role-permission-table td{padding-top:13px;padding-bottom:13px}
+.permission-name-cell{min-width:240px;white-space:normal!important}
+.permission-name-cell strong{display:block;font-size:12px;line-height:1.4}
+.permission-name-cell .table-sub{max-width:520px;font-size:10px;line-height:1.5;white-space:normal}
+.permission-module{display:inline-flex;align-items:center;padding:6px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface-2);color:#d7d9dc;font-size:10px;white-space:nowrap}
+.permission-exception-select{width:100%;min-width:160px;min-height:40px;padding:8px 32px 8px 11px;border:1px solid var(--border);border-radius:9px;background:#111418;color:var(--text);font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.permission-exception-select:focus{outline:2px solid rgba(233,101,50,.35);border-color:var(--orange)}
+.permission-editor-form .permission-table tbody tr:hover,.role-permission-table tbody tr:hover{background:rgba(255,255,255,.025)}
+.permission-editor-footer,.role-save-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:17px;padding-top:15px;border-top:1px solid var(--border)}
+.permission-editor-footer .button,.role-save-footer .button{min-height:43px}
+.role-save-footer>span{color:var(--muted);font-size:10px;line-height:1.5}
+.role-create-panel .section-heading{margin-bottom:16px}
+.role-create-panel .section-heading h2{margin-bottom:4px}
+.role-create-panel .section-heading .muted{margin:0;font-size:11px}
+.role-create-form{display:grid;grid-template-columns:minmax(180px,.8fr) minmax(240px,1.5fr) auto;align-items:end;gap:12px}
+.role-create-form .button{min-height:43px;white-space:nowrap}
+.role-editor-card{padding:clamp(15px,2vw,22px)}
+.role-editor-header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:15px}
+.role-title-group{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.role-title-group h2{margin:0 0 5px}
+.role-title-group .muted{margin:0;font-size:11px}
+.role-protected-label,.role-custom-label{display:inline-flex;align-items:center;padding:6px 9px;border:1px solid var(--border);border-radius:20px;color:var(--muted);font-size:9px;font-weight:750;white-space:nowrap}
+.role-protected-label{border-color:rgba(233,101,50,.3);background:rgba(233,101,50,.08);color:var(--orange-light)}
+.role-status-form{flex:0 0 auto}
+.role-admin-notice{display:grid;gap:4px;margin:0 0 15px;padding:12px 14px;border:1px solid rgba(79,193,141,.28);border-radius:10px;background:rgba(79,193,141,.07)}
+.role-admin-notice strong{font-size:11px;color:var(--green)}
+.role-admin-notice span{font-size:10px;color:var(--muted);line-height:1.5}
+.role-active-heading,.role-checkbox-cell{text-align:center!important}
+.permission-toggle{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;white-space:nowrap}
+.permission-toggle input{position:absolute;width:1px;height:1px;opacity:0}
+.permission-toggle-track{position:relative;width:34px;height:19px;border:1px solid #626a73;border-radius:20px;background:#30363d;transition:background .15s,border-color .15s}
+.permission-toggle-track:after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#c3c7cb;transition:transform .15s,background .15s}
+.permission-toggle input:checked+.permission-toggle-track{border-color:var(--green);background:rgba(79,193,141,.35)}
+.permission-toggle input:checked+.permission-toggle-track:after{transform:translateX(15px);background:var(--green)}
+.permission-toggle input:focus-visible+.permission-toggle-track{outline:2px solid var(--orange-light);outline-offset:3px}
+.permission-toggle input:disabled+.permission-toggle-track{opacity:.55;cursor:not-allowed}
+.permission-toggle-text{min-width:20px;color:var(--muted);font-size:10px;font-weight:750}
+.self-permission-note{display:inline-flex;align-items:center;min-height:32px;padding:7px 9px;border:1px solid var(--border);border-radius:8px;color:var(--muted);font-size:9px;white-space:nowrap}
+@media(max-width:760px){.permission-help-grid{grid-template-columns:1fr}.permission-help-card{padding:11px}.role-create-form{grid-template-columns:1fr}.role-create-form .button{width:100%}.role-editor-header{align-items:flex-start}.role-save-footer{align-items:stretch}.role-save-footer .button,.permission-editor-footer .button{width:100%}.permission-editor-footer{display:grid;grid-template-columns:1fr}}

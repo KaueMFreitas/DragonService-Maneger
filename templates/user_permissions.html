@@ -1,6 +1,49 @@
 {% extends "base.html" %}
 {% block title %}Exceções de permissões | DragonServiceManeger{% endblock %}
 {% block content %}
-<header class="page-header"><p class="eyebrow">ADMINISTRAÇÃO</p><h1>Exceções — {{ target.display_name }}</h1><p class="muted">O Administrador pode ajustar acessos de outros funcionários. Herdar segue o cargo; Permitir libera individualmente; Bloquear nega. As alterações ficam registradas no histórico.</p></header>
-<section class="panel"><form method="POST"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><div class="table-wrap"><table class="data-table"><thead><tr><th>Permissão</th><th>Módulo</th><th>Exceção</th></tr></thead><tbody>{% for permission in permissions %}<tr><td>{{ permission.name }}<small class="table-sub">{{ permission_descriptions.get(permission.code, permission.description or 'Permite executar a ação indicada nesta permissão.') }}</small></td><td>{{ module_labels.get(permission.module, permission.module|title) }}</td><td><select name="permission_{{ permission.id }}"><option value="inherit" {% if overrides.get(permission.id, 'inherit') == 'inherit' %}selected{% endif %}>Herdar cargo</option><option value="allow" {% if overrides.get(permission.id) == 'allow' %}selected{% endif %}>Permitir</option><option value="deny" {% if overrides.get(permission.id) == 'deny' %}selected{% endif %}>Bloquear</option></select></td></tr>{% endfor %}</tbody></table></div><div class="form-actions"><a class="button button-quiet" href="{{ url_for('admin.users') }}">Voltar</a><button class="button button-primary" type="submit">Salvar exceções</button></div></form></section>
+<header class="page-header">
+  <p class="eyebrow">ADMINISTRAÇÃO</p>
+  <h1>Exceções — {{ target.display_name }}</h1>
+  <p class="muted">Personalize os acessos deste funcionário sem alterar as permissões das outras pessoas que possuem o mesmo cargo.</p>
+</header>
+
+<section class="permission-help-grid" aria-label="Como funcionam as exceções">
+  <div class="permission-help-card"><span class="permission-help-icon">↔</span><div><strong>Herdar cargo</strong><small>Usa a permissão definida no cargo do funcionário.</small></div></div>
+  <div class="permission-help-card"><span class="permission-help-icon permission-help-allow">✓</span><div><strong>Permitir</strong><small>Libera esta ação somente para este funcionário.</small></div></div>
+  <div class="permission-help-card"><span class="permission-help-icon permission-help-deny">×</span><div><strong>Bloquear</strong><small>Impede esta ação, mesmo que o cargo permita.</small></div></div>
+</section>
+
+<section class="panel permission-editor-panel">
+  <div class="section-heading permission-editor-heading">
+    <div><h2>Permissões individuais</h2><p class="muted">Escolha uma opção para cada permissão e salve ao terminar.</p></div>
+    <span class="permission-count">{{ permissions|length }} permissões</span>
+  </div>
+  <form method="POST" class="permission-editor-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="table-wrap permission-table-wrap">
+      <table class="data-table permission-table">
+        <thead><tr><th>Permissão</th><th>Módulo</th><th>Exceção para este funcionário</th></tr></thead>
+        <tbody>
+          {% for permission in permissions %}
+          <tr>
+            <td class="permission-name-cell"><strong>{{ permission.name }}</strong><small class="table-sub">{{ permission_descriptions.get(permission.code, permission.description or 'Permite executar esta ação no sistema.') }}</small></td>
+            <td><span class="permission-module">{{ module_labels.get(permission.module, permission.module|title) }}</span></td>
+            <td>
+              <select class="permission-exception-select" name="permission_{{ permission.id }}" aria-label="Exceção para {{ permission.name }}">
+                <option value="inherit" {% if overrides.get(permission.id, 'inherit') == 'inherit' %}selected{% endif %}>Herdar cargo</option>
+                <option value="allow" {% if overrides.get(permission.id) == 'allow' %}selected{% endif %}>Permitir</option>
+                <option value="deny" {% if overrides.get(permission.id) == 'deny' %}selected{% endif %}>Bloquear</option>
+              </select>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="permission-editor-footer">
+      <a class="button button-quiet" href="{{ url_for('admin.users') }}">Voltar aos funcionários</a>
+      <button class="button button-primary" type="submit">Salvar alterações</button>
+    </div>
+  </form>
+</section>
 {% endblock %}

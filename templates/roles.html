@@ -1,7 +1,72 @@
 {% extends "base.html" %}
 {% block title %}Cargos e permissões | DragonServiceManeger{% endblock %}
 {% block content %}
-<header class="page-header"><p class="eyebrow">ADMINISTRAÇÃO</p><h1>Cargos e permissões</h1><p class="muted">Os três cargos padrão são protegidos. Exceções individuais prevalecem sobre as permissões do cargo.</p></header>
-<section class="panel"><h2>Criar cargo personalizado</h2><form method="POST" class="form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="create"><label>Nome do cargo</label><input name="name" maxlength="120" required><label>Descrição</label><input name="description" maxlength="500"><button class="button button-primary" type="submit">Criar cargo</button></form></section>
-{% for role in roles %}<section class="panel section-gap"><div class="section-heading"><div><h2>{{ role.name }}</h2><p class="muted">{{ role.description or ('Cargo protegido do sistema' if role.is_system else 'Cargo personalizado') }}</p></div>{% if not role.is_system %}<form method="POST"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="toggle"><input type="hidden" name="role_id" value="{{ role.id }}"><button class="button button-small button-quiet" type="submit">{{ 'Desativar' if role.is_active else 'Reativar' }}</button></form>{% endif %}</div><form method="POST"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="permissions"><input type="hidden" name="role_id" value="{{ role.id }}"><div class="table-wrap"><table class="data-table"><thead><tr><th>Permissão</th><th>Módulo</th><th>Ativa</th></tr></thead><tbody>{% for permission in permissions %}<tr><td>{{ permission.name }}<small class="table-sub">{{ permission_descriptions.get(permission.code, permission.description or 'Permite executar a ação indicada nesta permissão.') }}</small></td><td>{{ module_labels.get(permission.module, permission.module|title) }}</td><td><input type="checkbox" name="permission_ids" value="{{ permission.id }}" {% if permission.id in role_permission_ids[role.id] %}checked{% endif %} {% if role.slug == 'admin' %}disabled checked{% endif %}></td></tr>{% endfor %}</tbody></table></div>{% if role.slug != 'admin' %}<button class="button button-primary" type="submit">Salvar permissões do cargo</button>{% endif %}</form></section>{% endfor %}
+<header class="page-header">
+  <p class="eyebrow">ADMINISTRAÇÃO</p>
+  <h1>Cargos e permissões</h1>
+  <p class="muted">Defina quais ações cada cargo pode realizar. As exceções individuais configuradas no cadastro do funcionário prevalecem sobre estas definições.</p>
+</header>
+
+<section class="panel role-create-panel">
+  <div class="section-heading"><div><h2>Criar cargo personalizado</h2><p class="muted">Crie um perfil com um conjunto próprio de acessos.</p></div></div>
+  <form method="POST" class="role-create-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="create">
+    <div class="field"><label>Nome do cargo</label><input name="name" maxlength="120" placeholder="Ex.: Supervisor de vendas" required></div>
+    <div class="field"><label>Descrição</label><input name="description" maxlength="500" placeholder="Explique brevemente a função deste cargo"></div>
+    <button class="button button-primary" type="submit">Criar cargo</button>
+  </form>
+</section>
+
+{% for role in roles %}
+<section class="panel section-gap role-editor-card">
+  <div class="role-editor-header">
+    <div class="role-title-group">
+      <div><h2>{{ role.name }}</h2><p class="muted">{{ role.description or ('Cargo protegido do sistema' if role.is_system else 'Cargo personalizado') }}</p></div>
+      {% if role.is_system %}<span class="role-protected-label">Cargo protegido</span>{% else %}<span class="role-custom-label">Personalizado</span>{% endif %}
+    </div>
+    {% if not role.is_system %}
+    <form method="POST" class="role-status-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="toggle">
+      <input type="hidden" name="role_id" value="{{ role.id }}">
+      <button class="button button-small button-quiet" type="submit">{{ 'Desativar cargo' if role.is_active else 'Reativar cargo' }}</button>
+    </form>
+    {% endif %}
+  </div>
+
+  {% if role.slug == 'admin' %}
+  <div class="role-admin-notice"><strong>Acesso administrativo completo</strong><span>Este cargo mantém todas as permissões e não pode ser restringido por esta tela.</span></div>
+  {% endif %}
+
+  <form method="POST" class="role-permission-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="permissions">
+    <input type="hidden" name="role_id" value="{{ role.id }}">
+    <div class="table-wrap">
+      <table class="data-table role-permission-table">
+        <thead><tr><th>Permissão</th><th>Módulo</th><th class="role-active-heading">Ativa neste cargo</th></tr></thead>
+        <tbody>
+          {% for permission in permissions %}
+          <tr>
+            <td class="permission-name-cell"><strong>{{ permission.name }}</strong><small class="table-sub">{{ permission_descriptions.get(permission.code, permission.description or 'Permite executar esta ação no sistema.') }}</small></td>
+            <td><span class="permission-module">{{ module_labels.get(permission.module, permission.module|title) }}</span></td>
+            <td class="role-checkbox-cell">
+              <label class="permission-toggle" aria-label="{{ permission.name }}">
+                <input type="checkbox" name="permission_ids" value="{{ permission.id }}" {% if permission.id in role_permission_ids[role.id] %}checked{% endif %} {% if role.slug == 'admin' %}disabled checked{% endif %}>
+                <span class="permission-toggle-track"></span>
+                <span class="permission-toggle-text">{{ 'Sim' if permission.id in role_permission_ids[role.id] else 'Não' }}</span>
+              </label>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if role.slug != 'admin' %}
+    <div class="role-save-footer"><span>As alterações afetam todos os funcionários com este cargo.</span><button class="button button-primary" type="submit">Salvar permissões do cargo</button></div>
+    {% endif %}
+  </form>
+</section>
+{% endfor %}
 {% endblock %}
