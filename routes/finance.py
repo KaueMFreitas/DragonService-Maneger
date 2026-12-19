@@ -125,46 +125,48 @@ def data_version():
 def index():
     """Painel financeiro com filtro global de filial e período."""
     today_local = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
-    period = request.args.get("period", "6m")
-    if period not in ("6m", "1y", "custom"):
-        period = "6m"
+    period = request.args.get("period", "month")
+    if period not in ("day", "week", "month", "year", "custom"):
+        period = "month"
 
-    def shift_month(value, offset):
-        absolute = value.year * 12 + value.month - 1 + offset
-        return date(absolute // 12, absolute % 12 + 1, 1)
-
-    def month_start(month_value, year_value, fallback):
+    def parse_date(value, fallback):
         try:
-            month = int(month_value)
-            year = int(year_value)
-            if 1 <= month <= 12 and 2000 <= year <= 2100:
-                return date(year, month, 1)
+            parsed = date.fromisoformat(value or "")
+            if date(2000, 1, 1) <= parsed <= date(2100, 12, 31):
+                return parsed
         except (TypeError, ValueError):
             pass
         return fallback
 
-    current_month = date(today_local.year, today_local.month, 1)
-    if period == "1y":
-        period_end = current_month
-        period_start = shift_month(period_end, -11)
-    elif period == "custom":
-        period_start = month_start(
-            request.args.get("start_month"), request.args.get("start_year"),
-            shift_month(current_month, -5),
-        )
-        period_end = month_start(
-            request.args.get("end_month"), request.args.get("end_year"), current_month
-        )
-        month_span = (period_end.year - period_start.year) * 12 + period_end.month - period_start.month
-        if period_start > period_end or month_span > 59:
-            period = "6m"
-            period_end = current_month
-            period_start = shift_month(period_end, -5)
-    else:
-        period_end = current_month
-        period_start = shift_month(period_end, -5)
+    selected_date = parse_date(request.args.get("selected_date"), today_local)
+    selected_month = request.args.get("selected_month", type=int) or today_local.month
+    selected_year = request.args.get("selected_year", type=int) or today_local.year
+    if not 1 <= selected_month <= 12:
+        selected_month = today_local.month
+    if not 2000 <= selected_year <= 2100:
+        selected_year = today_local.year
 
-    period_until = date(period_end.year + (period_end.month == 12), 1 if period_end.month == 12 else period_end.month + 1, 1)
+    if period == "day":
+        period_start = selected_date
+        period_until = period_start + timedelta(days=1)
+    elif period == "week":
+        period_start = selected_date - timedelta(days=selected_date.weekday())
+        period_until = period_start + timedelta(days=7)
+    elif period == "year":
+        period_start = date(selected_year, 1, 1)
+        period_until = date(selected_year + 1, 1, 1)
+    elif period == "custom":
+        period_start = parse_date(request.args.get("start_date"), today_local.replace(day=1))
+        custom_end = parse_date(request.args.get("end_date"), today_local)
+        if custom_end < period_start or (custom_end - period_start).days > 1825:
+            period_start = today_local.replace(day=1)
+            custom_end = today_local
+        period_until = custom_end + timedelta(days=1)
+    else:
+        period_start = date(selected_year, selected_month, 1)
+        period_until = date(selected_year + (selected_month == 12), 1 if selected_month == 12 else selected_month + 1, 1)
+
+    period_end = period_until - timedelta(days=1)
     period_start_dt = _local_day_start_utc(period_start)
     period_until_dt = _local_day_start_utc(period_until)
 
@@ -177,10 +179,35 @@ def index():
     if selected_branch_id not in allowed_branch_ids:
         selected_branch_id = None
 
+    seller_source_query = branch_origin_scope_query(Sale.query.filter(
+        Sale.status.in_(("sold", "cancelled"))
+    ))
+    if selected_branch_id:
+        seller_source_query = seller_source_query.filter(Sale.origin_branch_id == selected_branch_id)
+    if accessible_branch_ids is not None:
+        seller_source_query = seller_source_query.filter(Sale.origin_branch_id.in_(accessible_branch_ids))
+    available_seller_ids = {
+        seller_id for (seller_id,) in seller_source_query.with_entities(Sale.seller_id).distinct().all()
+        if seller_id
+    }
+    if has_permission("finance.view_all"):
+        seller_options = User.query.filter(
+            User.id.in_(available_seller_ids), User.role == "vendedor", User.active.is_(True)
+        ).order_by(User.full_name, User.username).all() if available_seller_ids else []
+        allowed_seller_ids = {seller.id for seller in seller_options}
+        selected_seller_id = request.args.get("seller_id", type=int)
+        if selected_seller_id not in allowed_seller_ids:
+            selected_seller_id = None
+    else:
+        seller_options = []
+        selected_seller_id = current_user.id
+
     def apply_sale_branch(query):
         query = branch_origin_scope_query(query)
         if selected_branch_id:
             query = query.filter(Sale.origin_branch_id == selected_branch_id)
+        if selected_seller_id:
+            query = query.filter(Sale.seller_id == selected_seller_id)
         if not has_permission("finance.view_all"):
             query = query.filter(Sale.seller_id == current_user.id)
         return query
@@ -281,7 +308,6 @@ def index():
     period_mode = request.args.get("period_mode", "competence")
     if period_mode not in ("competence", "payment"):
         period_mode = "competence"
-    selected_seller_id = request.args.get("seller_id", type=int) if has_permission("commissions.view_team") else current_user.id
     commission_query = apply_sale_branch(Sale.query.filter(
         Sale.status.in_(("sold", "cancelled")),
         Sale.commission_amount > 0,
@@ -296,22 +322,6 @@ def index():
         local_date = _local_date(value)
         return bool(local_date and period_start <= local_date < period_until)
 
-    if has_permission("commissions.view_team"):
-        branch_seller_query = apply_sale_branch(Sale.query.filter(
-            Sale.status.in_(("sold", "cancelled")), Sale.commission_amount > 0
-        ))
-        branch_seller_ids = {
-            seller_id for (seller_id,) in branch_seller_query.with_entities(Sale.seller_id).distinct().all()
-            if seller_id
-        }
-        seller_options = User.query.filter(
-            User.role == "vendedor", User.active.is_(True), User.id.in_(branch_seller_ids)
-        ).order_by(User.full_name, User.username).all()
-        allowed_seller_ids = {seller.id for seller in seller_options}
-        if selected_seller_id and selected_seller_id not in allowed_seller_ids:
-            selected_seller_id = None
-    else:
-        seller_options = []
 
     if selected_seller_id:
         commission_sales = [sale for sale in commission_sales if sale.seller_id == selected_seller_id]
@@ -447,9 +457,11 @@ def index():
     recent_sales = period_sales[(sales_page - 1) * sales_per_page:sales_page * sales_per_page]
 
     chart_data = build_monthly_chart_data(
-        seller_id=None if has_permission("finance.view_all") else current_user.id,
-        start_period=period_start,
-        end_period=period_end,
+        seller_id=selected_seller_id,
+        start_period=date(period_start.year, period_start.month, 1),
+        end_period=date(period_end.year, period_end.month, 1),
+        start_date=period_start,
+        end_date=period_until,
         branch_id=selected_branch_id,
     )
     annual_totals = {}
@@ -486,9 +498,10 @@ def index():
         branch_comparison_rows=branch_comparison_rows,
         chart_data=chart_data, annual_trend_rows=annual_trend_rows,
         period=period, period_start=period_start,
-        period_end=period_end, start_month=period_start.month,
-        start_year=period_start.year, end_month=period_end.month,
-        end_year=period_end.year, branch_options=branch_options,
+        period_end=period_end, period_until=period_until,
+        selected_date=selected_date, selected_month=selected_month,
+        selected_year=selected_year, start_date=period_start.isoformat(),
+        end_date=period_end.isoformat(), branch_options=branch_options,
         selected_branch_id=selected_branch_id,
         commission_summary_rows=commission_summary_rows,
         sale_financials=sale_financials, period_mode=period_mode,
