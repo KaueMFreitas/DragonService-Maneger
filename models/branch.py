@@ -68,6 +68,7 @@ class BranchServicePrice(db.Model):
     service_id = db.Column(db.Integer, db.ForeignKey("service.id", ondelete="CASCADE"), nullable=False, index=True)
     price = db.Column(db.Numeric(12, 2), nullable=False)
     active = db.Column(db.Boolean, nullable=False, default=True)
+    uses_default_price = db.Column(db.Boolean, nullable=False, default=True, server_default="1")
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
 
