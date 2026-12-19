@@ -116,6 +116,8 @@ def list_customers():
             query = query.filter(Customer.document.ilike(f"%{search_document}%"))
 
     page = max(request.args.get("page", 1, type=int) or 1, 1)
+    if request.args.get("reset_page") == "1":
+        page = 1
     pagination = query.order_by(Customer.full_name.asc(), Customer.id.asc()).paginate(
         page=page, per_page=15, error_out=False
     )
