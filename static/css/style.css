@@ -1567,6 +1567,9 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 
 /* Catálogo de serviços: lista compacta, filtro e modal de configuração. */
 .service-filter-toolbar{max-width:none;width:100%;gap:8px;margin:18px 0 16px}
+.service-filter-toolbar{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+.service-filter-toolbar .field{min-width:0}
+.service-filter-toolbar .filter-actions{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
 .service-filter-toolbar>label{font-size:13px;font-weight:750;color:var(--text)}
 .service-filter-control{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 13px;border:1px solid var(--border);border-radius:12px;background:var(--surface-2);transition:border-color .15s,box-shadow .15s}
 .service-filter-control:focus-within{border-color:var(--orange-light);box-shadow:0 0 0 3px rgba(255,145,77,.12)}
