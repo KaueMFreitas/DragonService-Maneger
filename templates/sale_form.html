@@ -91,6 +91,6 @@ window.DSM_INITIAL_VEHICLE_ID = {{ initial_vehicle.id if initial_vehicle else 'n
 window.DSM_INITIAL_ITEMS = {{ initial_items|tojson }};
 window.DSM_VEHICLE_API = {{ url_for('sales.customer_vehicles', customer_id=0)|tojson }};
 window.DSM_CUSTOMER_API = {{ url_for('sales.search_customers')|tojson }};
-window.DSM_SERVICE_API = {{ url_for('sales.search_services')|tojson }};
+window.DSM_SERVICE_API = {{ url_for('sales.search_services', branch_id=(order.responsible_branch_id or order.origin_branch_id) if order else current_user.primary_branch_id)|tojson }};
 </script>
 {% endblock %}
