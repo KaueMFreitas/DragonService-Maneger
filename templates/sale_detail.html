@@ -201,22 +201,51 @@
 </section>
 {% endif %}
 
-{% if current_user.is_admin and (sale.payments or sale.refunds) %}
+{% if (has_permission('finance.view_all') or has_permission('sales.payments.manage')) and (sale.payments or sale.refunds) %}
 <section class="history-group">
   <div class="history-group-heading"><div><p class="eyebrow">FINANCEIRO</p><h3>Movimentações financeiras</h3><p class="history-description">Pagamentos e estornos de todos os meses do pedido, sem exclusão dos registros anteriores.</p></div></div>
   {% if sale.payments %}
   <h3>Pagamentos registrados</h3>
-  <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Mês</th><th>Forma</th><th>Valor</th><th>Observação</th><th>Registrado por</th></tr></thead><tbody>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Mês</th><th>Filial do recebimento</th><th>Forma</th><th>Valor</th><th>Registrado por</th><th>Situação / ações</th></tr></thead><tbody>
   {% for payment in sale.payments %}
-    <tr><td>{{ (payment.paid_at or payment.created_at)|datetime_br }}</td><td><span class="history-cycle">{{ (payment.paid_at or payment.created_at)|month_br }}</span></td><td>{% if payment.method == 'cash' %}Dinheiro/à vista{% elif payment.method == 'pix' %}Pix{% elif payment.method == 'credit' %}Crédito {{ payment.credit_installments or '' }}x{% elif payment.method == 'debit' %}Débito{% else %}Registro anterior{% endif %}</td><td>{{ payment.amount|brl }}</td><td>{{ payment.notes or '—' }}</td><td>{{ payment.created_by.display_name if payment.created_by else 'Migração / sistema' }}</td></tr>
+    <tr>
+      <td>{{ (payment.paid_at or payment.created_at)|datetime_br }}</td>
+      <td><span class="history-cycle">{{ (payment.paid_at or payment.created_at)|month_br }}</span></td>
+      <td>{{ payment.branch.name if payment.branch else 'Filial histórica não identificada' }}</td>
+      <td>{% if payment.method == 'cash' %}Dinheiro{% elif payment.method == 'pix' %}PIX{% elif payment.method == 'credit' %}Crédito {{ payment.credit_installments or '' }}x{% elif payment.method == 'debit' %}Débito{% else %}Registro anterior{% endif %}</td>
+      <td>{{ payment.amount|brl }}</td>
+      <td>{{ payment.created_by.display_name if payment.created_by else 'Migração / sistema' }}</td>
+      <td>
+        {% if payment.status == 'cancelled' %}
+          <span class="status status-cancelled">Cancelado</span><small class="table-sub">{{ payment.cancel_reason or '—' }} · {{ payment.cancelled_by.display_name if payment.cancelled_by else '—' }}</small>
+        {% else %}
+          <span class="status status-active">Ativo</span>
+          {% if has_permission('sales.payments.manage') %}
+          <details class="payment-history-actions"><summary class="table-action">Ações</summary>
+            <form method="POST" action="{{ url_for('sales.refund_sale', sale_id=sale.id) }}" class="form-stack compact-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="payment_id" value="{{ payment.id }}">
+              <label>Valor do estorno (R$)</label><input type="number" name="refund_amount" min="0.01" max="{{ payment.amount }}" step="0.01" required>
+              <label>Motivo do estorno</label><input name="refund_reason" minlength="5" maxlength="500" required>
+              <button class="button button-secondary" type="submit">Registrar estorno</button>
+            </form>
+            <form method="POST" action="{{ url_for('sales.cancel_payment', sale_id=sale.id, payment_id=payment.id) }}" class="form-stack compact-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <label>Motivo para cancelar lançamento incorreto</label><input name="cancel_reason" minlength="5" maxlength="500" required>
+              <button class="button button-danger" type="submit" onclick="return confirm('Cancelar este lançamento?')">Cancelar lançamento</button>
+            </form>
+          </details>
+          {% endif %}
+        {% endif %}
+      </td>
+    </tr>
   {% endfor %}
   </tbody></table></div>
   {% endif %}
   {% if sale.refunds %}
   <h3 class="section-gap">Estornos registrados</h3>
-  <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Mês</th><th>Valor</th><th>Motivo</th><th>Registrado por</th></tr></thead><tbody>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Mês</th><th>Filial do recebimento original</th><th>Valor</th><th>Pagamento original</th><th>Motivo</th><th>Registrado por</th></tr></thead><tbody>
   {% for refund in sale.refunds %}
-    <tr><td>{{ (refund.refunded_at or refund.created_at)|datetime_br }}</td><td><span class="history-cycle">{{ (refund.refunded_at or refund.created_at)|month_br }}</span></td><td>{{ refund.amount|brl }}</td><td>{{ refund.reason }}</td><td>{{ refund.created_by.display_name if refund.created_by else 'Sistema' }}</td></tr>
+    <tr><td>{{ (refund.refunded_at or refund.created_at)|datetime_br }}</td><td><span class="history-cycle">{{ (refund.refunded_at or refund.created_at)|month_br }}</span></td><td>{{ refund.branch.name if refund.branch else 'Filial histórica não identificada' }}</td><td>{{ refund.amount|brl }}</td><td>{% if refund.payment %}{{ refund.payment.id }} · {{ refund.payment.method or '—' }}{% else %}Registro histórico sem vínculo individual{% endif %}</td><td>{{ refund.reason }}</td><td>{{ refund.created_by.display_name if refund.created_by else 'Sistema' }}</td></tr>
   {% endfor %}
   </tbody></table></div>
   {% endif %}
