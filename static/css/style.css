@@ -1843,3 +1843,15 @@ h2 { font-size: 18px; margin-bottom: 14px; }
  .finance-history-filters>.button,.finance-chart-filters>.button{width:100%}
  .finance-commissions>.metric-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+/* Filtros globais do Financeiro — campos organizados conforme o período escolhido. */
+.finance-global-filter-form { align-items: end; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); }
+.finance-global-filter-form .field { min-width: 0; }
+.finance-global-filter-form input[type="date"],
+.finance-global-filter-form input[type="number"],
+.finance-global-filter-form select { width: 100%; min-width: 0; }
+.finance-global-filter-form button { width: 100%; }
+@media (max-width: 600px) {
+  .finance-global-filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .finance-global-filter-form .field:last-child { grid-column: 1 / -1; }
+}
