@@ -377,12 +377,16 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="cancel_reason">Motivo do cancelamento *</label>
     <textarea id="cancel_reason" name="cancel_reason" rows="3" minlength="5" required placeholder="Explique por que o cliente cancelou ou alterou a contratação"></textarea>
+    {% if has_permission('sales.payments.manage') %}
     <label>Estorno a registrar agora (R$)</label>
     <input type="number" name="refund_amount" min="0" max="{{ financial.lifetime_net_received }}" step="0.01" value="0.00">
     <label>Pagamento original do estorno (quando houver)</label>
     <select name="refund_payment_id"><option value="">Selecione o pagamento</option>{% for payment in sale.payments if payment.status != 'cancelled' %}<option value="{{ payment.id }}">{{ payment.branch.name if payment.branch else 'Filial não identificada' }} · {{ payment.amount|brl }} · {{ payment.method or '—' }} · {{ (payment.paid_at or payment.created_at)|datetime_br }}</option>{% endfor %}</select>
     <label>Motivo do estorno (quando houver)</label>
     <input type="text" name="refund_reason" maxlength="500" placeholder="Motivo da devolução">
+    {% else %}
+    <p class="field-help">O cancelamento do pedido não registra devolução. O estorno deve ser realizado por um colaborador com permissão para gerenciar pagamentos.</p>
+    {% endif %}
     <p class="field-help">Valor líquido total disponível para estorno (todos os meses): {{ financial.lifetime_net_received|brl }}. Uma comissão já adquirida não será apagada pelo cancelamento.</p>
     <button class="button button-danger" type="submit" onclick="return confirm('Deseja realmente cancelar este pedido?')">Cancelar pedido</button>
   </form>
