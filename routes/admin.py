@@ -519,10 +519,9 @@ def services():
     history = ServicePriceHistory.query.order_by(
         ServicePriceHistory.created_at.desc(), ServicePriceHistory.id.desc()
     ).limit(250).all() if can_manage else []
-    if not can_manage:
-        allowed_service_ids = {service.id for service in services_list}
-        history = [entry for entry in history if entry.service_id in allowed_service_ids
-                   and (entry.branch_id is None or can_access_branch(entry.branch_id))]
+    allowed_service_ids = {service.id for service in services_list}
+    history = [entry for entry in history if entry.service_id in allowed_service_ids
+               and (entry.branch_id is None or can_access_branch(entry.branch_id))]
     return render_template(
         "services.html", services=services_list, branches=branches,
         branch_prices=branch_prices, history=history, can_manage=can_manage,
