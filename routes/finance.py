@@ -13,7 +13,7 @@ from models import (
 from services.financials import sale_amounts, build_monthly_chart_data
 from utils import money, admin_required
 from services.authorization import (
-    has_permission, permission_required, branch_scope_query,
+    has_permission, permission_required,
     branch_origin_scope_query, branch_movement_scope_query, branch_ids_for_user,
 )
 from services.settings import get_cycle_period
@@ -63,7 +63,7 @@ def _finance_data_version():
     if not (has_permission("finance.view_all") or has_permission("finance.view_own")):
         abort(403)
 
-    sales_query = branch_scope_query(Sale.query.filter(
+    sales_query = branch_origin_scope_query(Sale.query.filter(
         Sale.status.in_(("sold", "cancelled"))
     ))
     payments_query = branch_movement_scope_query(
