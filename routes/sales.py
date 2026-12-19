@@ -533,7 +533,7 @@ def list_sales():
         OperationalNotification.recipient_id == current_user.id,
         or_(
             and_(
-                OperationalNotification.kind.in_(("reopen_approved", "reopen_requested")),
+                OperationalNotification.kind.in_(("reopen_approved", "reopen_requested", "responsibility_transferred")),
                 OperationalNotification.read_at.is_(None),
             ),
             and_(
