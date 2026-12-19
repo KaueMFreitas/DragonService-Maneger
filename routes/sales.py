@@ -439,9 +439,25 @@ def list_sales():
     legacy_search = request.args.get("q", "").strip()
     status_filter = request.args.get("status", "active")
     seller_filter = request.args.get("seller", "")
+    branch_filter = request.args.get("branch", "").strip()
     category_filter = request.args.get("category", "").upper()
+    branches = [
+        branch for branch in Branch.query.filter_by(is_active=True).order_by(Branch.name).all()
+        if can_access_branch(branch.id)
+    ]
+    allowed_branch_ids = {branch.id for branch in branches}
+    if branch_filter.isdigit() and int(branch_filter) in allowed_branch_ids:
+        selected_branch_id = int(branch_filter)
+    else:
+        selected_branch_id = None
+        branch_filter = ""
 
     query = sale_scope_query(Sale.query.join(Customer).join(Vehicle))
+    if selected_branch_id is not None:
+        query = query.filter(
+            (Sale.responsible_branch_id == selected_branch_id)
+            | ((Sale.responsible_branch_id.is_(None)) & (Sale.origin_branch_id == selected_branch_id))
+        )
     if category_filter in {"ETU", "ETO", "ETN", "ETR"}:
         query = query.filter(Sale.customer_type == category_filter)
     else:
@@ -535,6 +551,11 @@ def list_sales():
     sales = pagination.items
     sellers = User.query.filter(User.active.is_(True)).order_by(User.full_name, User.username).all()
     count_query = sale_scope_query(Sale.query)
+    if selected_branch_id is not None:
+        count_query = count_query.filter(
+            (Sale.responsible_branch_id == selected_branch_id)
+            | ((Sale.responsible_branch_id.is_(None)) & (Sale.origin_branch_id == selected_branch_id))
+        )
     if seller_filter.isdigit() and has_permission("sales.view_all"):
         count_query = count_query.filter(Sale.responsible_id == int(seller_filter))
     counts = {
@@ -574,6 +595,7 @@ def list_sales():
         search_phone=search_phone, search_document=search_document,
         search_vehicle=search_vehicle,
         status_filter=status_filter, seller_filter=seller_filter,
+        branch_filter=branch_filter, branches=branches,
         sellers=sellers, counts=counts, pending_reopen_count=pending_reopen_count,
         unread_reopen_notifications=unread_reopen_notifications,
         pagination=pagination, category_filter=category_filter,
