@@ -63,7 +63,7 @@ def index():
 
     deliveries = query.filter(
         Sale.delivered.is_(False), Sale.delivery_date.isnot(None)
-    ).order_by(Sale.delivery_date.asc()).limit(8).all()
+    ).order_by(Sale.delivery_date.asc(), Sale.id.asc()).all()
 
     top_sellers = []
     if has_permission("reports.view_all"):
