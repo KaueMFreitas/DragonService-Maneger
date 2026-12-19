@@ -1085,88 +1085,165 @@ def update_payment(sale_id):
         flash("O pagamento só pode ser atualizado depois da confirmação da venda.", "warning")
         return redirect(url_for("sales.detail", sale_id=order.id))
 
-    amount = money(request.form.get("amount", "0"))
-    method = request.form.get("payment_method") or None
-    notes = request.form.get("notes", "").strip() or None
-    installments = None
+    amounts_text = request.form.getlist("amount[]") or [request.form.get("amount", "0")]
+    methods = request.form.getlist("payment_method[]") or [request.form.get("payment_method", "")]
+    installments_text = request.form.getlist("credit_installments[]") or [request.form.get("credit_installments", "")]
+    if not (len(amounts_text) == len(methods) == len(installments_text)):
+        flash("Confira os dados de cada forma de pagamento.", "danger")
+        return redirect(url_for("sales.detail", sale_id=order.id))
+
+    entries = []
+    total_to_receive = Decimal("0.00")
+    try:
+        for index, amount_text in enumerate(amounts_text):
+            amount = money(amount_text)
+            method = methods[index]
+            if amount <= 0:
+                raise ValueError("Todos os valores de pagamento precisam ser maiores que zero.")
+            if method not in PAYMENT_METHODS:
+                raise ValueError("Selecione uma forma de pagamento válida em cada lançamento.")
+            installments = None
+            if method == "credit":
+                installments = int(installments_text[index] or "0")
+                if not 1 <= installments <= 24:
+                    raise ValueError("Informe de 1 a 24 parcelas para cada pagamento no crédito.")
+            entries.append((amount, method, installments))
+            total_to_receive += amount
+    except (ValueError, TypeError, ArithmeticError) as error:
+        flash(str(error) or "Confira os valores informados.", "danger")
+        return redirect(url_for("sales.detail", sale_id=order.id))
+
     available = sale_amounts(order)["balance"]
-    if amount <= 0:
-        flash("Informe um valor de pagamento maior que zero.", "danger")
-    elif amount > available:
-        flash("O pagamento informado supera o saldo restante após considerar os pagamentos anteriores.", "danger")
-    elif method not in PAYMENT_METHODS:
-        flash("Selecione uma forma de pagamento válida.", "danger")
+    if not entries:
+        flash("Adicione pelo menos uma forma de pagamento.", "danger")
+    elif total_to_receive > available:
+        flash("A soma dos pagamentos supera o saldo restante do pedido.", "danger")
     else:
-        if method == "credit":
-            try:
-                installments = int(request.form.get("credit_installments", "1"))
-            except ValueError:
-                installments = 0
-            if not 1 <= installments <= 24:
-                flash("Informe de 1 a 24 parcelas no crédito.", "danger")
-                return redirect(url_for("sales.detail", sale_id=order.id))
         previous_commission = money(order.commission_amount)
-        order.payments.append(SalePayment(
-            amount=amount,
-            payment_cycle=order.payment_cycle,
-            method=method,
-            credit_installments=installments if method == "credit" else None,
-            notes=notes,
-            created_by_id=current_user.id,
-        ))
+        branch_id = order.responsible_branch_id or order.origin_branch_id
+        if not branch_id:
+            flash("Não foi possível identificar a filial responsável pelo recebimento.", "danger")
+            return redirect(url_for("sales.detail", sale_id=order.id))
+        for amount, method, installments in entries:
+            order.payments.append(SalePayment(
+                amount=amount,
+                payment_cycle=order.payment_cycle,
+                method=method,
+                credit_installments=installments,
+                branch_id=branch_id,
+                status="active",
+                created_by_id=current_user.id,
+            ))
         amounts_after_payment = refresh_sale_financial_state(order)
+        if money(order.commission_amount) != previous_commission:
+            db.session.add(SaleCommissionHistory(
+                sale_id=order.id,
+                created_by_id=current_user.id,
+                reason="Comissão atualizada após registro dos recebimentos.",
+                commission_rate=money(order.commission_rate),
+                previous_total=money(order.total),
+                new_total=money(order.total),
+                previous_amount=previous_commission,
+                new_amount=money(order.commission_amount),
+            ))
         if amounts_after_payment["balance"] == 0 and money(order.total) > 0:
             order.payment_confirmed = True
             refresh_sale_financial_state(order)
-            if money(order.commission_amount) != previous_commission:
-                db.session.add(SaleCommissionHistory(
-                    sale_id=order.id,
-                    created_by_id=current_user.id,
-                    reason="Comissão atualizada automaticamente após o registro do pagamento integral.",
-                    commission_rate=money(order.commission_rate),
-                    previous_total=money(order.total),
-                    new_total=money(order.total),
-                    previous_amount=previous_commission,
-                    new_amount=money(order.commission_amount),
-                ))
-            flash("Pagamento integral registrado e confirmado. A entrega ainda precisa ser confirmada para finalizar o pedido.", "success")
-        else:
-            flash("Recebimento parcial registrado no histórico financeiro.", "success")
-        if order.payment_confirmed:
             _ensure_etr_commission_notification(order)
+            flash("Pagamentos registrados e saldo quitado. A entrega ainda precisa estar confirmada para finalizar o pedido.", "success")
+        else:
+            flash("Pagamentos parciais registrados. O saldo restante foi atualizado.", "success")
         db.session.commit()
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 
+@bp.route("/<int:sale_id>/pagamento/<int:payment_id>/cancelar", methods=["POST"])
+@login_required
+def cancel_payment(sale_id, payment_id):
+    order = db.get_or_404(Sale, sale_id)
+    payment = db.get_or_404(SalePayment, payment_id)
+    if not has_permission("sales.payments.manage") or not user_can_access_sale(order):
+        abort(403)
+    if payment.sale_id != order.id:
+        abort(404)
+    reason = request.form.get("cancel_reason", "").strip()
+    if payment.status == "cancelled":
+        flash("Este lançamento já está cancelado.", "info")
+    elif len(reason) < 5:
+        flash("Informe o motivo do cancelamento com pelo menos 5 caracteres.", "danger")
+    elif SaleRefund.query.filter_by(payment_id=payment.id).first():
+        flash("Este pagamento já possui estorno vinculado. Não é possível cancelá-lo como lançamento incorreto.", "warning")
+    else:
+        previous_commission = money(order.commission_amount)
+        payment.status = "cancelled"
+        payment.cancelled_at = datetime.utcnow()
+        payment.cancelled_by_id = current_user.id
+        payment.cancel_reason = reason
+        refresh_sale_financial_state(order)
+        if money(order.commission_amount) != previous_commission:
+            db.session.add(SaleCommissionHistory(
+                sale_id=order.id, created_by_id=current_user.id,
+                reason="Comissão recalculada após cancelamento de recebimento incorreto.",
+                commission_rate=money(order.commission_rate),
+                previous_total=money(order.total), new_total=money(order.total),
+                previous_amount=previous_commission,
+                new_amount=money(order.commission_amount),
+            ))
+        db.session.commit()
+        flash("Lançamento cancelado. O registro foi preservado no histórico e o saldo foi recalculado.", "success")
+    return redirect(url_for("sales.detail", sale_id=order.id))
 
 
 @bp.route("/<int:sale_id>/estornar", methods=["POST"])
-@admin_required
+@login_required
 def refund_sale(sale_id):
     order = db.get_or_404(Sale, sale_id)
+    if not has_permission("sales.payments.manage") or not user_can_access_sale(order):
+        abort(403)
     if order.status not in ("sold", "cancelled"):
         flash("Somente pedidos vendidos ou cancelados podem receber estornos.", "warning")
         return redirect(url_for("sales.detail", sale_id=order.id))
 
+    payment = db.session.get(SalePayment, request.form.get("payment_id", type=int))
     amount = money(request.form.get("refund_amount", "0"))
     reason = request.form.get("refund_reason", "").strip()
-    available = sale_amounts(order)["lifetime_net_received"]
-    if amount <= 0:
-        flash("Informe um valor de estorno maior que zero.", "danger")
-    elif amount > available:
-        flash("O estorno não pode superar o valor líquido já recebido.", "danger")
-    elif len(reason) < 5:
-        flash("Informe o motivo do estorno com pelo menos 5 caracteres.", "danger")
+    if not payment or payment.sale_id != order.id or payment.status == "cancelled":
+        flash("Selecione um pagamento ativo deste pedido.", "danger")
     else:
-        order.refunds.append(SaleRefund(
-            amount=amount,
-            payment_cycle=order.payment_cycle,
-            reason=reason,
-            created_by_id=current_user.id,
-        ))
-        refresh_sale_financial_state(order)
-        db.session.commit()
-        flash("Estorno registrado. O pagamento original foi mantido no histórico.", "success")
+        already_refunded = sum(
+            (money(item.amount) for item in SaleRefund.query.filter_by(payment_id=payment.id).all()),
+            Decimal("0.00"),
+        )
+        payment_remaining = money(payment.amount - already_refunded)
+        lifetime_available = sale_amounts(order)["lifetime_net_received"]
+        if amount <= 0:
+            flash("Informe um valor de estorno maior que zero.", "danger")
+        elif amount > payment_remaining or amount > lifetime_available:
+            flash("O estorno não pode superar o saldo ainda disponível do pagamento selecionado.", "danger")
+        elif len(reason) < 5:
+            flash("Informe o motivo do estorno com pelo menos 5 caracteres.", "danger")
+        else:
+            order.refunds.append(SaleRefund(
+                amount=amount,
+                payment_cycle=order.payment_cycle,
+                payment_id=payment.id,
+                branch_id=payment.branch_id or order.responsible_branch_id or order.origin_branch_id,
+                reason=reason,
+                created_by_id=current_user.id,
+            ))
+            previous_commission = money(order.commission_amount)
+            refresh_sale_financial_state(order)
+            if money(order.commission_amount) != previous_commission:
+                db.session.add(SaleCommissionHistory(
+                    sale_id=order.id, created_by_id=current_user.id,
+                    reason="Comissão recalculada após estorno de recebimento.",
+                    commission_rate=money(order.commission_rate),
+                    previous_total=money(order.total), new_total=money(order.total),
+                    previous_amount=previous_commission,
+                    new_amount=money(order.commission_amount),
+                ))
+            db.session.commit()
+            flash("Estorno registrado e vinculado ao pagamento original. A filial do recebimento foi preservada.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 @bp.route("/<int:sale_id>/entrega/confirmar", methods=["POST"])
