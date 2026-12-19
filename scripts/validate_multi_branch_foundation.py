@@ -92,6 +92,9 @@ def main():
         history = connection.execute(
             "SELECT assignment_type, COUNT(*) FROM sale_branch_assignment GROUP BY assignment_type ORDER BY assignment_type"
         ).fetchall()
+        history_counts = dict(history)
+        missing_origin_history = max(sale_count - history_counts.get("origin", 0), 0)
+        missing_responsible_history = max(sale_count - history_counts.get("responsible", 0), 0)
 
         print("\n=== FUNDAÇÃO MULTI-FILIAL ===")
         print("Migração aplicada em:", migration[0])
@@ -101,8 +104,13 @@ def main():
         print("Serviços:", service_count, "| preços cadastrados em Santos:", price_count)
         print("Pedidos:", sale_count, "| histórico de atribuições:", history)
 
-        if unassigned_users or unassigned_sales or service_count != price_count:
-            raise RuntimeError("Existem vínculos ou preços iniciais incompletos.")
+        if (
+            unassigned_users or unassigned_sales or service_count != price_count
+            or missing_origin_history or missing_responsible_history
+        ):
+            raise RuntimeError(
+                "Existem vínculos, preços iniciais ou históricos de atribuição incompletos."
+            )
         if quick_check != [("ok",)]:
             raise RuntimeError("quick_check não retornou ok.")
         if foreign_key_check:
