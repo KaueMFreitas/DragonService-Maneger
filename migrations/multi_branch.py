@@ -87,6 +87,11 @@ def apply_multi_branch_foundation():
             + ", ".join(sorted(missing_tables))
         )
 
+    # Lê o schema antes de abrir a transação de escrita. Isso evita uma segunda
+    # conexão de inspeção enquanto o SQLite mantém o bloqueio da transação.
+    user_columns = {column["name"] for column in inspect(db.engine).get_columns("user")}
+    sale_columns = {column["name"] for column in inspect(db.engine).get_columns("sale")}
+
     with db.engine.begin() as connection:
         connection.execute(text("""
             CREATE TABLE IF NOT EXISTS schema_migration (
@@ -96,9 +101,6 @@ def apply_multi_branch_foundation():
         """))
         if _migration_applied(connection):
             return False
-
-        user_columns = {column["name"] for column in inspect(db.engine).get_columns("user")}
-        sale_columns = {column["name"] for column in inspect(db.engine).get_columns("sale")}
 
         if "primary_branch_id" not in user_columns:
             connection.execute(text(
@@ -205,6 +207,29 @@ def apply_multi_branch_foundation():
             "reason": "Atribuição inicial da responsabilidade à filial Santos durante a fundação multi-filial.",
             "now": now,
         })
+
+        unassigned_users = connection.execute(text("""
+            SELECT COUNT(*) FROM user
+            WHERE lower(role) NOT IN ('admin', 'gerencia') AND primary_branch_id IS NULL
+        """)).scalar_one()
+        unassigned_sales = connection.execute(text("""
+            SELECT COUNT(*) FROM sale
+            WHERE origin_branch_id IS NULL OR responsible_branch_id IS NULL
+        """)).scalar_one()
+        missing_prices = connection.execute(text("""
+            SELECT COUNT(*) FROM service
+            WHERE NOT EXISTS (
+                SELECT 1 FROM branch_service_price AS bsp
+                WHERE bsp.branch_id=:branch_id AND bsp.service_id=service.id
+            )
+        """), {"branch_id": santos_id}).scalar_one()
+        if unassigned_users or unassigned_sales or missing_prices:
+            raise RuntimeError(
+                "Validação da fundação multi-filial falhou: "
+                f"{unassigned_users} funcionário(s) sem filial, "
+                f"{unassigned_sales} pedido(s) sem filial e "
+                f"{missing_prices} serviço(s) sem preço inicial."
+            )
 
         violations = connection.execute(text("PRAGMA foreign_key_check")).fetchall()
         if violations:
