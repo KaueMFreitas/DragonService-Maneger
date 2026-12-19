@@ -43,7 +43,11 @@
                 {% if current_user.profile_photo %}
                     <img src="{{ url_for('profile.profile_photo') }}" alt="Foto de perfil">
                 {% else %}<span class="avatar-placeholder">{{ current_user.username[:1]|upper }}</span>{% endif %}
-                <span><strong>{{ current_user.display_name }}</strong><small>{{ current_user.access_role.name if current_user.access_role else current_user.role }}</small></span>
+                <span class="profile-mini-details">
+                    <strong title="{{ current_user.display_name }}">{{ current_user.display_name }}</strong>
+                    <small><span class="profile-mini-label">Filial:</span> {{ current_user.primary_branch.name if current_user.primary_branch else 'Não definida' }}</small>
+                    <small><span class="profile-mini-label">Cargo:</span> {{ current_user.access_role.name if current_user.access_role else current_user.role }}</small>
+                </span>
             </a>
             <form action="{{ url_for('auth.logout') }}" method="POST">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
