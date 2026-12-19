@@ -1398,3 +1398,10 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .role-accordion-body{padding:17px 19px 19px}
 .role-accordion-body>.role-editor-header{margin-bottom:15px}
 @media(max-width:600px){.role-accordion-summary{align-items:flex-start;padding:14px;flex-direction:column}.role-accordion-meta{align-self:flex-end}.role-accordion-body{padding:13px}}
+
+
+/* Aviso discreto do cargo Administrador. */
+.role-admin-global-notice{display:flex;align-items:center;gap:5px;margin:0 0 18px;padding:10px 13px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2)}
+.role-admin-global-notice strong{color:var(--text);font-size:11px;font-weight:700}
+.role-admin-global-notice span{color:var(--muted);font-size:10px;line-height:1.5}
+@media(max-width:600px){.role-admin-global-notice{align-items:flex-start;flex-direction:column;gap:3px}}
