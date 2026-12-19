@@ -1361,3 +1361,24 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .branch-virtual-note p{margin:5px 0 0;color:var(--muted);font-size:10px;line-height:1.55}
 @media(max-width:850px){.branch-card-grid{grid-template-columns:1fr}.branch-create-form{grid-template-columns:repeat(2,minmax(0,1fr))}.branch-create-form .button{grid-column:1/-1;justify-self:start}}
 @media(max-width:600px){.branch-page{gap:17px}.branch-page-header{align-items:flex-start;flex-direction:column}.branch-page-header .button{width:100%}.branch-overview{grid-template-columns:1fr;gap:9px}.branch-stat-card{min-height:70px;padding:12px 14px}.branch-create-form{grid-template-columns:1fr}.branch-create-form .button{grid-column:auto;width:100%}.branch-member-list{grid-template-columns:1fr}.branch-card-footer{align-items:flex-start;flex-direction:column}.branch-toggle-form,.branch-toggle-form .button{width:100%}.branch-edit-form{width:min(100%,calc(100vw - 64px));grid-template-columns:1fr}.branch-edit-form .button{grid-column:auto;width:100%}}
+
+
+/* Menus expansíveis para organizar permissões por módulo. */
+.role-permission-groups{display:grid;gap:9px}
+.permission-module-menu{overflow:hidden;border:1px solid var(--border);border-radius:11px;background:var(--surface-2)}
+.permission-module-menu>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:53px;padding:11px 14px;cursor:pointer;list-style:none;user-select:none}
+.permission-module-menu>summary::-webkit-details-marker{display:none}
+.permission-menu-leading,.permission-menu-meta{display:flex;align-items:center;gap:10px;min-width:0}
+.permission-menu-leading strong{font-size:12px}
+.permission-menu-hamburger{display:grid;place-items:center;width:29px;height:29px;flex:0 0 29px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--orange-light);font-size:14px}
+.permission-menu-meta{color:var(--muted);font-size:10px;white-space:nowrap}
+.permission-menu-chevron{display:inline-block;margin-left:3px;color:var(--orange-light);font-size:17px;transition:transform .16s}
+.permission-module-menu[open]>summary{border-bottom:1px solid var(--border);background:rgba(233,101,50,.045)}
+.permission-module-menu[open] .permission-menu-chevron{transform:rotate(180deg)}
+.permission-module-menu>summary:hover{background:rgba(255,255,255,.035)}
+.permission-module-content{padding:0 12px 8px}
+.permission-module-content .role-permission-table{min-width:0;width:100%}
+.permission-module-content .role-permission-table th:first-child{width:auto}
+.permission-module-content .role-permission-table th:last-child{width:150px}
+.permission-module-content .role-permission-table td{padding-top:11px;padding-bottom:11px}
+@media(max-width:600px){.permission-module-menu>summary{padding:10px}.permission-menu-leading strong{font-size:11px}.permission-module-content{padding:0 8px 6px}.permission-module-content .role-permission-table th:last-child{width:105px}}
