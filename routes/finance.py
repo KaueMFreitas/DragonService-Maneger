@@ -192,7 +192,7 @@ def index():
     }
     if has_permission("finance.view_all"):
         seller_options = User.query.filter(
-            User.id.in_(available_seller_ids), User.role == "vendedor", User.active.is_(True)
+            User.id.in_(available_seller_ids)
         ).order_by(User.full_name, User.username).all() if available_seller_ids else []
         allowed_seller_ids = {seller.id for seller in seller_options}
         selected_seller_id = request.args.get("seller_id", type=int)
