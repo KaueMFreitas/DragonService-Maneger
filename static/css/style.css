@@ -1756,3 +1756,32 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 @media (max-width: 460px) {
   .payment-entry-row { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+/* Bloco 5 — aprovação de descontos e crédito excedente. */
+.discount-management-panel { scroll-margin-top: 18px; }
+.discount-management-panel .section-heading { margin-bottom: 12px; }
+.discount-request-form {
+  display: grid;
+  grid-template-columns: minmax(150px, .7fr) minmax(220px, 1.3fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+.discount-request-form .field { min-width: 0; margin: 0; }
+.discount-pending-notice {
+  padding: 14px;
+  border: 1px solid rgba(217, 119, 6, .38);
+  border-radius: 10px;
+  background: rgba(217, 119, 6, .08);
+}
+.discount-pending-notice > p { margin: 6px 0 12px; color: var(--muted); }
+.discount-decision-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.discount-decision-actions form { min-width: 0; }
+@media (max-width: 760px) {
+  .discount-request-form { grid-template-columns: 1fr; }
+  .discount-decision-actions { grid-template-columns: 1fr; }
+}
