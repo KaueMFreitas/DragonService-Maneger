@@ -11,7 +11,7 @@ from flask import (
 from flask_login import login_required, current_user
 from sqlalchemy import and_, or_, func
 
-from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, Customer, Vehicle, Service, User, OperationalNotification
+from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, Customer, Vehicle, Service, User, OperationalNotification, Branch
 from services.financials import sale_amounts, refresh_sale_financial_state, start_new_payment_cycle
 from utils import money, admin_required
 from services.settings import get_setting
@@ -298,7 +298,18 @@ def _save_order_from_form(order=None, commit=True):
     delivery_date = parse_date(request.form.get("delivery_date"))
     lines, subtotal, discounts_total, global_discount, total, used_ids = _read_order_lines(request.form, order)
     if order is None:
-        order = Sale(customer_id=customer.id, vehicle_id=vehicle.id, seller_id=current_user.id, responsible_id=current_user.id, status="open")
+        branch = current_user.primary_branch
+        if not branch or not branch.is_active:
+            active_branches = Branch.query.filter_by(is_active=True).order_by(Branch.id).all()
+            branch = active_branches[0] if len(active_branches) == 1 else None
+        if not branch:
+            raise ValueError("Não foi possível identificar a filial deste pedido. Verifique a filial principal do funcionário.")
+        order = Sale(
+            customer_id=customer.id, vehicle_id=vehicle.id,
+            seller_id=current_user.id, responsible_id=current_user.id,
+            origin_branch_id=branch.id, responsible_branch_id=branch.id,
+            status="open"
+        )
         db.session.add(order)
     else:
         # Linhas retiradas do formulário também são removidas do pedido.

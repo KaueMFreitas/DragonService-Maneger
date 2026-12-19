@@ -6,7 +6,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import current_user
 from sqlalchemy.exc import IntegrityError
 
-from models import db, User, Service, Sale
+from models import db, User, Service, Sale, Branch
 from utils import admin_required, money
 from services.settings import get_setting, set_setting
 from services.excel_exporter import export_sales_xlsx
@@ -43,9 +43,14 @@ def users():
             elif cpf and User.query.filter_by(cpf=cpf).first():
                 flash("Esse CPF já está vinculado a outro usuário.", "danger")
             else:
+                santos = Branch.query.filter_by(code="SANTOS", is_active=True).first()
+                if role == "vendedor" and not santos:
+                    flash("A filial principal Santos não está cadastrada. Não foi possível criar o funcionário.", "danger")
+                    return redirect(url_for("admin.users"))
                 user = User(
                     username=username, full_name=full_name, phone=phone,
-                    email=email, cpf=cpf, role=role, must_change_password=True
+                    email=email, cpf=cpf, role=role, must_change_password=True,
+                    primary_branch_id=santos.id if role == "vendedor" else None
                 )
                 # Senha inicial definida no requisito atual; troca obrigatória no primeiro acesso.
                 user.set_password("123456")
@@ -66,6 +71,11 @@ def users():
                 flash("Você não pode retirar seu próprio acesso administrativo.", "danger")
             else:
                 target.role = role
+                if role in ("admin", "gerencia"):
+                    target.primary_branch_id = None
+                elif target.primary_branch_id is None:
+                    santos = Branch.query.filter_by(code="SANTOS", is_active=True).first()
+                    target.primary_branch_id = santos.id if santos else None
                 db.session.commit()
                 flash("Permissão atualizada.", "success")
 
@@ -131,6 +141,11 @@ def edit_user(user_id):
             target.email = email
             target.cpf = cpf
             target.role = role
+            if role in ("admin", "gerencia"):
+                target.primary_branch_id = None
+            elif target.primary_branch_id is None:
+                santos = Branch.query.filter_by(code="SANTOS", is_active=True).first()
+                target.primary_branch_id = santos.id if santos else None
             target.active = request.form.get("active") == "on" and not target.is_operational
             if target.id == current_user.id:
                 target.active = True

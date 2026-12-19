@@ -10,6 +10,12 @@ class Sale(db.Model):
     seller_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
     # Responsável atual pode mudar sem alterar a autoria financeira/comissão original.
     responsible_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True, index=True)
+    origin_branch_id = db.Column(
+        db.Integer, db.ForeignKey("branch.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
+    responsible_branch_id = db.Column(
+        db.Integer, db.ForeignKey("branch.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
     customer_type = db.Column(db.String(20), nullable=False, default="ETR")
     purchase_date = db.Column(db.Date, nullable=False, default=date.today)
     delivery_date = db.Column(db.Date, nullable=True)
@@ -45,6 +51,12 @@ class Sale(db.Model):
     vehicle = db.relationship("Vehicle", back_populates="sales")
     seller = db.relationship("User", back_populates="sales", foreign_keys=[seller_id])
     responsible = db.relationship("User", foreign_keys=[responsible_id])
+    origin_branch = db.relationship("Branch", foreign_keys=[origin_branch_id])
+    responsible_branch = db.relationship("Branch", foreign_keys=[responsible_branch_id])
+    branch_assignments = db.relationship(
+        "SaleBranchAssignment", back_populates="sale", cascade="all, delete-orphan",
+        order_by="SaleBranchAssignment.created_at.desc()"
+    )
     items = db.relationship(
         "SaleItem", back_populates="sale", cascade="all, delete-orphan",
         order_by="SaleItem.id"

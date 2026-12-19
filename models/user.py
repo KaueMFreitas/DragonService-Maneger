@@ -19,7 +19,16 @@ class User(UserMixin, db.Model):
     must_change_password = db.Column(db.Boolean, nullable=False, default=True)
     profile_photo = db.Column(db.String(255), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    primary_branch_id = db.Column(
+        db.Integer, db.ForeignKey("branch.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
+    primary_branch = db.relationship(
+        "Branch", back_populates="users", foreign_keys=[primary_branch_id]
+    )
+    branch_accesses = db.relationship(
+        "UserBranchAccess", back_populates="user", cascade="all, delete-orphan"
+    )
     sales = db.relationship("Sale", back_populates="seller", lazy=True, foreign_keys="Sale.seller_id")
 
     @property

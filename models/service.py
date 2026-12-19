@@ -10,6 +10,9 @@ class Service(db.Model):
     price = db.Column(db.Numeric(12, 2), nullable=False, default=0)
     active = db.Column(db.Boolean, nullable=False, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    branch_prices = db.relationship(
+        "BranchServicePrice", back_populates="service", cascade="all, delete-orphan"
+    )
 
 
 class AppSetting(db.Model):

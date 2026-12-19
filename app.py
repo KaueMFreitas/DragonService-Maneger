@@ -12,6 +12,7 @@ from sqlalchemy import and_, inspect, or_, text
 
 from extensions import db, login_manager, csrf
 from models import User, Sale, OperationalNotification
+from migrations.multi_branch import backup_multi_branch_database, apply_multi_branch_foundation
 from routes.auth import bp as auth_bp
 from routes.profile import bp as profile_bp
 from routes.dashboard import bp as dashboard_bp
@@ -737,6 +738,8 @@ def create_app():
         return "A imagem excede o limite de 3 MB.", 413
 
     with app.app_context():
+        # Snapshot anterior às alterações estruturais da fundação multi-filial.
+        backup_multi_branch_database()
         migrate_legacy_database()
         db.create_all()
         migrate_sale_responsible_schema()
@@ -745,6 +748,7 @@ def create_app():
         migrate_financial_ledger()
         migrate_payment_cycle_schema()
         migrate_commission_schema()
+        apply_multi_branch_foundation()
         ensure_pending_etr_commission_notifications()
         # Índice parcial: CPF é opcional, mas não pode ser repetido quando informado.
         with db.engine.begin() as connection:

@@ -5,6 +5,7 @@ as rotas possam importar db e os modelos a partir do pacote models.
 """
 
 from extensions import db
+from .branch import Branch, UserBranchAccess, BranchServicePrice, SaleBranchAssignment
 from .user import User
 from .customer import Customer, Vehicle
 from .service import Service, AppSetting
@@ -14,6 +15,10 @@ from .operational import OperationalJob, OperationalTask, OperationalEvent, Oper
 
 __all__ = [
     "db",
+    "Branch",
+    "UserBranchAccess",
+    "BranchServicePrice",
+    "SaleBranchAssignment",
     "User",
     "Customer",
     "Vehicle",
