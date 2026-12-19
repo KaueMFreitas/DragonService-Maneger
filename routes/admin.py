@@ -92,7 +92,7 @@ def users():
             elif cpf and User.query.filter_by(cpf=cpf).first():
                 flash("Esse CPF já está vinculado a outro usuário.", "danger")
             else:
-                santos = Branch.query.filter_by(code="SANTOS", is_active=True).first()
+                santos = Branch.query.filter_by(code="SANTOS", is_active=True).first() or Branch.query.filter_by(is_active=True).order_by(Branch.id).first()
                 if role not in ("admin", "gerencia") and not santos:
                     flash("A filial principal Santos não está cadastrada. Não foi possível criar o funcionário.", "danger")
                     return redirect(url_for("admin.users"))
@@ -317,6 +317,7 @@ def user_branches(user_id):
         active = {item.id: item for item in Branch.query.filter_by(is_active=True).all()}
         if target.role in ("admin", "gerencia"):
             primary_id = None
+            selected.clear()
         elif primary_id not in active:
             flash("Selecione uma filial principal ativa para este colaborador.", "danger")
             return redirect(url_for("admin.user_branches", user_id=target.id))
@@ -339,13 +340,12 @@ def user_branches(user_id):
 
         existing = {row.branch_id: row for row in UserBranchAccess.query.filter_by(user_id=target.id).all()}
         for branch_id, row in existing.items():
-            if branch_id not in selected:
-                if row.branch and row.branch.is_active:
-                    db.session.add(UserBranchAccessHistory(
-                        user_id=target.id, branch_id=branch_id, action="access_removed",
-                        details=f"Acesso adicional removido da filial {row.branch.name}.",
-                        changed_by_id=current_user.id,
-                    ))
+            if branch_id not in selected and row.branch and row.branch.is_active:
+                db.session.add(UserBranchAccessHistory(
+                    user_id=target.id, branch_id=branch_id, action="access_removed",
+                    details=f"Acesso adicional removido da filial {row.branch.name}.",
+                    changed_by_id=current_user.id,
+                ))
                 db.session.delete(row)
         for branch_id in sorted(selected):
             if branch_id not in existing:
