@@ -491,10 +491,17 @@ def index():
 @bp.route("/comissoes/baixar", methods=["POST"])
 @permission_required("commissions.settle")
 def mark_commissions_paid():
+    redirect_filters = {
+        key: request.form.get(key)
+        for key in ("period", "start_month", "start_year", "end_month", "end_year")
+        if request.form.get(key)
+    }
+    if request.form.get("branch_id"):
+        redirect_filters["branch_id"] = request.form.get("branch_id", type=int)
     employee_id = request.form.get("employee_id", type=int)
     if not employee_id:
         flash("Selecione um funcionário para quitar as comissões.", "warning")
-        return redirect(url_for("finance.index"))
+        return redirect(url_for("finance.index", **redirect_filters))
 
     selected_branch_id = request.form.get("branch_id", type=int)
     accessible_branch_ids = branch_ids_for_user()
@@ -511,14 +518,14 @@ def mark_commissions_paid():
     orders = orders_query.order_by(Sale.id).with_for_update().all()
     if not orders:
         flash("Este funcionário não possui comissões pendentes para quitar.", "warning")
-        return redirect(url_for("finance.index"))
+        return redirect(url_for("finance.index", **redirect_filters))
 
     order_ids = [order.id for order in orders]
     if CommissionPaymentItem.query.filter(
         CommissionPaymentItem.sale_id.in_(order_ids)
     ).first():
         flash("Foi encontrada uma comissão com quitação já registrada. Revise o histórico antes de continuar.", "danger")
-        return redirect(url_for("finance.index"))
+        return redirect(url_for("finance.index", **redirect_filters))
 
     total = sum((money(order.commission_amount) for order in orders), Decimal("0.00"))
     timestamp = datetime.utcnow()
@@ -553,7 +560,7 @@ def mark_commissions_paid():
         f"{len(orders)} comissão(ões), total de R$ {total:.2f}.",
         "success",
     )
-    return redirect(url_for("finance.index"))
+    return redirect(url_for("finance.index", **redirect_filters))
 
 
 @bp.route("/comissoes/etr/<int:sale_id>/baixar", methods=["POST"])
