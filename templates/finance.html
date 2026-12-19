@@ -6,60 +6,57 @@
      data-version="{{ finance_data_version }}">
 <p class="muted" id="dsm-finance-update-pending" hidden>Há movimentações novas. Conclua ou envie o formulário em edição para atualizar os dados financeiros.</p>
 <header class="page-header finance-header">
-  <p class="eyebrow">CONTROLE FINANCEIRO</p>
-  <h1>Financeiro</h1>
-  <p class="muted">Período operacional: {{ cycle_start|date_br }} a {{ cycle_end|date_br }}.</p>
-  <p class="muted">{{ 'Visão geral de vendas, recebimentos e comissões da equipe.' if current_user.is_admin else 'Resumo das suas vendas, recebimentos e comissões.' }}</p>
+  <p class="eyebrow">CONTROLE FINANCEIRO</p><h1>Financeiro</h1>
+  <p class="muted">Indicadores conforme a filial de origem das vendas e a filial responsável por cada movimentação financeira.</p>
 </header>
-
+<section class="panel finance-global-filters">
+  <div class="section-heading"><div><p class="eyebrow">FILTROS GERAIS</p><h2>Visão do Financeiro</h2><p class="muted">A filial e o período atualizam os indicadores, gráficos, comissões e detalhamentos desta página.</p></div></div>
+  <form method="GET" class="form-grid compact-form finance-global-filter-form">
+    <div class="field"><label for="finance-branch">Filial</label><select id="finance-branch" name="branch_id">
+      <option value="">Todas as filiais</option>
+      {% for branch in branch_options %}<option value="{{ branch.id }}" {% if selected_branch_id == branch.id %}selected{% endif %}>{{ branch.name }}</option>{% endfor %}
+    </select></div>
+    <div class="field"><label for="finance-period">Período</label><select id="finance-period" name="period">
+      <option value="6m" {% if period == '6m' %}selected{% endif %}>Últimos 6 meses</option><option value="1y" {% if period == '1y' %}selected{% endif %}>Últimos 12 meses</option><option value="custom" {% if period == 'custom' %}selected{% endif %}>Personalizado</option>
+    </select></div>
+    <div class="field"><label for="finance-start-month">De (mês)</label><select id="finance-start-month" name="start_month">
+      {% for n, name in [(1,'Janeiro'),(2,'Fevereiro'),(3,'Março'),(4,'Abril'),(5,'Maio'),(6,'Junho'),(7,'Julho'),(8,'Agosto'),(9,'Setembro'),(10,'Outubro'),(11,'Novembro'),(12,'Dezembro')] %}<option value="{{ n }}" {% if start_month == n %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select></div>
+    <div class="field"><label for="finance-start-year">De (ano)</label><input id="finance-start-year" type="number" name="start_year" min="2000" max="2100" value="{{ start_year }}"></div>
+    <div class="field"><label for="finance-end-month">Até (mês)</label><select id="finance-end-month" name="end_month">
+      {% for n, name in [(1,'Janeiro'),(2,'Fevereiro'),(3,'Março'),(4,'Abril'),(5,'Maio'),(6,'Junho'),(7,'Julho'),(8,'Agosto'),(9,'Setembro'),(10,'Outubro'),(11,'Novembro'),(12,'Dezembro')] %}<option value="{{ n }}" {% if end_month == n %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select></div>
+    <div class="field"><label for="finance-end-year">Até (ano)</label><input id="finance-end-year" type="number" name="end_year" min="2000" max="2100" value="{{ end_year }}"></div>
+    <div class="field"><label>&nbsp;</label><button class="button button-primary" type="submit">Aplicar filtros</button></div>
+  </form>
+</section>
 <section class="metric-grid finance-overview-grid">
-  <article class="metric-card"><span>Vendido no ciclo</span><strong>{{ sales_total_month|brl }}</strong><small>Pedidos confirmados no período</small></article>
-  <article class="metric-card"><span>Total vendido</span><strong>{{ total_sold|brl }}</strong><small>Histórico de pedidos vendidos</small></article>
-  <article class="metric-card"><span>Recebido no ciclo</span><strong>{{ received_month|brl }}</strong><small>Pagamentos menos estornos</small></article>
-  <article class="metric-card"><span>Recebido líquido total</span><strong>{{ total_paid|brl }}</strong><small>Histórico de recebimentos</small></article>
-  <article class="metric-card"><span>Estornado total</span><strong>{{ total_refunded|brl }}</strong><small>Devoluções registradas</small></article>
-  <article class="metric-card"><span>A receber</span><strong>{{ total_receivable|brl }}</strong><small>Vendas ainda pendentes</small></article>
+  <article class="metric-card"><span>Faturamento bruto</span><strong>{{ total_sold|brl }}</strong><small>{{ sold_count }} pedido(s) vendido(s) no período</small></article>
+  <article class="metric-card"><span>Total recebido</span><strong>{{ total_paid|brl }}</strong><small>Recebimentos menos estornos no período</small></article>
+  <article class="metric-card"><span>Total estornado</span><strong>{{ total_refunded|brl }}</strong><small>Estornos registrados no período</small></article>
+  <article class="metric-card"><span>Total a receber</span><strong>{{ total_receivable|brl }}</strong><small>Saldo atual dos pedidos vendidos no período</small></article>
+  <article class="metric-card"><span>Pedidos vendidos</span><strong>{{ sold_count }}</strong><small>Vendas confirmadas no período</small></article>
+  <article class="metric-card"><span>Ticket médio</span><strong>{{ average_ticket|brl }}</strong><small>Faturamento bruto ÷ pedidos vendidos</small></article>
 </section>
 {% include "_financial_chart.html" %}
+<section class="panel section-gap finance-section finance-payment-methods">
+  <div class="section-heading"><div><p class="eyebrow">RECEBIMENTOS</p><h2>Recebimentos por forma de pagamento</h2><p class="muted">Valores brutos recebidos no período, antes dos estornos.</p></div></div>
+  <div class="stack-list">{% for item in payment_method_rows %}<div class="list-row"><span class="list-main"><strong>{{ item.method }}</strong></span><strong class="row-value">{{ item.amount|brl }}</strong></div>{% else %}<p class="empty-note">Nenhum recebimento no período selecionado.</p>{% endfor %}</div>
+</section>
 
 <section class="panel section-gap finance-section finance-commissions">
   <div class="section-heading">
     <div><p class="eyebrow">COLABORADORES</p><h2>Resumo do colaborador</h2>
     <p class="muted">Competência considera quando a comissão foi adquirida. Data de pagamento considera quando a quitação foi registrada.</p></div>
   </div>
-  <form method="GET" class="form-grid compact-form commission-summary-filter-grid {% if current_user.is_admin %}has-branch-filter{% endif %}" id="commission-summary-filters">
+  <form method="GET" class="form-grid compact-form commission-summary-filter-grid" id="commission-summary-filters">
+    <input type="hidden" name="branch_id" value="{{ selected_branch_id or '' }}"><input type="hidden" name="period" value="{{ period }}">
+    <input type="hidden" name="start_month" value="{{ start_month }}"><input type="hidden" name="start_year" value="{{ start_year }}">
+    <input type="hidden" name="end_month" value="{{ end_month }}"><input type="hidden" name="end_year" value="{{ end_year }}">
     <input type="hidden" name="reset_history_page" value="1">
-    {% if current_user.is_admin %}
-    <div class="field"><label for="commission-branch">Filial</label>
-      <select id="commission-branch" name="commission_branch_id">
-        <option value="">Todas as filiais</option>
-        {% for branch in commission_branch_options %}<option value="{{ branch.id }}" {% if commission_branch_id == branch.id %}selected{% endif %}>{{ branch.name }}</option>{% endfor %}
-      </select>
-    </div>
-    <div class="field"><label for="commission-seller">Funcionário</label>
-      <select id="commission-seller" name="seller_id"><option value="">Todos os funcionários</option>
-      {% for seller in seller_options %}<option value="{{ seller.id }}" {% if selected_seller_id == seller.id %}selected{% endif %}>{{ seller.display_name }}</option>{% endfor %}
-      </select>
-    </div>
-    {% endif %}
-    <div class="field"><label for="period-mode">Período por</label>
-      <select id="period-mode" name="period_mode"><option value="competence" {% if period_mode == 'competence' %}selected{% endif %}>Competência</option><option value="payment" {% if period_mode == 'payment' %}selected{% endif %}>Data do pagamento</option></select>
-    </div>
-    <div class="field"><label for="commission-month">Mês</label>
-      <select id="commission-month" name="month">
-      {% for month_number, month_name in [(1,'Janeiro'),(2,'Fevereiro'),(3,'Março'),(4,'Abril'),(5,'Maio'),(6,'Junho'),(7,'Julho'),(8,'Agosto'),(9,'Setembro'),(10,'Outubro'),(11,'Novembro'),(12,'Dezembro')] %}
-        <option value="{{ month_number }}" {% if selected_month == month_number %}selected{% endif %}>{{ month_name }}</option>
-      {% endfor %}
-      </select>
-    </div>
-    <div class="field"><label for="commission-year">Ano</label>
-      <select id="commission-year" name="year">
-      {% for year_option in range(selected_year - 5, selected_year + 2) %}
-        <option value="{{ year_option }}" {% if selected_year == year_option %}selected{% endif %}>{{ year_option }}</option>
-      {% endfor %}
-      </select>
-    </div>
-    <div class="field"><label>&nbsp;</label><button class="button button-primary" type="submit">Aplicar filtros</button></div>
+    {% if current_user.is_admin %}<div class="field"><label for="commission-seller">Funcionário</label><select id="commission-seller" name="seller_id"><option value="">Todos os funcionários</option>{% for seller in seller_options %}<option value="{{ seller.id }}" {% if selected_seller_id == seller.id %}selected{% endif %}>{{ seller.display_name }}</option>{% endfor %}</select></div>{% endif %}
+    <div class="field"><label for="period-mode">Data considerada para comissão</label><select id="period-mode" name="period_mode"><option value="competence" {% if period_mode == 'competence' %}selected{% endif %}>Data de aquisição</option><option value="payment" {% if period_mode == 'payment' %}selected{% endif %}>Data do pagamento</option></select></div>
+    <div class="field"><label>&nbsp;</label><button class="button button-primary" type="submit">Aplicar refinamento</button></div>
   </form>
   <section class="metric-grid section-gap">
     <article class="metric-card"><span>Total de comissões adquiridas</span><strong>{{ commission_acquired|brl }}</strong></article>
@@ -79,13 +76,13 @@
   <nav class="finance-pagination" aria-label="Paginação do resumo de comissões">
     <span class="finance-pagination-info">Página {{ commission_page }} de {{ commission_pages }} · {{ commission_count }} comissões</span>
     <div class="finance-pagination-controls">
-      {% if commission_page > 1 %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', commission_page=commission_page-1, commission_branch_id=commission_branch_id, seller_id=selected_seller_id, period_mode=period_mode, month=selected_month, year=selected_year) }}">Anterior</a>{% else %}<span class="button button-secondary button-small is-disabled">Anterior</span>{% endif %}
+      {% if commission_page > 1 %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', commission_page=commission_page-1, branch_id=selected_branch_id, period=period, start_month=start_month, start_year=start_year, end_month=end_month, end_year=end_year, seller_id=selected_seller_id, period_mode=period_mode) }}">Anterior</a>{% else %}<span class="button button-secondary button-small is-disabled">Anterior</span>{% endif %}
       {% for page_number in range(1, commission_pages + 1) %}
         {% if page_number == 1 or page_number == commission_pages or (page_number >= commission_page - 2 and page_number <= commission_page + 2) %}
-        <a class="finance-page-number {% if page_number == commission_page %}is-current{% endif %}" href="{{ url_for('finance.index', commission_page=page_number, commission_branch_id=commission_branch_id, seller_id=selected_seller_id, period_mode=period_mode, month=selected_month, year=selected_year) }}">{{ page_number }}</a>
+        <a class="finance-page-number {% if page_number == commission_page %}is-current{% endif %}" href="{{ url_for('finance.index', commission_page=page_number, branch_id=selected_branch_id, period=period, start_month=start_month, start_year=start_year, end_month=end_month, end_year=end_year, seller_id=selected_seller_id, period_mode=period_mode) }}">{{ page_number }}</a>
         {% elif page_number == commission_page - 3 or page_number == commission_page + 3 %}<span class="finance-page-ellipsis">…</span>{% endif %}
       {% endfor %}
-      {% if commission_page < commission_pages %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', commission_page=commission_page+1, commission_branch_id=commission_branch_id, seller_id=selected_seller_id, period_mode=period_mode, month=selected_month, year=selected_year) }}">Próxima</a>{% else %}<span class="button button-secondary button-small is-disabled">Próxima</span>{% endif %}
+      {% if commission_page < commission_pages %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', commission_page=commission_page+1, branch_id=selected_branch_id, period=period, start_month=start_month, start_year=start_year, end_month=end_month, end_year=end_year, seller_id=selected_seller_id, period_mode=period_mode) }}">Próxima</a>{% else %}<span class="button button-secondary button-small is-disabled">Próxima</span>{% endif %}
     </div>
   </nav>
   {% endif %}
@@ -172,8 +169,12 @@
     <input type="hidden" name="reset_history_page" value="1">
     <input type="hidden" name="seller_id" value="{{ selected_seller_id or '' }}">
     <input type="hidden" name="period_mode" value="{{ period_mode }}">
-    <input type="hidden" name="month" value="{{ selected_month }}">
-    <input type="hidden" name="year" value="{{ selected_year }}">
+    <input type="hidden" name="branch_id" value="{{ selected_branch_id or '' }}">
+    <input type="hidden" name="period" value="{{ period }}">
+    <input type="hidden" name="start_month" value="{{ start_month }}">
+    <input type="hidden" name="start_year" value="{{ start_year }}">
+    <input type="hidden" name="end_month" value="{{ end_month }}">
+    <input type="hidden" name="end_year" value="{{ end_year }}">
     <div class="field"><label for="history-branch">Filial de origem da comissão</label><select id="history-branch" name="history_branch_id">
       <option value="">Todas as filiais</option>
       {% for branch in history_branch_options %}
@@ -259,13 +260,13 @@
     <nav class="finance-pagination" aria-label="Paginação de pedidos vendidos">
       <span class="finance-pagination-info">Página {{ sales_page }} de {{ sales_pages }} · {{ sales_count }} pedidos</span>
       <div class="finance-pagination-controls">
-        {% if sales_page > 1 %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', sales_page=sales_page-1, seller_id=request.args.get('seller_id'), period_mode=period_mode, month=selected_month, year=selected_year) }}">Anterior</a>{% else %}<span class="button button-secondary button-small is-disabled">Anterior</span>{% endif %}
+        {% if sales_page > 1 %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', sales_page=sales_page-1, branch_id=selected_branch_id, period=period, start_month=start_month, start_year=start_year, end_month=end_month, end_year=end_year, seller_id=selected_seller_id, period_mode=period_mode) }}">Anterior</a>{% else %}<span class="button button-secondary button-small is-disabled">Anterior</span>{% endif %}
         {% for page_number in range(1, sales_pages + 1) %}
           {% if page_number == 1 or page_number == sales_pages or (page_number >= sales_page - 2 and page_number <= sales_page + 2) %}
-            <a class="finance-page-number {% if page_number == sales_page %}is-current{% endif %}" href="{{ url_for('finance.index', sales_page=page_number, seller_id=request.args.get('seller_id'), period_mode=period_mode, month=selected_month, year=selected_year) }}">{{ page_number }}</a>
+            <a class="finance-page-number {% if page_number == sales_page %}is-current{% endif %}" href="{{ url_for('finance.index', sales_page=page_number, branch_id=selected_branch_id, period=period, start_month=start_month, start_year=start_year, end_month=end_month, end_year=end_year, seller_id=selected_seller_id, period_mode=period_mode) }}">{{ page_number }}</a>
           {% elif page_number == sales_page - 3 or page_number == sales_page + 3 %}<span class="finance-page-ellipsis">…</span>{% endif %}
         {% endfor %}
-        {% if sales_page < sales_pages %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', sales_page=sales_page+1, seller_id=request.args.get('seller_id'), period_mode=period_mode, month=selected_month, year=selected_year) }}">Próxima</a>{% else %}<span class="button button-secondary button-small is-disabled">Próxima</span>{% endif %}
+        {% if sales_page < sales_pages %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', sales_page=sales_page+1, branch_id=selected_branch_id, period=period, start_month=start_month, start_year=start_year, end_month=end_month, end_year=end_year, seller_id=selected_seller_id, period_mode=period_mode) }}">Próxima</a>{% else %}<span class="button button-secondary button-small is-disabled">Próxima</span>{% endif %}
       </div>
     </nav>
     {% endif %}
