@@ -8,11 +8,12 @@
     <div class="field"><label for="customer-search-name">Nome</label><input id="customer-search-name" type="search" name="name" value="{{ search_name }}" placeholder="Nome do cliente"></div>
     <div class="field"><label for="customer-search-phone">Telefone</label><input id="customer-search-phone" type="search" name="phone" value="{{ search_phone }}" placeholder="Telefone"></div>
     <div class="field"><label for="customer-search-document">Documentos</label><input id="customer-search-document" type="search" name="document" value="{{ search_document }}" placeholder="CPF ou CNPJ"></div>
+    <div class="field"><label for="customer-search-branch">Filial</label><select id="customer-search-branch" name="branch"><option value="">Todas as filiais permitidas</option>{% for branch in branches %}<option value="{{ branch.id }}" {% if search_branch == branch.id|string %}selected{% endif %}>{{ branch.name }}</option>{% endfor %}</select></div>
     <div class="customer-search-actions"><button class="button button-secondary" type="submit">Procurar</button>{% if has_search %}<a class="button button-quiet" href="{{ url_for('customers.list_customers') }}">Limpar</a>{% endif %}</div>
   </form>
-  <div class="table-wrap"><table class="data-table"><thead><tr><th>ID</th><th>Cliente</th><th>Telefone</th><th>Documento</th><th>Veículos</th><th>Cadastro</th><th></th></tr></thead><tbody>
-  {% for customer in customers %}<tr><td>#{{ customer.id }}</td><td><strong>{{ customer.full_name }}</strong><small class="table-sub">{{ customer.email or 'Sem e-mail' }}</small></td><td>{{ customer.phone }}</td><td>{{ customer.document if customer.document and not customer.document.startswith('SEM-DOC-') else '—' }}</td><td>{{ customer.vehicles|length }}</td><td>{{ customer.created_at|date_br }}</td><td><a class="table-action" href="{{ url_for('customers.detail', customer_id=customer.id) }}">Abrir</a></td></tr>
-  {% else %}<tr><td colspan="7" class="empty-cell">Nenhum cliente encontrado.</td></tr>{% endfor %}
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>ID</th><th>Cliente</th><th>Filial(is)</th><th>Telefone</th><th>Documento</th><th>Veículos</th><th>Cadastro</th><th></th></tr></thead><tbody>
+  {% for customer in customers %}<tr><td>#{{ customer.id }}</td><td><strong>{{ customer.full_name }}</strong><small class="table-sub">{{ customer.email or 'Sem e-mail' }}</small></td><td>{{ customer_branches.get(customer.id, '—') }}</td><td>{{ customer.phone }}</td><td>{{ customer.document if customer.document and not customer.document.startswith('SEM-DOC-') else '—' }}</td><td>{{ customer.vehicles|length }}</td><td>{{ customer.created_at|date_br }}</td><td><a class="table-action" href="{{ url_for('customers.detail', customer_id=customer.id) }}">Abrir</a></td></tr>
+  {% else %}<tr><td colspan="8" class="empty-cell">Nenhum cliente encontrado.</td></tr>{% endfor %}
   </tbody></table></div>
   <p class="table-footnote">{{ customers|length }} cadastro(s) encontrado(s).</p>
 </section>
