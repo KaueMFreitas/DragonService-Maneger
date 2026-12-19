@@ -4,10 +4,10 @@ from zoneinfo import ZoneInfo
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort
 from flask_login import login_required, current_user
-from sqlalchemy import func, or_
+from sqlalchemy import func
 
 from models import (
-    db, Sale, SalePayment, SaleRefund, SaleItem, User, UserBranchAccess, Branch,
+    db, Sale, SalePayment, SaleRefund, SaleItem, User, Branch,
     CommissionPayment, CommissionPaymentItem, OperationalNotification,
 )
 from services.financials import sale_amounts, build_monthly_chart_data
@@ -270,22 +270,21 @@ def index():
     history_pages = 1
     etr_notifications = []
     if has_permission("commissions.view_team"):
-        seller_query = User.query.filter(
-            User.role == "vendedor", User.active.is_(True)
-        )
+        branch_seller_query = branch_origin_scope_query(Sale.query.filter(
+            Sale.status.in_(("sold", "cancelled")),
+            Sale.commission_amount > 0,
+        ))
         if commission_branch_id:
-            seller_query = seller_query.filter(or_(
-                User.primary_branch_id == commission_branch_id,
-                User.branch_accesses.any(UserBranchAccess.branch_id == commission_branch_id),
-            ))
-        elif accessible_branch_ids is not None:
-            if accessible_branch_ids:
-                seller_query = seller_query.filter(or_(
-                    User.primary_branch_id.in_(accessible_branch_ids),
-                    User.branch_accesses.any(UserBranchAccess.branch_id.in_(accessible_branch_ids)),
-                ))
-            else:
-                seller_query = seller_query.filter(User.id == -1)
+            branch_seller_query = branch_seller_query.filter(Sale.origin_branch_id == commission_branch_id)
+        branch_seller_ids = {
+            seller_id for (seller_id,) in branch_seller_query.with_entities(Sale.seller_id).distinct().all()
+            if seller_id
+        }
+        seller_query = User.query.filter(
+            User.role == "vendedor",
+            User.active.is_(True),
+            User.id.in_(branch_seller_ids),
+        )
         seller_options = seller_query.order_by(User.full_name, User.username).all()
         allowed_seller_ids = {seller.id for seller in seller_options}
         if selected_seller_id and selected_seller_id not in allowed_seller_ids:
