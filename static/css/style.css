@@ -1785,3 +1785,12 @@ h2 { font-size: 18px; margin-bottom: 14px; }
   .discount-request-form { grid-template-columns: 1fr; }
   .discount-decision-actions { grid-template-columns: 1fr; }
 }
+
+
+/* Lista completa de pedidos previstos para entrega no painel. */
+.delivery-list-footer { display:flex; justify-content:center; margin-top:16px; }
+.delivery-dialog { max-height:min(82vh, 760px); }
+.delivery-dialog .reopen-reason-dialog-header { margin-bottom:12px; }
+.delivery-dialog .reopen-reason-dialog-header .muted { margin:6px 0 0; font-size:12px; }
+.delivery-dialog-list { max-height:58vh; overflow-y:auto; border-top:1px solid var(--border); }
+.delivery-dialog-list .list-row { padding:12px 4px; }
