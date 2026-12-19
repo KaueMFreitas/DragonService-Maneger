@@ -115,7 +115,15 @@ def list_customers():
         else:
             query = query.filter(Customer.document.ilike(f"%{search_document}%"))
 
-    customers = query.order_by(Customer.full_name.asc()).all()
+    page = max(request.args.get("page", 1, type=int) or 1, 1)
+    pagination = query.order_by(Customer.full_name.asc(), Customer.id.asc()).paginate(
+        page=page, per_page=15, error_out=False
+    )
+    if pagination.pages and page > pagination.pages:
+        pagination = query.order_by(Customer.full_name.asc(), Customer.id.asc()).paginate(
+            page=pagination.pages, per_page=15, error_out=False
+        )
+    customers = pagination.items
     customer_ids = [customer.id for customer in customers]
     sales_by_customer = {}
     if customer_ids:
@@ -138,6 +146,7 @@ def list_customers():
         search_document=search_document,
         search_branch=search_branch, branches=branches,
         customer_branches=customer_branches,
+        pagination=pagination,
         has_search=has_search,
     )
 
