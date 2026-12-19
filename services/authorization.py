@@ -65,6 +65,17 @@ def branch_scope_query(query, user=None):
     )
 
 
+def branch_movement_scope_query(query, movement_model, user=None):
+    """Filtra recebimentos/estornos pela filial imutável do lançamento financeiro."""
+    user = user or current_user
+    branch_ids = branch_ids_for_user(user)
+    if branch_ids is None:
+        return query
+    if not branch_ids:
+        return query.filter(movement_model.id == -1)
+    return query.filter(movement_model.branch_id.in_(branch_ids))
+
+
 def can_access_branch(branch_id, user=None):
     if not branch_id:
         return False
