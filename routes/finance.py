@@ -70,8 +70,8 @@ def _finance_data_version():
         SalePayment.query.join(Sale).filter(SalePayment.status != "cancelled"), SalePayment
     )
     refunds_query = branch_movement_scope_query(SaleRefund.query.join(Sale), SaleRefund)
-    commission_items_query = branch_origin_scope_query(
-        CommissionPaymentItem.query.join(Sale)
+    commission_items_query = branch_movement_scope_query(
+        CommissionPaymentItem.query.join(Sale), CommissionPaymentItem
     )
     if not has_permission("finance.view_all"):
         sales_query = sales_query.filter(Sale.seller_id == current_user.id)
@@ -269,7 +269,7 @@ def index():
             pending_by_employee.values(),
             key=lambda item: (item["seller"].full_name or item["seller"].username or "").lower()
         )
-        history_query = branch_origin_scope_query(
+        history_query = branch_movement_scope_query(
             CommissionPayment.query.join(CommissionPaymentItem).join(Sale).filter(
                 CommissionPayment.paid_at >= _local_day_start_utc(history_date_from),
                 CommissionPayment.paid_at < _local_day_start_utc(history_date_until),
