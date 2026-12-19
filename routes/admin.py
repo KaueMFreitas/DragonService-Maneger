@@ -6,7 +6,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import current_user
 from sqlalchemy.exc import IntegrityError
 
-from models import db, User, Service, Sale, Branch
+from models import db, User, Service, Sale, Branch, BranchServicePrice
 from utils import admin_required, money
 from services.settings import get_setting, set_setting
 from services.excel_exporter import export_sales_xlsx
@@ -199,7 +199,15 @@ def settings():
                 price = money(request.form.get("price", "0"))
                 if not name or price < 0:
                     raise ValueError
-                db.session.add(Service(name=name, description=description, price=price))
+                service = Service(name=name, description=description, price=price)
+                db.session.add(service)
+                db.session.flush()
+                santos = Branch.query.filter_by(code="SANTOS", is_active=True).first()
+                if santos:
+                    db.session.add(BranchServicePrice(
+                        branch_id=santos.id, service_id=service.id,
+                        price=price, active=True
+                    ))
                 db.session.commit()
                 flash("Serviço cadastrado.", "success")
             except (ValueError, InvalidOperation, IntegrityError):
@@ -218,6 +226,20 @@ def settings():
                         raise ValueError
                     service.name, service.description, service.price = name, description, price
                     service.active = request.form.get("active") == "on"
+                    santos = Branch.query.filter_by(code="SANTOS", is_active=True).first()
+                    if santos:
+                        branch_price = BranchServicePrice.query.filter_by(
+                            branch_id=santos.id, service_id=service.id
+                        ).first()
+                        if branch_price is None:
+                            branch_price = BranchServicePrice(
+                                branch_id=santos.id, service_id=service.id,
+                                price=price, active=service.active
+                            )
+                            db.session.add(branch_price)
+                        else:
+                            branch_price.price = price
+                            branch_price.active = service.active
                     db.session.commit()
                     flash("Serviço atualizado. Pedidos antigos mantêm o histórico.", "success")
                 except (ValueError, InvalidOperation, IntegrityError):
