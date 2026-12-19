@@ -58,12 +58,23 @@ def _branch_transfer_approvers(branch_id):
     return recipients
 
 
+def _can_approve_discount(user, branch_id):
+    """Somente Gerência vinculada à filial ou Administrador global pode aprovar."""
+    if not user or not getattr(user, "active", False):
+        return False
+    role = getattr(getattr(user, "access_role", None), "slug", None) or getattr(user, "role", None)
+    return (
+        role in ("admin", "gerencia")
+        and has_permission("sales.discount.approve", user)
+        and _user_linked_to_branch(user, branch_id)
+    )
+
+
 def _discount_approvers(branch_id):
-    """Colaboradores com permissão de aprovação e vínculo explícito à filial."""
+    """Lista Gerência da filial e Administradores globais aptos a aprovar."""
     return [
         user for user in User.query.filter_by(active=True).all()
-        if has_permission("sales.discount.approve", user)
-        and _user_linked_to_branch(user, branch_id)
+        if _can_approve_discount(user, branch_id)
     ]
 
 
@@ -945,9 +956,8 @@ def detail(sale_id):
         discount_history=order.discount_entries,
         pending_discount=next((entry for entry in order.discount_entries if entry.status == "pending"), None),
         can_apply_discount=can_manage_order(order) and has_permission("sales.discount.apply"),
-        can_review_discount=(
-            has_permission("sales.discount.approve")
-            and _user_linked_to_branch(current_user, order.responsible_branch_id or order.origin_branch_id)
+        can_review_discount=_can_approve_discount(
+            current_user, order.responsible_branch_id or order.origin_branch_id
         ),
     )
 
@@ -1605,8 +1615,7 @@ def decide_sale_discount(discount_id):
     discount = db.get_or_404(SaleDiscount, discount_id)
     order = discount.sale
     if (
-        not has_permission("sales.discount.approve")
-        or not _user_linked_to_branch(current_user, discount.branch_id)
+        not _can_approve_discount(current_user, discount.branch_id)
         or not user_can_access_sale(order)
     ):
         abort(403)
