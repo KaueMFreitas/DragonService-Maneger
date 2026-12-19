@@ -45,7 +45,7 @@
                 {% else %}<span class="avatar-placeholder">{{ current_user.username[:1]|upper }}</span>{% endif %}
                 <span class="profile-mini-details">
                     <strong title="{{ current_user.display_name }}">{{ current_user.display_name }}</strong>
-                    <small><span class="profile-mini-label">Filial:</span> {{ current_user.primary_branch.name if current_user.primary_branch else 'Não definida' }}</small>
+                    <small><span class="profile-mini-label">Filial:</span> {{ 'ADM' if has_permission('branches.view_all') else (current_user.primary_branch.name if current_user.primary_branch else 'Não definida') }}</small>
                     <small><span class="profile-mini-label">Cargo:</span> {{ current_user.access_role.name if current_user.access_role else current_user.role }}</small>
                 </span>
             </a>
