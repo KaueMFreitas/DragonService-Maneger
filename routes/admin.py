@@ -507,10 +507,20 @@ def services():
     branches = Branch.query.order_by(Branch.name).all()
     if not has_permission("branches.view_all"):
         branches = [branch for branch in branches if can_access_branch(branch.id)]
+    search_id = request.args.get("id", "").strip()
+    search_name = request.args.get("name", "").strip()
     page = request.args.get("page", 1, type=int) or 1
+    if request.args.get("reset_page") == "1" or search_id or search_name:
+        page = 1
     services_query = Service.query
     if not can_manage:
         services_query = services_query.filter(Service.active.is_(True))
+    if search_id:
+        services_query = services_query.filter(
+            Service.id == (int(search_id) if search_id.isdigit() else -1)
+        )
+    if search_name:
+        services_query = services_query.filter(Service.name.ilike(f"%{search_name}%"))
     # Serviços ativos primeiro; dentro de cada grupo, mantém a ordem crescente do ID.
     services_pagination = services_query.order_by(
         Service.active.desc(), Service.id.asc()
@@ -531,7 +541,7 @@ def services():
     return render_template(
         "services.html", services=services_list, pagination=services_pagination,
         branches=branches, branch_prices=branch_prices, history=history,
-        can_manage=can_manage,
+        can_manage=can_manage, search_id=search_id, search_name=search_name,
     )
 
 
