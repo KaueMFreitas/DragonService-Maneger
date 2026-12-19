@@ -6,6 +6,28 @@
 (function () {
   "use strict";
 
+  // Modal da lista completa de entregas no painel.
+  document.querySelectorAll("[data-open-dialog]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const dialog = document.getElementById(button.dataset.openDialog);
+      if (dialog && typeof dialog.showModal === "function" && !dialog.open) {
+        dialog.showModal();
+      }
+    });
+  });
+  document.querySelectorAll("[data-close-dialog]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const dialog = button.closest("dialog");
+      if (dialog && dialog.open) dialog.close();
+    });
+  });
+  document.querySelectorAll("dialog").forEach(function (dialog) {
+    dialog.addEventListener("click", function (event) {
+      if (event.target === dialog) dialog.close();
+    });
+  });
+
+
   const customerSearch = document.getElementById("customer-search");
   const customerId = document.getElementById("customer-id");
   const customerResults = document.getElementById("customer-results");
