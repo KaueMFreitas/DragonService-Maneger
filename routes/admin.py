@@ -57,6 +57,7 @@ def users():
                 user.set_password("123456")
                 db.session.add(user)
                 try:
+                    db.session.flush()
                     db.session.add(PermissionAuditLog(
                         actor_id=current_user.id, target_user_id=user.id,
                         action="user.create", subject=user.username,
@@ -90,8 +91,12 @@ def users():
                 elif target.primary_branch_id is None:
                     santos = Branch.query.filter_by(code="SANTOS", is_active=True).first()
                     target.primary_branch_id = santos.id if santos else None
-                db.session.commit()
-                flash("Permissão atualizada.", "success")
+                try:
+                    db.session.commit()
+                    flash("Permissão atualizada.", "success")
+                except Exception as error:
+                    db.session.rollback()
+                    flash(str(error), "danger")
 
         elif action == "toggle_active":
             target = db.session.get(User, request.form.get("user_id", type=int))
