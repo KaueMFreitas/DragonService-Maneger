@@ -150,7 +150,7 @@
 </div>
 {% endif %}
 
-{% if sale.status == 'sold' %}
+{% if sale.status == 'sold' and (can_apply_discount or pending_discount or financial.credit_remaining > 0) %}
 <section id="discount-management-panel" class="panel section-gap discount-management-panel">
   <div class="section-heading"><div><p class="eyebrow">AJUSTE FINANCEIRO</p><h2>Descontos</h2><p class="muted">O limite sem aprovação é o saldo devedor atual: {{ financial.balance|brl }}. Descontos acima desse valor dependem da Gerência/Administração vinculada à filial responsável.</p></div></div>
   {% if pending_discount %}
