@@ -625,7 +625,7 @@ def list_sales():
                 OperationalNotification.read_at.is_(None),
             ),
             and_(
-                OperationalNotification.kind == "responsibility_requested",
+                OperationalNotification.kind.in_(("responsibility_requested", "branch_transfer_requested")),
                 OperationalNotification.resolved_at.is_(None),
             ),
         ),
@@ -686,7 +686,8 @@ def notification_updates():
         or_(
             and_(
                 OperationalNotification.kind.in_((
-                    "reopen_approved", "reopen_requested", "responsibility_transferred"
+                    "reopen_approved", "reopen_requested", "responsibility_transferred",
+                    "branch_transfer_requested", "branch_transfer_approved", "branch_transfer_rejected"
                 )),
                 OperationalNotification.read_at.is_(None),
             ),
@@ -867,7 +868,14 @@ def detail(sale_id):
     approved_reopen = SaleReopenRequest.query.filter_by(sale_id=order.id, status="approved", applied_at=None).first()
     is_finalized = bool(order.status == "sold" and order.delivered and order.payment_confirmed)
     responsibility_requests = SaleResponsibilityRequest.query.filter_by(sale_id=order.id).order_by(SaleResponsibilityRequest.requested_at.desc()).all()
-    pending_responsibility = next((entry for entry in responsibility_requests if entry.status == "pending"), None)
+    pending_responsibility = next((
+        entry for entry in responsibility_requests
+        if entry.status == "pending" and not entry.destination_branch_id
+    ), None)
+    available_transfer_branches = [
+        branch for branch in Branch.query.filter_by(is_active=True).order_by(Branch.name).all()
+        if can_access_branch(branch.id)
+    ]
     return render_template(
         "sale_detail.html", sale=order, can_edit=can_manage_order(order),
         can_cancel=can_manage_order(order) and has_permission("sales.cancel"),
@@ -876,6 +884,12 @@ def detail(sale_id):
         pending_reopen=pending_reopen, approved_reopen=approved_reopen,
         sellers=sellers, responsibility_requests=responsibility_requests,
         pending_responsibility=pending_responsibility,
+        can_request_branch_transfer=has_permission("sales.branch_transfer.request"),
+        available_transfer_branches=available_transfer_branches,
+        pending_branch_transfer=next((
+            entry for entry in responsibility_requests
+            if entry.status == "pending" and entry.destination_branch_id
+        ), None),
         financial=sale_amounts(order), today=datetime.now(ZoneInfo("America/Sao_Paulo")).date(),
     )
 
