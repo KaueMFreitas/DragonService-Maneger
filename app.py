@@ -16,6 +16,7 @@ from services.authorization import has_permission
 from migrations.multi_branch import backup_multi_branch_database, apply_multi_branch_foundation
 from migrations.role_permissions import apply_role_permissions
 from migrations.service_catalog import backup_service_catalog_database, apply_service_catalog_migration
+from migrations.sales_workflow import apply_sales_workflow_migration
 from routes.auth import bp as auth_bp
 from routes.profile import bp as profile_bp
 from routes.dashboard import bp as dashboard_bp
@@ -764,6 +765,7 @@ def create_app():
         apply_multi_branch_foundation()
         apply_service_catalog_migration()
         apply_role_permissions()
+        apply_sales_workflow_migration()
         ensure_pending_etr_commission_notifications()
         # Índice parcial: CPF é opcional, mas não pode ser repetido quando informado.
         with db.engine.begin() as connection:
