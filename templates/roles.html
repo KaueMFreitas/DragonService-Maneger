@@ -55,7 +55,6 @@
               <label class="permission-toggle" aria-label="{{ permission.name }}">
                 <input type="checkbox" name="permission_ids" value="{{ permission.id }}" {% if permission.id in role_permission_ids[role.id] %}checked{% endif %} {% if role.slug == 'admin' %}disabled checked{% endif %}>
                 <span class="permission-toggle-track"></span>
-                <span class="permission-toggle-text">{{ 'Sim' if permission.id in role_permission_ids[role.id] else 'Não' }}</span>
               </label>
             </td>
           </tr>
