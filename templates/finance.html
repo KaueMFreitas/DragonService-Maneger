@@ -27,9 +27,15 @@
     <div><p class="eyebrow">COLABORADORES</p><h2>Resumo do colaborador</h2>
     <p class="muted">Competência considera quando a comissão foi adquirida. Data de pagamento considera quando a quitação foi registrada.</p></div>
   </div>
-  <form method="GET" class="form-grid compact-form">
+  <form method="GET" class="form-grid compact-form" id="commission-summary-filters">
     <input type="hidden" name="reset_history_page" value="1">
     {% if current_user.is_admin %}
+    <div class="field"><label for="commission-branch">Filial</label>
+      <select id="commission-branch" name="commission_branch_id">
+        <option value="">Todas as filiais</option>
+        {% for branch in commission_branch_options %}<option value="{{ branch.id }}" {% if commission_branch_id == branch.id %}selected{% endif %}>{{ branch.name }}</option>{% endfor %}
+      </select>
+    </div>
     <div class="field"><label for="commission-seller">Funcionário</label>
       <select id="commission-seller" name="seller_id"><option value="">Todos os funcionários</option>
       {% for seller in seller_options %}<option value="{{ seller.id }}" {% if selected_seller_id == seller.id %}selected{% endif %}>{{ seller.display_name }}</option>{% endfor %}
@@ -69,6 +75,20 @@
     {% else %}<tr><td colspan="6" class="empty-cell">Nenhuma comissão encontrada no período selecionado.</td></tr>{% endfor %}
     </tbody>
   </table></div>
+  {% if commission_pages > 1 %}
+  <nav class="finance-pagination" aria-label="Paginação do resumo de comissões">
+    <span class="finance-pagination-info">Página {{ commission_page }} de {{ commission_pages }} · {{ commission_count }} comissões</span>
+    <div class="finance-pagination-controls">
+      {% if commission_page > 1 %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', commission_page=commission_page-1, commission_branch_id=commission_branch_id, seller_id=selected_seller_id, period_mode=period_mode, month=selected_month, year=selected_year) }}">Anterior</a>{% else %}<span class="button button-secondary button-small is-disabled">Anterior</span>{% endif %}
+      {% for page_number in range(1, commission_pages + 1) %}
+        {% if page_number == 1 or page_number == commission_pages or (page_number >= commission_page - 2 and page_number <= commission_page + 2) %}
+        <a class="finance-page-number {% if page_number == commission_page %}is-current{% endif %}" href="{{ url_for('finance.index', commission_page=page_number, commission_branch_id=commission_branch_id, seller_id=selected_seller_id, period_mode=period_mode, month=selected_month, year=selected_year) }}">{{ page_number }}</a>
+        {% elif page_number == commission_page - 3 or page_number == commission_page + 3 %}<span class="finance-page-ellipsis">…</span>{% endif %}
+      {% endfor %}
+      {% if commission_page < commission_pages %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', commission_page=commission_page+1, commission_branch_id=commission_branch_id, seller_id=selected_seller_id, period_mode=period_mode, month=selected_month, year=selected_year) }}">Próxima</a>{% else %}<span class="button button-secondary button-small is-disabled">Próxima</span>{% endif %}
+    </div>
+  </nav>
+  {% endif %}
   {% if not current_user.is_admin %}
   <p class="field-help">Este resumo apresenta somente suas próprias comissões. Os detalhes de movimentações e pagamentos de outros funcionários não ficam disponíveis nesta conta.</p>
   {% endif %}
@@ -271,6 +291,18 @@ document.addEventListener("DOMContentLoaded", function () {
       if (event.target === dialog) dialog.close();
     });
   });
+  const summaryFilters = document.getElementById("commission-summary-filters");
+  if (summaryFilters) {
+    const branch = summaryFilters.querySelector("#commission-branch");
+    const seller = summaryFilters.querySelector("#commission-seller");
+    if (branch) branch.addEventListener("change", function () {
+      if (seller) seller.value = "";
+      summaryFilters.submit();
+    });
+    summaryFilters.querySelectorAll("select:not(#commission-branch)").forEach(select => {
+      select.addEventListener("change", () => summaryFilters.submit());
+    });
+  }
   const form = document.getElementById("commission-payment-form");
   if (!form) return;
   const choices = Array.from(form.querySelectorAll('input[name="employee_id"]'));
