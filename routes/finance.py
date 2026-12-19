@@ -229,6 +229,8 @@ def index():
         request.args.get("history_month"), request.args.get("history_year")
     )
     history_page = max(request.args.get("history_page", 1, type=int) or 1, 1)
+    if request.args.get("reset_history_page") == "1":
+        history_page = 1
     history_type = request.args.get("history_type", "all").lower()
     if history_type not in ("all", "etr"):
         history_type = "all"
