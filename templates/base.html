@@ -31,6 +31,7 @@
             {% if current_user.role == 'admin' %}
             <a href="{{ url_for('admin.settings') }}">Configurações</a>
             <a href="{{ url_for('admin.users') }}">Usuários</a>
+            <a href="{{ url_for('admin.branches') }}">Filiais</a>
             <a href="{{ url_for('admin.roles') }}">Cargos e permissões</a>
             {% endif %}
         </nav>

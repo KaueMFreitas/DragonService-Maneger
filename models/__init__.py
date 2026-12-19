@@ -5,7 +5,7 @@ as rotas possam importar db e os modelos a partir do pacote models.
 """
 
 from extensions import db
-from .branch import Branch, UserBranchAccess, BranchServicePrice, SaleBranchAssignment
+from .branch import Branch, UserBranchAccess, UserBranchAccessHistory, BranchServicePrice, SaleBranchAssignment
 from .user import User
 from .permissions import Role, Permission, RolePermission, UserPermissionOverride, PermissionAuditLog
 from .customer import Customer, Vehicle
@@ -18,6 +18,7 @@ __all__ = [
     "db",
     "Branch",
     "UserBranchAccess",
+    "UserBranchAccessHistory",
     "BranchServicePrice",
     "SaleBranchAssignment",
     "User",

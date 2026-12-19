@@ -41,6 +41,21 @@ class UserBranchAccess(db.Model):
     branch = db.relationship("Branch", back_populates="user_accesses")
 
 
+class UserBranchAccessHistory(db.Model):
+    """Histórico imutável das alterações de filial de um colaborador."""
+    __tablename__ = "user_branch_access_history"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True, index=True)
+    branch_id = db.Column(db.Integer, db.ForeignKey("branch.id", ondelete="SET NULL"), nullable=True, index=True)
+    action = db.Column(db.String(30), nullable=False, index=True)
+    details = db.Column(db.String(500), nullable=False)
+    changed_by_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    user = db.relationship("User", foreign_keys=[user_id])
+    branch = db.relationship("Branch", foreign_keys=[branch_id])
+    changed_by = db.relationship("User", foreign_keys=[changed_by_id])
+
+
 class BranchServicePrice(db.Model):
     """Preço e disponibilidade de um serviço em uma filial."""
     __tablename__ = "branch_service_price"

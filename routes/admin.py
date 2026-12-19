@@ -6,7 +6,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import current_user
 from sqlalchemy.exc import IntegrityError
 
-from models import db, User, Service, Sale, Branch, BranchServicePrice, Role, Permission, RolePermission, UserPermissionOverride, PermissionAuditLog
+from models import db, User, Service, Sale, Branch, UserBranchAccess, UserBranchAccessHistory, BranchServicePrice, Role, Permission, RolePermission, UserPermissionOverride, PermissionAuditLog
 from utils import admin_required, money
 from services.authorization import permission_required
 from services.settings import get_setting, set_setting
@@ -240,6 +240,141 @@ def edit_user(user_id):
     return render_template(
         "user_edit.html", user=target,
         roles=Role.query.filter_by(is_active=True).order_by(Role.is_system.desc(), Role.name).all(),
+    )
+
+
+
+@bp.route("/filiais", methods=["GET", "POST"])
+@admin_required
+def branches():
+    if request.method == "POST":
+        action = request.form.get("action")
+        if action == "create":
+            code = re.sub(r"[^A-Z0-9_-]", "", request.form.get("code", "").strip().upper())[:30]
+            name = request.form.get("name", "").strip()
+            if not code or not name:
+                flash("Informe o código e o nome da filial.", "danger")
+            elif Branch.query.filter_by(code=code).first():
+                flash("Já existe uma filial com esse código.", "danger")
+            else:
+                item = Branch(code=code, name=name, is_active=True)
+                db.session.add(item)
+                db.session.flush()
+                db.session.add(PermissionAuditLog(actor_id=current_user.id, action="branch.create", subject=item.name, after_value=f"code={item.code}"))
+                db.session.commit()
+                flash("Filial cadastrada com sucesso.", "success")
+        elif action == "update":
+            item = db.session.get(Branch, request.form.get("branch_id", type=int))
+            code = re.sub(r"[^A-Z0-9_-]", "", request.form.get("code", "").strip().upper())[:30]
+            name = request.form.get("name", "").strip()
+            duplicate = Branch.query.filter(Branch.code == code, Branch.id != (item.id if item else 0)).first() if code else None
+            if not item or not code or not name:
+                flash("Filial, código e nome são obrigatórios.", "danger")
+            elif duplicate:
+                flash("Já existe outra filial com esse código.", "danger")
+            else:
+                before = f"{item.code}|{item.name}"
+                item.code, item.name = code, name
+                db.session.add(PermissionAuditLog(actor_id=current_user.id, action="branch.update", subject=item.name, before_value=before, after_value=f"{item.code}|{item.name}"))
+                db.session.commit()
+                flash("Dados da filial atualizados.", "success")
+        elif action == "toggle":
+            item = db.session.get(Branch, request.form.get("branch_id", type=int))
+            if not item:
+                flash("Filial não encontrada.", "danger")
+            elif item.is_active and Branch.query.filter_by(is_active=True).count() <= 1:
+                flash("Não é possível desativar a última filial ativa.", "danger")
+            else:
+                item.is_active = not item.is_active
+                db.session.add(PermissionAuditLog(actor_id=current_user.id, action="branch.toggle", subject=item.name, after_value=str(item.is_active)))
+                db.session.commit()
+                flash("Situação da filial atualizada. Os registros históricos foram preservados.", "success")
+        return redirect(url_for("admin.branches"))
+
+    items = Branch.query.order_by(Branch.name).all()
+    members_by_branch = {}
+    for item in items:
+        members = {user.id: user for user in item.users}
+        for access in UserBranchAccess.query.filter_by(branch_id=item.id).all():
+            if access.user:
+                members[access.user.id] = access.user
+        members_by_branch[item.id] = sorted(members.values(), key=lambda u: (u.full_name or u.username).lower())
+    return render_template("branches.html", branches=items, branch_members=members_by_branch)
+
+
+@bp.route("/usuarios/<int:user_id>/filiais", methods=["GET", "POST"])
+@admin_required
+def user_branches(user_id):
+    target = db.get_or_404(User, user_id)
+    if target.is_operational:
+        flash("Esta conta pertence ao antigo setor operacional e não pode receber novos vínculos.", "warning")
+        return redirect(url_for("admin.users"))
+
+    if request.method == "POST":
+        selected = {int(value) for value in request.form.getlist("branch_ids") if value.isdigit()}
+        raw_primary = request.form.get("primary_branch_id", "").strip()
+        primary_id = int(raw_primary) if raw_primary.isdigit() else None
+        active = {item.id: item for item in Branch.query.filter_by(is_active=True).all()}
+        if target.role in ("admin", "gerencia"):
+            primary_id = None
+        elif primary_id not in active:
+            flash("Selecione uma filial principal ativa para este colaborador.", "danger")
+            return redirect(url_for("admin.user_branches", user_id=target.id))
+        if any(branch_id not in active for branch_id in selected):
+            flash("Um dos vínculos selecionados aponta para uma filial inativa ou inválida.", "danger")
+            return redirect(url_for("admin.user_branches", user_id=target.id))
+        selected.discard(primary_id)
+
+        old_primary = target.primary_branch_id
+        if old_primary != primary_id:
+            old_item = db.session.get(Branch, old_primary) if old_primary else None
+            new_name = active[primary_id].name if primary_id else "Sem filial"
+            db.session.add(UserBranchAccessHistory(
+                user_id=target.id, branch_id=primary_id or old_primary,
+                action="primary_changed",
+                details=f"Filial principal alterada de {old_item.name if old_item else 'Sem filial'} para {new_name}.",
+                changed_by_id=current_user.id,
+            ))
+            target.primary_branch_id = primary_id
+
+        existing = {row.branch_id: row for row in UserBranchAccess.query.filter_by(user_id=target.id).all()}
+        for branch_id, row in existing.items():
+            if branch_id not in selected:
+                if row.branch and row.branch.is_active:
+                    db.session.add(UserBranchAccessHistory(
+                        user_id=target.id, branch_id=branch_id, action="access_removed",
+                        details=f"Acesso adicional removido da filial {row.branch.name}.",
+                        changed_by_id=current_user.id,
+                    ))
+                db.session.delete(row)
+        for branch_id in sorted(selected):
+            if branch_id not in existing:
+                db.session.add(UserBranchAccess(user_id=target.id, branch_id=branch_id))
+                db.session.add(UserBranchAccessHistory(
+                    user_id=target.id, branch_id=branch_id, action="access_added",
+                    details=f"Acesso adicional concedido à filial {active[branch_id].name}.",
+                    changed_by_id=current_user.id,
+                ))
+        try:
+            db.session.add(PermissionAuditLog(
+                actor_id=current_user.id, target_user_id=target.id,
+                action="user.branches.update", subject=target.username,
+                before_value=f"primary={old_primary}",
+                after_value=f"primary={primary_id};additional={','.join(map(str, sorted(selected)))}",
+            ))
+            db.session.commit()
+            flash("Vínculos atualizados. O cargo e as exceções individuais continuam valendo em todas as filiais autorizadas.", "success")
+            return redirect(url_for("admin.user_branches", user_id=target.id))
+        except Exception:
+            db.session.rollback()
+            flash("Não foi possível salvar os vínculos. Nenhuma alteração foi aplicada.", "danger")
+
+    history = UserBranchAccessHistory.query.filter_by(user_id=target.id).order_by(UserBranchAccessHistory.created_at.desc(), UserBranchAccessHistory.id.desc()).all()
+    additional_ids = {row.branch_id for row in UserBranchAccess.query.filter_by(user_id=target.id).all()}
+    return render_template(
+        "user_branches.html", target=target,
+        branches=Branch.query.filter_by(is_active=True).order_by(Branch.name).all(),
+        additional_ids=additional_ids, history=history,
     )
 
 

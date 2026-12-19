@@ -42,8 +42,9 @@ def branch_ids_for_user(user=None):
     if is_platform_admin(user) or has_permission("branches.view_all", user):
         return None
     ids = set()
-    if getattr(user, "primary_branch_id", None):
-        ids.add(user.primary_branch_id)
+    primary_branch = getattr(user, "primary_branch", None)
+    if primary_branch and primary_branch.is_active:
+        ids.add(primary_branch.id)
     for access in getattr(user, "branch_accesses", []) or []:
         if access.branch and access.branch.is_active:
             ids.add(access.branch_id)
