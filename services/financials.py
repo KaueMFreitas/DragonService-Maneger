@@ -110,7 +110,8 @@ def refresh_sale_financial_state(sale):
     current_month = _current_month_key()
     current_payments = [
         payment for payment in sale.payments
-        if _local_month_key(payment.paid_at or payment.created_at) == current_month
+        if getattr(payment, "status", "active") != "cancelled"
+        and _local_month_key(payment.paid_at or payment.created_at) == current_month
     ]
     if current_payments:
         latest_payment = max(
@@ -185,6 +186,7 @@ def build_monthly_chart_data(seller_id=None, month_count=6, start_period=None, e
     from services.authorization import branch_scope_query, branch_movement_scope_query
     sales_query = branch_scope_query(Sale.query.filter(Sale.status == "sold"))
     payments_query = branch_movement_scope_query(SalePayment.query.join(Sale).filter(
+        SalePayment.status != "cancelled",
         SalePayment.paid_at >= start_datetime, SalePayment.paid_at < end_datetime
     ), SalePayment)
     refunds_query = branch_movement_scope_query(SaleRefund.query.join(Sale).filter(
