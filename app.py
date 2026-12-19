@@ -14,6 +14,7 @@ from extensions import db, login_manager, csrf
 from models import User, Sale, OperationalNotification
 from services.authorization import has_permission
 from migrations.multi_branch import backup_multi_branch_database, apply_multi_branch_foundation
+from migrations.finance_attribution import apply_finance_attribution_migration
 from migrations.role_permissions import apply_role_permissions
 from migrations.service_catalog import backup_service_catalog_database, apply_service_catalog_migration
 from migrations.sales_workflow import apply_sales_workflow_migration
@@ -766,6 +767,7 @@ def create_app():
         migrate_payment_cycle_schema()
         migrate_commission_schema()
         apply_multi_branch_foundation()
+        apply_finance_attribution_migration()
         apply_service_catalog_migration()
         apply_role_permissions()
         apply_sales_workflow_migration()
