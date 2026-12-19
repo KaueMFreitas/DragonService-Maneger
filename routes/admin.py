@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from models import db, User, Service, ServicePriceHistory, Sale, Branch, UserBranchAccess, UserBranchAccessHistory, BranchServicePrice, Role, Permission, RolePermission, UserPermissionOverride, PermissionAuditLog
 from utils import admin_required, money
-from services.authorization import permission_required, has_permission, can_access_branch
+from services.authorization import permission_required, has_permission, can_access_branch, branch_ids_for_user
 from services.catalog import (
     create_service_prices_for_all_branches, ensure_branch_service_prices,
     reset_branch_service_price, set_branch_service_price, update_service_default_price,
@@ -739,7 +739,36 @@ def user_permissions(user_id):
 @bp.route("/equipe")
 @permission_required("users.view_team")
 def team():
-    team_members = User.query.filter(
+    branch_options = Branch.query.filter_by(is_active=True).order_by(Branch.name).all()
+    accessible_branch_ids = branch_ids_for_user()
+    if accessible_branch_ids is not None:
+        branch_options = [branch for branch in branch_options if branch.id in accessible_branch_ids]
+
+    selected_branch_id = request.args.get("branch_id", type=int)
+    allowed_branch_ids = {branch.id for branch in branch_options}
+    if selected_branch_id not in allowed_branch_ids:
+        selected_branch_id = None
+
+    team_query = User.query.filter(
         User.active.is_(True), User.role != "operador"
-    ).order_by(User.full_name, User.username).all()
-    return render_template("team.html", team_members=team_members)
+    )
+    if accessible_branch_ids is not None:
+        if accessible_branch_ids:
+            team_query = team_query.filter(
+                User.primary_branch_id.in_(accessible_branch_ids)
+                | User.branch_accesses.any(UserBranchAccess.branch_id.in_(accessible_branch_ids))
+            )
+        else:
+            team_query = team_query.filter(User.id == -1)
+
+    if selected_branch_id:
+        team_query = team_query.filter(
+            (User.primary_branch_id == selected_branch_id)
+            | User.branch_accesses.any(UserBranchAccess.branch_id == selected_branch_id)
+        )
+
+    team_members = team_query.order_by(User.full_name, User.username).all()
+    return render_template(
+        "team.html", team_members=team_members,
+        branch_options=branch_options, selected_branch_id=selected_branch_id,
+    )
