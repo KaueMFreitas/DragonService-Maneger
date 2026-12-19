@@ -657,8 +657,10 @@ def open_notification(notification_id):
     db.session.commit()
     if notification.kind == "reopen_requested":
         return redirect(url_for("sales.reopen_requests"))
-    if notification.kind in ("branch_transfer_requested", "branch_transfer_approved", "branch_transfer_rejected"):
+    if notification.kind == "branch_transfer_requested":
         return redirect(url_for("sales.branch_transfer_requests"))
+    if notification.kind in ("branch_transfer_approved", "branch_transfer_rejected") and notification.sale_id:
+        return redirect(url_for("sales.detail", sale_id=notification.sale_id) + "#branch-transfer-history")
     if notification.kind == "responsibility_requested" and notification.sale_id:
         return redirect(url_for("sales.detail", sale_id=notification.sale_id) + "#responsibility-history")
     if notification.sale_id:
@@ -983,6 +985,8 @@ def cancel_sale(sale_id):
         flash("Informe um motivo de cancelamento com pelo menos 5 caracteres.", "danger")
     else:
         refund_amount = money(request.form.get("refund_amount", "0"))
+        if refund_amount > 0 and not has_permission("sales.payments.manage"):
+            abort(403)
         refund_reason = request.form.get("refund_reason", "").strip() or reason
         refund_payment = db.session.get(SalePayment, request.form.get("refund_payment_id", type=int)) if refund_amount > 0 else None
         available_to_refund = sale_amounts(order)["lifetime_net_received"]
@@ -1049,8 +1053,10 @@ def request_branch_transfer(sale_id):
     destination = db.session.get(Branch, request.form.get("destination_branch_id", type=int))
     reason = request.form.get("reason", "").strip()
     current_branch_id = order.responsible_branch_id or order.origin_branch_id
-    pending = SaleResponsibilityRequest.query.filter_by(
-        sale_id=order.id, status="pending"
+    pending = SaleResponsibilityRequest.query.filter(
+        SaleResponsibilityRequest.sale_id == order.id,
+        SaleResponsibilityRequest.status == "pending",
+        SaleResponsibilityRequest.destination_branch_id.isnot(None),
     ).first()
 
     if not destination or not destination.is_active:
@@ -1159,6 +1165,9 @@ def decide_branch_transfer(request_id):
                 kind="branch_transfer_rejected",
             ))
             flash("Transferência recusada. O pedido continua na filial e com o responsável atuais.", "info")
+        OperationalNotification.query.filter_by(
+            sale_id=item.sale_id, kind="branch_transfer_requested", resolved_at=None
+        ).update({"resolved_at": datetime.utcnow()}, synchronize_session=False)
         db.session.commit()
     return redirect(url_for("sales.branch_transfer_requests"))
 
