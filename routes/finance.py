@@ -2,7 +2,7 @@ from decimal import Decimal
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort
 from flask_login import login_required, current_user
 from sqlalchemy import func
 
@@ -51,6 +51,58 @@ def _local_date(value):
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
     return value.astimezone(ZoneInfo("America/Sao_Paulo")).date()
+
+
+
+
+def _finance_data_version():
+    """Assinatura leve das movimentações que alteram os números do Financeiro."""
+    if not (has_permission("finance.view_all") or has_permission("finance.view_own")):
+        abort(403)
+
+    sales_query = branch_scope_query(Sale.query.filter(
+        Sale.status.in_(("sold", "cancelled"))
+    ))
+    payments_query = branch_scope_query(SalePayment.query.join(Sale))
+    refunds_query = branch_scope_query(SaleRefund.query.join(Sale))
+    commission_items_query = branch_scope_query(
+        CommissionPaymentItem.query.join(Sale)
+    )
+    if not has_permission("finance.view_all"):
+        sales_query = sales_query.filter(Sale.seller_id == current_user.id)
+        payments_query = payments_query.filter(Sale.seller_id == current_user.id)
+        refunds_query = refunds_query.filter(Sale.seller_id == current_user.id)
+        commission_items_query = commission_items_query.filter(Sale.seller_id == current_user.id)
+
+    sales = sales_query.with_entities(
+        func.count(Sale.id), func.max(Sale.id),
+        func.coalesce(func.sum(Sale.total), 0),
+        func.coalesce(func.sum(Sale.commission_amount), 0),
+        func.max(Sale.sold_at), func.max(Sale.commission_paid_at),
+    ).first()
+    payments = payments_query.with_entities(
+        func.count(SalePayment.id), func.max(SalePayment.id),
+        func.coalesce(func.sum(SalePayment.amount), 0),
+        func.max(SalePayment.paid_at),
+    ).first()
+    refunds = refunds_query.with_entities(
+        func.count(SaleRefund.id), func.max(SaleRefund.id),
+        func.coalesce(func.sum(SaleRefund.amount), 0),
+        func.max(SaleRefund.refunded_at),
+    ).first()
+    commission_items = commission_items_query.with_entities(
+        func.count(CommissionPaymentItem.id), func.max(CommissionPaymentItem.id),
+        func.coalesce(func.sum(CommissionPaymentItem.amount), 0),
+    ).first()
+
+    values = tuple(sales or ()) + tuple(payments or ()) + tuple(refunds or ()) + tuple(commission_items or ())
+    return "|".join(str(value or "") for value in values)
+
+
+@bp.route("/api/versao")
+@login_required
+def data_version():
+    return jsonify({"version": _finance_data_version()})
 
 
 @bp.route("/")
@@ -332,6 +384,7 @@ def index():
         commission_paid=commission_paid,
         commission_pending=commission_pending,
         employee_count=employee_count,
+        finance_data_version=_finance_data_version(),
     )
 
 

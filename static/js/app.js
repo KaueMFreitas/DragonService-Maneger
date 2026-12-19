@@ -332,6 +332,58 @@
   }
   configureCreditField("detail-payment-status", "detail-payment-method", "detail-installments");
 
+  // Financeiro: verifica alterações feitas por outros usuários sem interromper formulários.
+  const financeLive = document.getElementById("dsm-finance-live");
+  if (financeLive) {
+    const versionApi = financeLive.dataset.api;
+    let currentVersion = financeLive.dataset.version || "";
+    let checkingVersion = false;
+    let updatePending = false;
+
+    function financePageIsBusy() {
+      const active = document.activeElement;
+      const editingControl = active && financeLive.contains(active) &&
+        /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(active.tagName);
+      const openDialog = Array.from(financeLive.querySelectorAll("dialog")).some(dialog => dialog.open);
+      const changedForm = Array.from(financeLive.querySelectorAll("form")).some(form => form.dataset.dsmDirty === "1");
+      return editingControl || openDialog || changedForm;
+    }
+
+    financeLive.addEventListener("input", function (event) {
+      const form = event.target.closest("form");
+      if (form) form.dataset.dsmDirty = "1";
+    });
+    financeLive.addEventListener("change", function (event) {
+      const form = event.target.closest("form");
+      if (form) form.dataset.dsmDirty = "1";
+    });
+
+    async function checkFinanceVersion() {
+      if (checkingVersion || document.hidden) return;
+      checkingVersion = true;
+      try {
+        const response = await fetch(versionApi, {
+          credentials: "same-origin",
+          headers: { "X-Requested-With": "fetch" },
+          cache: "no-store"
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (data.version && data.version !== currentVersion) updatePending = true;
+        if (updatePending && !financePageIsBusy()) window.location.reload();
+      } catch (error) {
+        // Uma falha temporária não interrompe as próximas verificações.
+      } finally {
+        checkingVersion = false;
+      }
+    }
+
+    window.setInterval(checkFinanceVersion, 15000);
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) checkFinanceVersion();
+    });
+  }
+
   // Financeiro: calcula o total das comissões marcadas para baixa em lote.
   const commissionForm = document.getElementById("commission-payment-form");
   if (commissionForm) {
