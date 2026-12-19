@@ -1658,3 +1658,36 @@ h2 { font-size: 18px; margin-bottom: 14px; }
  .service-branch-individual-price{align-items:flex-start;flex-direction:column;gap:6px}
  .service-branch-individual-price input{width:100%}
 }
+
+
+/* Campo de preço individual por filial: alinhado ao visual do sistema. */
+.service-branch-individual-price input[type="number"]{
+  box-sizing:border-box;
+  width:170px;
+  min-width:0;
+  min-height:43px;
+  padding:10px 12px;
+  border:1px solid var(--border);
+  border-radius:9px;
+  outline:none;
+  background:#111418;
+  color:var(--text);
+  font:inherit;
+  font-size:13px;
+  font-weight:650;
+  font-variant-numeric:tabular-nums;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.18);
+  transition:border-color .15s,box-shadow .15s,background .15s;
+  color-scheme:dark;
+}
+.service-branch-individual-price input[type="number"]:hover{border-color:rgba(255,255,255,.24);background:#151a1f}
+.service-branch-individual-price input[type="number"]:focus{
+  border-color:var(--orange);
+  box-shadow:0 0 0 3px rgba(233,101,50,.14);
+  background:#151a1f;
+}
+.service-branch-individual-price input[type="number"]:disabled{opacity:.6;cursor:not-allowed}
+.service-branch-individual-price input[type="number"]::-webkit-inner-spin-button,
+.service-branch-individual-price input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.service-branch-individual-price input[type="number"]{-moz-appearance:textfield;appearance:textfield}
+@media(max-width:700px){.service-branch-individual-price input[type="number"]{width:100%}}
