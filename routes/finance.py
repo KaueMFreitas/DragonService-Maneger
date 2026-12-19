@@ -315,6 +315,8 @@ def index():
         Sale.status.in_(("sold", "cancelled")),
         Sale.commission_amount > 0,
     ))
+    if not has_permission("commissions.view_team"):
+        commission_query = commission_query.filter(Sale.seller_id == current_user.id)
     commission_sales = commission_query.order_by(Sale.seller_id, Sale.id).all()
 
     def commission_in_period(sale):
