@@ -103,6 +103,13 @@ def apply_role_permissions():
             for code, name, module in PERMISSIONS:
                 if code in ("branches.create", "branches.edit") and not Permission.query.filter_by(code=code).first():
                     db.session.add(Permission(code=code, name=name, module=module))
+            db.session.flush()
+            admin_role = Role.query.filter_by(slug="admin").first()
+            if admin_role:
+                for code in ("branches.create", "branches.edit"):
+                    permission = Permission.query.filter_by(code=code).first()
+                    if permission and not RolePermission.query.filter_by(role_id=admin_role.id, permission_id=permission.id).first():
+                        db.session.add(RolePermission(role_id=admin_role.id, permission_id=permission.id))
             db.session.commit()
             return False
     if "user" not in inspector.get_table_names():
