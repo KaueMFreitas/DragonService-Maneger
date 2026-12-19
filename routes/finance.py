@@ -129,6 +129,10 @@ def index():
     if period not in ("6m", "1y", "custom"):
         period = "6m"
 
+    def shift_month(value, offset):
+        absolute = value.year * 12 + value.month - 1 + offset
+        return date(absolute // 12, absolute % 12 + 1, 1)
+
     def month_start(month_value, year_value, fallback):
         try:
             month = int(month_value)
@@ -142,13 +146,11 @@ def index():
     current_month = date(today_local.year, today_local.month, 1)
     if period == "1y":
         period_end = current_month
-        period_start = date(period_end.year - (period_end.month <= 1), 12 if period_end.month == 1 else period_end.month - 1, 1)
-        for _ in range(10):
-            period_start = date(period_start.year - (period_start.month == 1), 12 if period_start.month == 1 else period_start.month - 1, 1)
+        period_start = shift_month(period_end, -11)
     elif period == "custom":
         period_start = month_start(
             request.args.get("start_month"), request.args.get("start_year"),
-            date(current_month.year, current_month.month - 5, 1) if current_month.month > 5 else date(current_month.year - 1, current_month.month + 7, 1),
+            shift_month(current_month, -5),
         )
         period_end = month_start(
             request.args.get("end_month"), request.args.get("end_year"), current_month
@@ -157,10 +159,10 @@ def index():
         if period_start > period_end or month_span > 59:
             period = "6m"
             period_end = current_month
-            period_start = date(period_end.year - (period_end.month <= 6), period_end.month - 6 if period_end.month > 6 else period_end.month + 6, 1)
+            period_start = shift_month(period_end, -5)
     else:
         period_end = current_month
-        period_start = date(period_end.year - (period_end.month <= 6), period_end.month - 6 if period_end.month > 6 else period_end.month + 6, 1)
+        period_start = shift_month(period_end, -5)
 
     period_until = date(period_end.year + (period_end.month == 12), 1 if period_end.month == 12 else period_end.month + 1, 1)
     period_start_dt = _local_day_start_utc(period_start)
