@@ -273,7 +273,8 @@ def index():
             CommissionPayment.query.join(CommissionPaymentItem).join(Sale).filter(
                 CommissionPayment.paid_at >= _local_day_start_utc(history_date_from),
                 CommissionPayment.paid_at < _local_day_start_utc(history_date_until),
-            )
+            ),
+            CommissionPaymentItem,
         ).distinct()
         if selected_seller_id:
             history_query = history_query.filter(CommissionPayment.employee_id == selected_seller_id)
