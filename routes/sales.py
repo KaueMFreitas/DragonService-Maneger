@@ -733,12 +733,13 @@ def notification_updates():
             and_(
                 OperationalNotification.kind.in_((
                     "reopen_approved", "reopen_requested", "responsibility_transferred",
-                    "branch_transfer_requested", "branch_transfer_approved", "branch_transfer_rejected"
+                    "branch_transfer_requested", "branch_transfer_approved", "branch_transfer_rejected",
+                    "sale_discount_approved", "sale_discount_rejected"
                 )),
                 OperationalNotification.read_at.is_(None),
             ),
             and_(
-                OperationalNotification.kind == "responsibility_requested",
+                OperationalNotification.kind.in_(("responsibility_requested", "sale_discount_requested")),
                 OperationalNotification.resolved_at.is_(None),
             ),
         ),
