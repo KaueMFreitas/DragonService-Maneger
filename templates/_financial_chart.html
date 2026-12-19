@@ -1,23 +1,7 @@
 <section class="panel financial-chart-panel">
   <div class="section-heading">
-    <div><p class="eyebrow">CONTROLE FINANCEIRO</p><h2>Movimentação financeira</h2><p class="muted">Vendas confirmadas, recebimentos e estornos. Selecione um mês para abrir o detalhamento das movimentações.</p></div>
+    <div><p class="eyebrow">CONTROLE FINANCEIRO</p><h2>Movimentação financeira</h2><p class="muted">Vendas confirmadas, recebimentos e estornos. O gráfico acompanha o mesmo período e a mesma filial selecionados no filtro geral.</p></div>
   </div>
-  <form method="GET" class="finance-chart-filters">
-    <div class="field"><label for="chart-period">Período</label><select id="chart-period" name="chart_period">
-      <option value="6m" {% if chart_period == '6m' %}selected{% endif %}>Últimos 6 meses</option>
-      <option value="1y" {% if chart_period == '1y' %}selected{% endif %}>Último 1 ano</option>
-      <option value="custom" {% if chart_period == 'custom' %}selected{% endif %}>Personalizado</option>
-    </select></div>
-    <div class="field"><label for="chart-start-month">De (mês)</label><select id="chart-start-month" name="chart_start_month">
-      {% for n, name in [(1,'Janeiro'),(2,'Fevereiro'),(3,'Março'),(4,'Abril'),(5,'Maio'),(6,'Junho'),(7,'Julho'),(8,'Agosto'),(9,'Setembro'),(10,'Outubro'),(11,'Novembro'),(12,'Dezembro')] %}<option value="{{ n }}" {% if chart_start_month == n %}selected{% endif %}>{{ name }}</option>{% endfor %}
-    </select></div>
-    <div class="field"><label for="chart-start-year">De (ano)</label><input id="chart-start-year" type="number" name="chart_start_year" min="2000" max="2100" value="{{ chart_start_year }}"></div>
-    <div class="field"><label for="chart-end-month">Até (mês)</label><select id="chart-end-month" name="chart_end_month">
-      {% for n, name in [(1,'Janeiro'),(2,'Fevereiro'),(3,'Março'),(4,'Abril'),(5,'Maio'),(6,'Junho'),(7,'Julho'),(8,'Agosto'),(9,'Setembro'),(10,'Outubro'),(11,'Novembro'),(12,'Dezembro')] %}<option value="{{ n }}" {% if chart_end_month == n %}selected{% endif %}>{{ name }}</option>{% endfor %}
-    </select></div>
-    <div class="field"><label for="chart-end-year">Até (ano)</label><input id="chart-end-year" type="number" name="chart_end_year" min="2000" max="2100" value="{{ chart_end_year }}"></div>
-    <button class="button button-primary" type="submit">Aplicar período</button>
-  </form>
   <div class="chart-legend">
     <span><i class="chart-dot chart-sales"></i>Vendido</span>
     <span><i class="chart-dot chart-received"></i>Recebido</span>
