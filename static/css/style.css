@@ -1441,3 +1441,12 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .branch-create-dialog-form{display:grid;gap:19px;padding:20px 22px 22px}
 .branch-dialog-actions{display:flex;justify-content:flex-end;gap:9px;padding-top:3px}
 @media(max-width:480px){.branch-create-dialog-header{padding:17px}.branch-create-dialog-form{padding:17px}.branch-dialog-actions{flex-direction:column-reverse}.branch-dialog-actions .button{width:100%}}
+
+
+/* Filtro único compartilhado entre filiais ativas e desativadas. */
+.branch-filter-panel{display:grid;gap:12px;margin:0 0 14px;padding:15px 16px;border:1px solid var(--border);border-radius:12px;background:var(--surface-2)}
+.branch-filter-intro{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}
+.branch-filter-intro strong{font-size:12px;color:var(--text)}
+.branch-filter-intro span{font-size:10px;color:var(--muted)}
+.branch-filter-panel .branch-filter-row{margin:0}
+.branch-filter-panel .branch-filter-empty{margin:0}
