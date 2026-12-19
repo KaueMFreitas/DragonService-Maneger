@@ -67,6 +67,20 @@ def clean_cpf(value):
     return digits or None
 
 
+def set_primary_branch_with_history(target, branch_id, actor_id):
+    if target.primary_branch_id == branch_id:
+        return
+    old_branch = db.session.get(Branch, target.primary_branch_id) if target.primary_branch_id else None
+    new_branch = db.session.get(Branch, branch_id) if branch_id else None
+    db.session.add(UserBranchAccessHistory(
+        user_id=target.id, branch_id=branch_id or target.primary_branch_id,
+        action="primary_changed",
+        details=f"Filial principal alterada de {old_branch.name if old_branch else 'Sem filial'} para {new_branch.name if new_branch else 'Sem filial'}.",
+        changed_by_id=actor_id,
+    ))
+    target.primary_branch_id = branch_id
+
+
 @bp.route("/usuarios", methods=["GET", "POST"])
 @admin_required
 def users():
@@ -92,9 +106,9 @@ def users():
             elif cpf and User.query.filter_by(cpf=cpf).first():
                 flash("Esse CPF já está vinculado a outro usuário.", "danger")
             else:
-                santos = Branch.query.filter_by(code="SANTOS", is_active=True).first() or Branch.query.filter_by(is_active=True).order_by(Branch.id).first()
+                santos = Branch.query.filter_by(code="SANTOS", is_active=True).first() or Branch.query.filter_by(is_active=True).order_by(Branch.id).first() or Branch.query.filter_by(is_active=True).order_by(Branch.id).first()
                 if role not in ("admin", "gerencia") and not santos:
-                    flash("A filial principal Santos não está cadastrada. Não foi possível criar o funcionário.", "danger")
+                    flash("Não há filial ativa cadastrada. Não foi possível criar o funcionário.", "danger")
                     return redirect(url_for("admin.users"))
                 user = User(
                     username=username, full_name=full_name, phone=phone,
@@ -106,6 +120,14 @@ def users():
                 db.session.add(user)
                 try:
                     db.session.flush()
+                    if user.primary_branch_id:
+                        initial_branch = db.session.get(Branch, user.primary_branch_id)
+                        db.session.add(UserBranchAccessHistory(
+                            user_id=user.id, branch_id=user.primary_branch_id,
+                            action="primary_changed",
+                            details=f"Filial principal inicial definida como {initial_branch.name if initial_branch else 'filial ativa'}.",
+                            changed_by_id=current_user.id,
+                        ))
                     db.session.add(PermissionAuditLog(
                         actor_id=current_user.id, target_user_id=user.id,
                         action="user.create", subject=user.username,
@@ -135,10 +157,10 @@ def users():
                     before_value=previous_role, after_value=role,
                 ))
                 if role in ("admin", "gerencia"):
-                    target.primary_branch_id = None
+                    set_primary_branch_with_history(target, None, current_user.id)
                 elif target.primary_branch_id is None:
                     santos = Branch.query.filter_by(code="SANTOS", is_active=True).first()
-                    target.primary_branch_id = santos.id if santos else None
+                    set_primary_branch_with_history(target, santos.id if santos else None, current_user.id)
                 try:
                     db.session.commit()
                     flash("Permissão atualizada.", "success")
