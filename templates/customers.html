@@ -4,6 +4,7 @@
 <header class="page-header page-header-wrap"><div><p class="eyebrow">RELACIONAMENTO</p><h1>Clientes</h1><p class="muted">Cadastros, veículos e histórico de serviços.</p></div>{% if not current_user.is_operational %}<a class="button button-primary" href="{{ url_for('customers.new_customer') }}">+ Novo cliente</a>{% endif %}</header>
 <section class="panel">
   <form method="GET" class="customer-search-form">
+    <input type="hidden" name="reset_page" value="1">
     <div class="field"><label for="customer-search-id">ID</label><input id="customer-search-id" type="number" name="id" min="1" value="{{ search_id }}" placeholder="Ex.: 125"></div>
     <div class="field"><label for="customer-search-name">Nome</label><input id="customer-search-name" type="search" name="name" value="{{ search_name }}" placeholder="Nome do cliente"></div>
     <div class="field"><label for="customer-search-phone">Telefone</label><input id="customer-search-phone" type="search" name="phone" value="{{ search_phone }}" placeholder="Telefone"></div>
