@@ -38,6 +38,45 @@ def can_manage_order(order):
     )
 
 
+def _user_linked_to_branch(user, branch_id):
+    """Vínculo explícito usado para aprovações restritas à filial."""
+    if not user or not branch_id:
+        return False
+    if user.primary_branch_id == branch_id:
+        return True
+    return any(access.branch_id == branch_id for access in (user.branch_accesses or []))
+
+
+def _branch_transfer_approvers(branch_id):
+    """Gerentes/Administradores autorizados e explicitamente vinculados ao destino."""
+    recipients = []
+    for user in User.query.filter_by(active=True).all():
+        if has_permission("sales.branch_transfer.approve", user) and _user_linked_to_branch(user, branch_id):
+            recipients.append(user)
+    return recipients
+
+
+def _apply_branch_transfer(item, actor, final_status):
+    order = item.sale
+    previous_branch_id = order.responsible_branch_id or order.origin_branch_id
+    destination_id = item.destination_branch_id
+    order.responsible_branch_id = destination_id
+    order.responsible_id = item.requested_by_id
+    item.previous_branch_id = previous_branch_id
+    item.new_responsible_id = item.requested_by_id
+    item.reviewed_by_id = actor.id
+    item.reviewed_at = datetime.utcnow()
+    item.status = final_status
+    db.session.add(SaleBranchAssignment(
+        sale_id=order.id,
+        assignment_type="responsible",
+        from_branch_id=previous_branch_id,
+        to_branch_id=destination_id,
+        assigned_by_id=actor.id,
+        reason=item.reason,
+    ))
+
+
 def _ensure_etr_commission_notification(order):
     """Sincroniza lembretes ETR com a situação financeira atual do pedido."""
     eligible = (
@@ -618,6 +657,8 @@ def open_notification(notification_id):
     db.session.commit()
     if notification.kind == "reopen_requested":
         return redirect(url_for("sales.reopen_requests"))
+    if notification.kind in ("branch_transfer_requested", "branch_transfer_approved", "branch_transfer_rejected"):
+        return redirect(url_for("sales.branch_transfer_requests"))
     if notification.kind == "responsibility_requested" and notification.sale_id:
         return redirect(url_for("sales.detail", sale_id=notification.sale_id) + "#responsibility-history")
     if notification.sale_id:
@@ -963,6 +1004,147 @@ def cancel_sale(sale_id):
             db.session.commit()
             flash("Pedido cancelado. O histórico de pagamentos e eventual estorno foi preservado.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
+
+
+@bp.route("/transferencias-filiais")
+@login_required
+def branch_transfer_requests():
+    if not has_permission("sales.branch_transfer.approve"):
+        abort(403)
+    linked_branch_ids = set()
+    if current_user.primary_branch_id:
+        linked_branch_ids.add(current_user.primary_branch_id)
+    linked_branch_ids.update(access.branch_id for access in (current_user.branch_accesses or []))
+    requests_list = []
+    if linked_branch_ids:
+        requests_list = SaleResponsibilityRequest.query.filter(
+            SaleResponsibilityRequest.status == "pending",
+            SaleResponsibilityRequest.destination_branch_id.in_(linked_branch_ids),
+        ).order_by(SaleResponsibilityRequest.requested_at.desc()).all()
+    return render_template("branch_transfer_requests.html", transfer_requests=requests_list)
+
+
+@bp.route("/<int:sale_id>/transferencia-filial", methods=["POST"])
+@login_required
+def request_branch_transfer(sale_id):
+    order = db.get_or_404(Sale, sale_id)
+    if not has_permission("sales.branch_transfer.request") or not user_can_access_sale(order):
+        abort(403)
+    destination = db.session.get(Branch, request.form.get("destination_branch_id", type=int))
+    reason = request.form.get("reason", "").strip()
+    current_branch_id = order.responsible_branch_id or order.origin_branch_id
+    pending = SaleResponsibilityRequest.query.filter_by(
+        sale_id=order.id, status="pending"
+    ).first()
+
+    if not destination or not destination.is_active:
+        flash("Selecione uma filial de destino ativa.", "danger")
+    elif destination.id == current_branch_id:
+        flash("O pedido já pertence à filial selecionada.", "info")
+    elif not can_access_branch(destination.id):
+        abort(403)
+    elif pending:
+        flash("Este pedido já possui uma transferência aguardando autorização.", "warning")
+    elif len(reason) < 5 or len(reason) > 500:
+        flash("Informe o motivo da transferência com pelo menos 5 e no máximo 500 caracteres.", "danger")
+    else:
+        direct = (
+            has_permission("sales.branch_transfer.approve")
+            and _user_linked_to_branch(current_user, destination.id)
+        )
+        item = SaleResponsibilityRequest(
+            sale_id=order.id,
+            requested_by_id=current_user.id,
+            previous_responsible_id=order.responsible_id or order.seller_id,
+            previous_branch_id=current_branch_id,
+            destination_branch_id=destination.id,
+            reason=reason,
+            status="transferred" if direct else "pending",
+            requested_at=datetime.utcnow(),
+        )
+        db.session.add(item)
+        db.session.flush()
+        if direct:
+            _apply_branch_transfer(item, current_user, "transferred")
+            flash(f"Pedido transferido diretamente para {destination.name}. Você agora é o responsável.", "success")
+        else:
+            recipients = _branch_transfer_approvers(destination.id)
+            for recipient in recipients:
+                if recipient.id == current_user.id:
+                    continue
+                db.session.add(OperationalNotification(
+                    recipient_id=recipient.id,
+                    sale_id=order.id,
+                    title="Transferência de pedido aguardando autorização",
+                    message=f"{current_user.display_name} solicitou transferir o pedido #{order.id} para {destination.name}.",
+                    kind="branch_transfer_requested",
+                ))
+            if not recipients:
+                db.session.rollback()
+                flash("Não há Gerente ou Administrador autorizado e vinculado à filial de destino para analisar esta solicitação.", "danger")
+                return redirect(url_for("sales.detail", sale_id=order.id))
+            flash("Solicitação enviada aos responsáveis da filial de destino. Você só assumirá o pedido após a aprovação.", "success")
+        db.session.commit()
+    return redirect(url_for("sales.detail", sale_id=order.id))
+
+
+@bp.route("/transferencias-filiais/<int:request_id>/decidir", methods=["POST"])
+@login_required
+def decide_branch_transfer(request_id):
+    item = db.get_or_404(SaleResponsibilityRequest, request_id)
+    if (
+        not has_permission("sales.branch_transfer.approve")
+        or not _user_linked_to_branch(current_user, item.destination_branch_id)
+    ):
+        abort(403)
+    if item.status != "pending":
+        flash("Esta transferência já foi analisada.", "warning")
+        return redirect(url_for("sales.branch_transfer_requests"))
+
+    decision = request.form.get("decision")
+    note = request.form.get("decision_note", "").strip() or None
+    if decision not in ("approve", "reject"):
+        flash("Decisão inválida.", "danger")
+    else:
+        order = item.sale
+        current_branch_id = order.responsible_branch_id or order.origin_branch_id
+        item.decision_note = note
+        if decision == "approve" and current_branch_id == item.previous_branch_id:
+            _apply_branch_transfer(item, current_user, "approved")
+            db.session.add(OperationalNotification(
+                recipient_id=item.requested_by_id,
+                sale_id=order.id,
+                title="Transferência de filial aprovada",
+                message=f"A transferência do pedido #{order.id} foi aprovada. Você agora é o responsável pela filial {item.destination_branch.name}.",
+                kind="branch_transfer_approved",
+            ))
+            flash("Transferência aprovada. A filial e o responsável pelo pedido foram atualizados.", "success")
+        elif decision == "approve":
+            item.status = "rejected"
+            item.reviewed_by_id = current_user.id
+            item.reviewed_at = datetime.utcnow()
+            item.decision_note = note or "A filial responsável mudou antes da análise."
+            db.session.add(OperationalNotification(
+                recipient_id=item.requested_by_id, sale_id=order.id,
+                title="Transferência não aplicada",
+                message=f"A solicitação do pedido #{order.id} não pôde ser aplicada porque a filial responsável mudou.",
+                kind="branch_transfer_rejected",
+            ))
+            flash("A filial responsável mudou desde a solicitação. Nenhuma transferência foi aplicada.", "warning")
+        else:
+            item.status = "rejected"
+            item.reviewed_by_id = current_user.id
+            item.reviewed_at = datetime.utcnow()
+            db.session.add(OperationalNotification(
+                recipient_id=item.requested_by_id,
+                sale_id=order.id,
+                title="Transferência de filial recusada",
+                message=f"A transferência do pedido #{order.id} para {item.destination_branch.name} foi recusada.",
+                kind="branch_transfer_rejected",
+            ))
+            flash("Transferência recusada. O pedido continua na filial e com o responsável atuais.", "info")
+        db.session.commit()
+    return redirect(url_for("sales.branch_transfer_requests"))
 
 
 @bp.route("/<int:sale_id>/transferir", methods=["POST"])
