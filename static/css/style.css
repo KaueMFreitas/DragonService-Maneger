@@ -1382,3 +1382,19 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .permission-module-content .role-permission-table th:last-child{width:150px}
 .permission-module-content .role-permission-table td{padding-top:11px;padding-bottom:11px}
 @media(max-width:600px){.permission-module-menu>summary{padding:10px}.permission-menu-leading strong{font-size:11px}.permission-module-content{padding:0 8px 6px}.permission-module-content .role-permission-table th:last-child{width:105px}}
+
+
+/* Cargos organizados em painéis expansíveis. */
+.role-accordion{overflow:hidden;padding:0}
+.role-accordion>summary{list-style:none}
+.role-accordion>summary::-webkit-details-marker{display:none}
+.role-accordion-summary{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:17px 19px;cursor:pointer;user-select:none}
+.role-accordion-summary:hover{background:rgba(255,255,255,.025)}
+.role-accordion-summary .role-title-group{flex:1}
+.role-accordion-meta{display:flex;align-items:center;gap:9px;flex:0 0 auto;color:var(--muted);font-size:10px;font-weight:700;white-space:nowrap}
+.role-accordion-chevron{color:var(--orange-light);font-size:18px;transition:transform .16s}
+.role-accordion[open]>.role-accordion-summary{border-bottom:1px solid var(--border);background:rgba(233,101,50,.045)}
+.role-accordion[open] .role-accordion-chevron{transform:rotate(180deg)}
+.role-accordion-body{padding:17px 19px 19px}
+.role-accordion-body>.role-editor-header{margin-bottom:15px}
+@media(max-width:600px){.role-accordion-summary{align-items:flex-start;padding:14px;flex-direction:column}.role-accordion-meta{align-self:flex-end}.role-accordion-body{padding:13px}}
