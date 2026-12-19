@@ -927,16 +927,31 @@ def cancel_sale(sale_id):
     else:
         refund_amount = money(request.form.get("refund_amount", "0"))
         refund_reason = request.form.get("refund_reason", "").strip() or reason
+        refund_payment = db.session.get(SalePayment, request.form.get("refund_payment_id", type=int)) if refund_amount > 0 else None
         available_to_refund = sale_amounts(order)["lifetime_net_received"]
         if refund_amount < 0 or refund_amount > available_to_refund:
             flash("O estorno não pode superar o valor líquido já recebido.", "danger")
+        elif refund_amount > 0 and (
+            not refund_payment or refund_payment.sale_id != order.id
+            or refund_payment.status == "cancelled"
+        ):
+            flash("Selecione o pagamento original que será estornado.", "danger")
         elif refund_amount > 0 and len(refund_reason) < 5:
             flash("Informe um motivo válido para o estorno.", "danger")
+        elif refund_amount > 0 and refund_amount > money(
+            refund_payment.amount - sum(
+                (money(row.amount) for row in SaleRefund.query.filter_by(payment_id=refund_payment.id).all()),
+                Decimal("0.00"),
+            )
+        ):
+            flash("O estorno supera o saldo disponível do pagamento selecionado.", "danger")
         else:
             if refund_amount > 0:
                 order.refunds.append(SaleRefund(
                     amount=refund_amount,
                     payment_cycle=order.payment_cycle,
+                    payment_id=refund_payment.id,
+                    branch_id=refund_payment.branch_id or order.responsible_branch_id or order.origin_branch_id,
                     reason=refund_reason,
                     created_by_id=current_user.id,
                 ))
