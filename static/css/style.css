@@ -1405,3 +1405,26 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .role-admin-global-notice strong{color:var(--text);font-size:11px;font-weight:700}
 .role-admin-global-notice span{color:var(--muted);font-size:10px;line-height:1.5}
 @media(max-width:600px){.role-admin-global-notice{align-items:flex-start;flex-direction:column;gap:3px}}
+
+
+/* Listas expansíveis de filiais e filtros por nome/ID. */
+.branch-group-menu{overflow:hidden;border:1px solid var(--border);border-radius:13px;background:var(--surface)}
+.branch-group-menu>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:58px;padding:12px 16px;cursor:pointer;list-style:none;user-select:none}
+.branch-group-menu>summary::-webkit-details-marker{display:none}
+.branch-group-menu>summary:hover{background:rgba(255,255,255,.025)}
+.branch-group-menu[open]>summary{border-bottom:1px solid var(--border);background:var(--surface-2)}
+.branch-group-title,.branch-group-meta{display:flex;align-items:center;gap:10px;min-width:0}
+.branch-group-title strong{font-size:13px}
+.branch-group-hamburger{display:grid;place-items:center;width:31px;height:31px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--muted);font-size:14px}
+.branch-group-meta{color:var(--muted);font-size:10px;white-space:nowrap}
+.branch-group-chevron{color:var(--muted);font-size:18px;transition:transform .16s}
+.branch-group-menu[open] .branch-group-chevron{transform:rotate(180deg)}
+.branch-group-content{display:grid;gap:15px;padding:16px}
+.branch-filter-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.branch-filter-row .field{min-width:0}
+.branch-filter-row input{width:100%}
+.branch-filter-grid .branch-card[hidden],.branch-filter-empty[hidden]{display:none!important}
+.branch-filter-empty{grid-column:1/-1;margin:0;padding:18px;border:1px dashed var(--border);border-radius:10px;color:var(--muted);font-size:11px;text-align:center}
+.branch-edit-form{grid-template-columns:minmax(0,1fr) auto;width:min(390px,calc(100vw - 70px))}
+.branch-edit-form .button{grid-column:auto}
+@media(max-width:600px){.branch-group-menu>summary{padding:11px}.branch-group-content{padding:11px}.branch-filter-row{grid-template-columns:1fr}.branch-edit-form{grid-template-columns:1fr;width:min(100%,calc(100vw - 64px))}.branch-edit-form .button{grid-column:auto}}
