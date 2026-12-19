@@ -507,7 +507,7 @@ def services():
     branches = Branch.query.order_by(Branch.name).all()
     if not has_permission("branches.view_all"):
         branches = [branch for branch in branches if can_access_branch(branch.id)]
-    services_list = Service.query.order_by(Service.active.desc(), Service.name.asc()).all()
+    services_list = Service.query.order_by(Service.id.asc()).all()
     if not can_manage:
         services_list = [service for service in services_list if service.active]
     branch_prices = {
