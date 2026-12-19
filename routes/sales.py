@@ -183,12 +183,14 @@ def _initial_form_context(order=None, form_data=None):
 
 def _service_branch_for_order(order=None):
     """Retorna a filial efetiva do pedido ou a filial principal do vendedor."""
-    branch_id = None
     if order is not None:
         branch_id = order.responsible_branch_id or order.origin_branch_id
-    else:
-        branch_id = current_user.primary_branch_id
-    branch = db.session.get(Branch, branch_id) if branch_id else None
+        branch = db.session.get(Branch, branch_id) if branch_id else None
+        if not branch or not branch.is_active or not can_access_branch(branch.id):
+            return None
+        return branch
+
+    branch = db.session.get(Branch, current_user.primary_branch_id) if current_user.primary_branch_id else None
     if not branch or not branch.is_active:
         active_branches = Branch.query.filter_by(is_active=True).order_by(Branch.id).all()
         branch = active_branches[0] if len(active_branches) == 1 else None
