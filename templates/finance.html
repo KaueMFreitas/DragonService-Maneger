@@ -28,6 +28,7 @@
     <p class="muted">Competência considera quando a comissão foi adquirida. Data de pagamento considera quando a quitação foi registrada.</p></div>
   </div>
   <form method="GET" class="form-grid compact-form">
+    <input type="hidden" name="reset_history_page" value="1">
     {% if current_user.is_admin %}
     <div class="field"><label for="commission-seller">Funcionário</label>
       <select id="commission-seller" name="seller_id"><option value="">Todos os funcionários</option>
@@ -148,6 +149,7 @@
 <section class="panel section-gap finance-section finance-history-section">
   <div class="section-heading"><div><p class="eyebrow">HISTÓRICO DE QUITAÇÕES</p><h2>Pagamentos registrados</h2><p class="muted">Cada registro identifica o funcionário, valor, data, responsável e pedidos contemplados.</p></div></div>
   <form method="GET" class="finance-history-filters">
+    <input type="hidden" name="reset_history_page" value="1">
     <input type="hidden" name="seller_id" value="{{ selected_seller_id or '' }}">
     <input type="hidden" name="period_mode" value="{{ period_mode }}">
     <input type="hidden" name="month" value="{{ selected_month }}">
