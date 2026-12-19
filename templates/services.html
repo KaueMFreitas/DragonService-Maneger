@@ -21,11 +21,12 @@
 
 <section class="panel section-gap service-list-panel">
   <div class="section-heading"><div><p class="eyebrow">CATÁLOGO</p><h2>Serviços cadastrados</h2><p class="muted">Clique em um serviço para abrir sua configuração.</p></div></div>
-  <div class="service-filter service-filter-toolbar">
-    <label for="service-filter-input">Pesquisar serviço</label>
-    <div class="service-filter-control"><span aria-hidden="true">⌕</span><input id="service-filter-input" type="search" placeholder="Buscar por ID ou nome..." autocomplete="off"><button type="button" id="service-filter-clear" aria-label="Limpar pesquisa" title="Limpar">×</button></div>
-    <small>Você pode pesquisar pelo número do ID ou pelo nome.</small>
-  </div>
+  <form method="GET" class="service-filter service-filter-toolbar">
+    <input type="hidden" name="reset_page" value="1">
+    <div class="field"><label for="service-filter-id">ID do serviço</label><input id="service-filter-id" type="number" min="1" name="id" value="{{ search_id }}" placeholder="Ex.: 15"></div>
+    <div class="field"><label for="service-filter-name">Nome do serviço</label><input id="service-filter-name" type="search" name="name" value="{{ search_name }}" placeholder="Digite o nome do serviço"></div>
+    <div class="filter-actions"><button class="button button-secondary" type="submit">Procurar</button>{% if search_id or search_name %}<a class="button button-quiet" href="{{ url_for('admin.services') }}">Limpar</a>{% endif %}</div>
+  </form>
   <div class="service-list-head"><span>ID | Serviço</span><span>Preço padrão</span><span>Descrição</span><span>Status</span></div>
   <div class="service-list" id="service-list">
     {% for service in services %}
@@ -40,24 +41,24 @@
     <div class="empty-note">Nenhum serviço disponível para consulta.</div>
     {% endfor %}
   </div>
-  <p class="service-filter-empty" id="service-filter-empty" hidden>Nenhum serviço encontrado nesta página para essa pesquisa.</p>
+  <p class="service-filter-empty" id="service-filter-empty" hidden>Nenhum serviço encontrado para essa pesquisa.</p>
   {% if pagination.pages > 1 %}
   <nav class="orders-pagination" aria-label="Paginação dos serviços">
     <a class="pagination-link {% if not pagination.has_prev %}is-disabled{% endif %}"
-       {% if pagination.has_prev %}href="{{ url_for('admin.services', page=pagination.prev_num) }}"{% else %}aria-disabled="true"{% endif %}>Anterior</a>
+       {% if pagination.has_prev %}href="{{ url_for('admin.services', page=pagination.prev_num, id=search_id, name=search_name) }}"{% else %}aria-disabled="true"{% endif %}>Anterior</a>
     {% for page_number in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
       {% if page_number %}
         {% if page_number == pagination.page %}
           <span class="pagination-link is-current" aria-current="page">{{ page_number }}</span>
         {% else %}
-          <a class="pagination-link" href="{{ url_for('admin.services', page=page_number) }}">{{ page_number }}</a>
+          <a class="pagination-link" href="{{ url_for('admin.services', page=page_number, id=search_id, name=search_name) }}">{{ page_number }}</a>
         {% endif %}
       {% else %}
         <span class="pagination-ellipsis" aria-hidden="true">…</span>
       {% endif %}
     {% endfor %}
     <a class="pagination-link {% if not pagination.has_next %}is-disabled{% endif %}"
-       {% if pagination.has_next %}href="{{ url_for('admin.services', page=pagination.next_num) }}"{% else %}aria-disabled="true"{% endif %}>Próxima página</a>
+       {% if pagination.has_next %}href="{{ url_for('admin.services', page=pagination.next_num, id=search_id, name=search_name) }}"{% else %}aria-disabled="true"{% endif %}>Próxima página</a>
   </nav>
   <p class="pagination-summary">Página {{ pagination.page }} de {{ pagination.pages }} · {{ pagination.total }} serviços cadastrados · 15 por página</p>
   {% endif %}
@@ -142,25 +143,7 @@
 
 <script>
 (function () {
-  const search = document.getElementById("service-filter-input");
-  const clear = document.getElementById("service-filter-clear");
   const rows = Array.from(document.querySelectorAll(".service-list-item"));
-  const empty = document.getElementById("service-filter-empty");
-  function filterServices() {
-    const term = (search.value || "").trim().toLocaleLowerCase("pt-BR");
-    let visible = 0;
-    rows.forEach(row => {
-      const match = !term || row.dataset.serviceId.includes(term) || row.dataset.serviceName.includes(term);
-      row.hidden = !match;
-      if (match) visible += 1;
-    });
-    empty.hidden = visible > 0 || !term;
-    clear.hidden = !term;
-  }
-  search?.addEventListener("input", filterServices);
-  clear?.addEventListener("click", () => { search.value = ""; filterServices(); search.focus(); });
-  clear && (clear.hidden = true);
-
   function closeDialog(dialog) { if (dialog?.open) dialog.close(); }
   rows.forEach(row => row.addEventListener("click", () => {
     const dialog = document.getElementById(row.dataset.serviceModal);
