@@ -150,7 +150,7 @@
 </div>
 {% endif %}
 
-{% if (current_user.is_admin and (sale.commission_history or sale.payments or sale.refunds)) or sale.reopen_requests %}
+{% if (current_user.is_admin and sale.commission_history) or ((has_permission('finance.view_all') or has_permission('sales.payments.manage')) and (sale.payments or sale.refunds)) or sale.reopen_requests %}
 <details id="history-section" class="details-box section-gap">
   <summary>Histórico</summary>
   <div class="details-content">
@@ -330,6 +330,8 @@
     <textarea id="cancel_reason" name="cancel_reason" rows="3" minlength="5" required placeholder="Explique por que o cliente cancelou ou alterou a contratação"></textarea>
     <label>Estorno a registrar agora (R$)</label>
     <input type="number" name="refund_amount" min="0" max="{{ financial.lifetime_net_received }}" step="0.01" value="0.00">
+    <label>Pagamento original do estorno (quando houver)</label>
+    <select name="refund_payment_id"><option value="">Selecione o pagamento</option>{% for payment in sale.payments if payment.status != 'cancelled' %}<option value="{{ payment.id }}">{{ payment.branch.name if payment.branch else 'Filial não identificada' }} · {{ payment.amount|brl }} · {{ payment.method or '—' }} · {{ (payment.paid_at or payment.created_at)|datetime_br }}</option>{% endfor %}</select>
     <label>Motivo do estorno (quando houver)</label>
     <input type="text" name="refund_reason" maxlength="500" placeholder="Motivo da devolução">
     <p class="field-help">Valor líquido total disponível para estorno (todos os meses): {{ financial.lifetime_net_received|brl }}. Uma comissão já adquirida não será apagada pelo cancelamento.</p>
@@ -342,7 +344,7 @@
 <button type="button" class="button button-danger" data-order-panel="cancel-section">Cancelar pedido</button>
 {% endif %}
 {% if is_finalized and can_edit %}<button type="button" class="button button-secondary" data-order-panel="reopen-section">Reabertura</button>{% endif %}
-{% if (current_user.is_admin and (sale.commission_history or sale.payments or sale.refunds)) or sale.reopen_requests %}<button type="button" class="button button-secondary" data-order-panel="history-section">Histórico</button>{% endif %}
+{% if (current_user.is_admin and sale.commission_history) or ((has_permission('finance.view_all') or has_permission('sales.payments.manage')) and (sale.payments or sale.refunds)) or sale.reopen_requests %}<button type="button" class="button button-secondary" data-order-panel="history-section">Histórico</button>{% endif %}
 </div>
 <div id="order-action-panels" class="order-action-panels"></div>
 <script>
