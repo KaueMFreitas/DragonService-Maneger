@@ -64,6 +64,15 @@
         <span class="branch-total-label">{{ branches|length }} {{ 'unidade' if branches|length == 1 else 'unidades' }}</span>
     </div>
 
+    <div class="branch-filter-panel">
+        <div class="branch-filter-intro"><strong>Filtrar filiais</strong><span>Pesquise pelo nome ou pelo ID em todas as unidades.</span></div>
+        <div class="branch-filter-row">
+            <div class="field"><label for="branch-filter-name">Nome da filial</label><input type="search" id="branch-filter-name" placeholder="Digite o nome da filial"></div>
+            <div class="field"><label for="branch-filter-id">ID da filial</label><input type="search" inputmode="numeric" id="branch-filter-id" placeholder="Ex.: 1"></div>
+        </div>
+        <p class="branch-filter-empty" id="branch-filter-empty" hidden>Nenhuma filial corresponde aos filtros informados.</p>
+    </div>
+
     {% for active_state, state_label, state_icon in [(true, 'Filiais ativas', '✓'), (false, 'Filiais desativadas', 'Ⅱ')] %}
     {% set state_branches = branches|selectattr('is_active', 'equalto', active_state)|list %}
     <details class="branch-group-menu" {% if active_state %}open{% endif %}>
@@ -72,10 +81,6 @@
             <span class="branch-group-meta">{{ state_branches|length }} {{ 'filial' if state_branches|length == 1 else 'filiais' }} <span class="branch-group-chevron" aria-hidden="true">⌄</span></span>
         </summary>
         <div class="branch-group-content">
-            <div class="branch-filter-row">
-                <div class="field"><label for="branch-filter-name-{{ 'active' if active_state else 'inactive' }}">Filtrar por nome</label><input type="search" id="branch-filter-name-{{ 'active' if active_state else 'inactive' }}" class="branch-filter-name" placeholder="Digite o nome da filial"></div>
-                <div class="field"><label for="branch-filter-id-{{ 'active' if active_state else 'inactive' }}">Filtrar por ID</label><input type="search" inputmode="numeric" id="branch-filter-id-{{ 'active' if active_state else 'inactive' }}" class="branch-filter-id" placeholder="Ex.: 1"></div>
-            </div>
             <section class="branch-card-grid branch-filter-grid">
                 {% for branch in state_branches %}
                 <article class="branch-card {{ 'is-inactive' if not branch.is_active else '' }}" data-branch-name="{{ branch.name|lower }}" data-branch-id="{{ branch.id }}">
@@ -122,32 +127,38 @@
                 {% else %}
                 <div class="branch-empty-state"><span>▦</span><h3>Nenhuma filial nesta lista</h3><p>{% if active_state %}Cadastre uma filial para começar a estruturar a operação.{% else %}As filiais desativadas aparecerão aqui.{% endif %}</p></div>
                 {% endfor %}
-                <p class="branch-filter-empty" hidden>Nenhuma filial corresponde aos filtros informados.</p>
             </section>
         </div>
     </details>
     {% endfor %}
 
     <script>
-    document.querySelectorAll('.branch-group-menu').forEach(function(menu) {
-        const nameInput = menu.querySelector('.branch-filter-name');
-        const idInput = menu.querySelector('.branch-filter-id');
-        const cards = Array.from(menu.querySelectorAll('.branch-card[data-branch-id]'));
-        const empty = menu.querySelector('.branch-filter-empty');
+    (function() {
+        const nameInput = document.getElementById('branch-filter-name');
+        const idInput = document.getElementById('branch-filter-id');
+        const empty = document.getElementById('branch-filter-empty');
+        const menus = Array.from(document.querySelectorAll('.branch-group-menu'));
+        const cards = Array.from(document.querySelectorAll('.branch-card[data-branch-id]'));
+        if (!nameInput || !idInput) return;
         function filterBranches() {
             const name = (nameInput.value || '').trim().toLocaleLowerCase('pt-BR');
             const id = (idInput.value || '').trim().replace(/^#/, '');
-            let visible = 0;
-            cards.forEach(function(card) {
-                const matches = card.dataset.branchName.includes(name) && card.dataset.branchId.includes(id);
-                card.hidden = !matches;
-                if (matches) visible++;
+            const filtering = Boolean(name || id);
+            let totalVisible = 0;
+            menus.forEach(function(menu) {
+                let groupVisible = 0;
+                menu.querySelectorAll('.branch-card[data-branch-id]').forEach(function(card) {
+                    const matches = card.dataset.branchName.includes(name) && card.dataset.branchId.includes(id);
+                    card.hidden = !matches;
+                    if (matches) { groupVisible++; totalVisible++; }
+                });
+                if (filtering) menu.open = groupVisible > 0;
             });
-            if (empty) empty.hidden = visible !== 0 || cards.length === 0;
+            if (empty) empty.hidden = totalVisible !== 0 || cards.length === 0;
         }
         nameInput.addEventListener('input', filterBranches);
         idInput.addEventListener('input', filterBranches);
-    });
+    })();
     </script>
 
     {% endif %}
