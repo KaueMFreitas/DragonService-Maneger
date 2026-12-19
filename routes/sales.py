@@ -705,6 +705,8 @@ def detail(sale_id):
     pending_responsibility = next((entry for entry in responsibility_requests if entry.status == "pending"), None)
     return render_template(
         "sale_detail.html", sale=order, can_edit=can_manage_order(order),
+        can_cancel=can_manage_order(order) and has_permission("sales.cancel"),
+        can_transfer=has_permission("sales.transfer"),
         can_review_reopen=can_review_reopen(), is_finalized=is_finalized,
         pending_reopen=pending_reopen, approved_reopen=approved_reopen,
         sellers=sellers, responsibility_requests=responsibility_requests,

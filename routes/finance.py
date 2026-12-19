@@ -199,18 +199,16 @@ def index():
             pending_by_employee.values(),
             key=lambda item: (item["seller"].full_name or item["seller"].username or "").lower()
         )
-        history_query = CommissionPayment.query.filter(
-            CommissionPayment.paid_at >= _local_day_start_utc(history_date_from),
-            CommissionPayment.paid_at < _local_day_start_utc(history_date_until),
-        )
+        history_query = branch_scope_query(
+            CommissionPayment.query.join(CommissionPaymentItem).join(Sale).filter(
+                CommissionPayment.paid_at >= _local_day_start_utc(history_date_from),
+                CommissionPayment.paid_at < _local_day_start_utc(history_date_until),
+            )
+        ).distinct()
         if selected_seller_id:
             history_query = history_query.filter(CommissionPayment.employee_id == selected_seller_id)
         if history_type == "etr":
-            history_query = history_query.join(
-                CommissionPaymentItem, CommissionPaymentItem.payment_id == CommissionPayment.id
-            ).join(Sale, Sale.id == CommissionPaymentItem.sale_id).filter(
-                Sale.customer_type == "ETR"
-            ).distinct()
+            history_query = history_query.filter(Sale.customer_type == "ETR")
         history_count = history_query.count()
         history_pages = max((history_count + history_per_page - 1) // history_per_page, 1)
         history_page = min(history_page, history_pages)

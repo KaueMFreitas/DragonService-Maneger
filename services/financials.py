@@ -178,13 +178,14 @@ def build_monthly_chart_data(seller_id=None, month_count=6, start_period=None, e
     start_datetime = datetime.combine(start_date, datetime.min.time())
     end_datetime = datetime.combine(end_date, datetime.min.time())
 
-    sales_query = Sale.query.filter(Sale.status == "sold")
-    payments_query = SalePayment.query.join(Sale).filter(
+    from services.authorization import branch_scope_query
+    sales_query = branch_scope_query(Sale.query.filter(Sale.status == "sold"))
+    payments_query = branch_scope_query(SalePayment.query.join(Sale).filter(
         SalePayment.paid_at >= start_datetime, SalePayment.paid_at < end_datetime
-    )
-    refunds_query = SaleRefund.query.join(Sale).filter(
+    ))
+    refunds_query = branch_scope_query(SaleRefund.query.join(Sale).filter(
         SaleRefund.refunded_at >= start_datetime, SaleRefund.refunded_at < end_datetime
-    )
+    ))
     if seller_id is not None:
         sales_query = sales_query.filter(Sale.seller_id == seller_id)
         payments_query = payments_query.filter(Sale.seller_id == seller_id)

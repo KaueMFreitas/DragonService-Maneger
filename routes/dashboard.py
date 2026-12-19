@@ -67,7 +67,7 @@ def index():
 
     top_sellers = []
     if has_permission("reports.view_all"):
-        top_sellers = db.session.query(
+        top_sellers = branch_scope_query(db.session.query(
             User.username, User.full_name,
             func.coalesce(func.sum(Sale.total), 0).label("total"),
         ).join(Sale, Sale.seller_id == User.id).filter(
@@ -78,7 +78,8 @@ def index():
             ),
         ).group_by(User.id, User.username, User.full_name).order_by(
             func.sum(Sale.total).desc()
-        ).limit(5).all()
+        ).limit(5))
+        top_sellers = top_sellers.all()
 
     chart_data = build_monthly_chart_data(
         seller_id=None if has_permission("dashboard.view_all") else current_user.id,
