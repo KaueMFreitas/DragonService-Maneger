@@ -91,6 +91,14 @@ def apply_role_permissions():
     if db.engine.dialect.name != "sqlite":
         raise RuntimeError("A migração de permissões foi preparada para o SQLite atual.")
     inspector = inspect(db.engine)
+    if "schema_migration" in inspector.get_table_names():
+        with db.engine.connect() as connection:
+            applied = connection.execute(
+                text("SELECT 1 FROM schema_migration WHERE version=:version"),
+                {"version": VERSION},
+            ).first()
+        if applied:
+            return False
     if "user" not in inspector.get_table_names():
         raise RuntimeError("Tabela user ausente; não é possível migrar os cargos.")
     columns = {c["name"] for c in inspector.get_columns("user")}
@@ -125,6 +133,7 @@ def apply_role_permissions():
                 elif not wanted and link is not None:
                     db.session.delete(link)
         db.session.flush()
+    db.session.commit()
 
     with db.engine.begin() as connection:
         connection.execute(text("""
