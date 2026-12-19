@@ -1,28 +1,5 @@
 {% extends "base.html" %}
 {% block title %}Painel | DragonServiceManeger
-<script>
-document.addEventListener("DOMContentLoaded", function () {
-  document.querySelectorAll("[data-open-dialog]").forEach(function (button) {
-    button.addEventListener("click", function () {
-      const dialog = document.getElementById(button.dataset.openDialog);
-      if (dialog && typeof dialog.showModal === "function") dialog.showModal();
-    });
-  });
-  document.querySelectorAll("[data-close-dialog]").forEach(function (button) {
-    button.addEventListener("click", function () {
-      const dialog = button.closest("dialog");
-      if (dialog) dialog.close();
-    });
-  });
-  const dialog = document.getElementById("all-deliveries-dialog");
-  if (dialog) {
-    dialog.addEventListener("click", function (event) {
-      if (event.target === dialog) dialog.close();
-    });
-  }
-});
-</script>
-
 {% endblock %}
 {% block content %}
 <header class="page-header">
@@ -42,7 +19,7 @@ document.addEventListener("DOMContentLoaded", function () {
 {% include "_dashboard_chart.html" %}
 <div class="content-grid dashboard-lower">
   <section class="panel">
-    <div class="section-heading"><div><p class="eyebrow">PREVISÃO COMERCIAL</p><h2>Próximas entregas</h2></div><a class="text-link" href="{{ url_for('finance.index') }}">Ver financeiro</a></div>
+    <div class="section-heading"><div><p class="eyebrow">PREVISÃO COMERCIAL</p><h2>Próximas entregas</h2></div></div>
     {% if deliveries %}
       <div class="stack-list">
       {% for sale in deliveries[:5] %}
