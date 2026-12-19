@@ -13,6 +13,83 @@
   const customerApi = window.DSM_CUSTOMER_API;
   const vehicleApi = window.DSM_VEHICLE_API;
   const serviceApi = window.DSM_SERVICE_API;
+  // Atualização centralizada das notificações: novos tipos são exibidos
+  // automaticamente desde que sejam gravados em OperationalNotification.
+  const liveNotifications = document.getElementById("dsm-live-notifications");
+  if (liveNotifications) {
+    const api = liveNotifications.dataset.api;
+    let lastNotificationId = Number(liveNotifications.dataset.cursor || 0);
+    let polling = false;
+
+    function updateBadge(id, value) {
+      const badge = document.getElementById(id);
+      if (!badge) return;
+      const count = Number(value || 0);
+      badge.textContent = String(count);
+      badge.hidden = count < 1;
+    }
+
+    function showNotificationToast(item) {
+      const host = document.getElementById("dsm-notification-toasts") || (function () {
+        const element = document.createElement("div");
+        element.id = "dsm-notification-toasts";
+        element.style.cssText = "position:fixed;right:20px;top:20px;z-index:9999;display:flex;flex-direction:column;gap:10px;width:min(360px,calc(100vw - 40px));";
+        document.body.appendChild(element);
+        return element;
+      })();
+
+      const toast = document.createElement("a");
+      toast.href = item.url || "#";
+      toast.style.cssText = "display:block;padding:14px 16px;border-radius:10px;background:#20252d;color:#fff;text-decoration:none;box-shadow:0 8px 28px rgba(0,0,0,.28);border-left:4px solid #4da3ff;";
+      const title = document.createElement("strong");
+      title.textContent = item.title || "Nova notificação";
+      title.style.cssText = "display:block;margin-bottom:5px;";
+      const message = document.createElement("span");
+      message.textContent = item.message || "Você recebeu uma nova notificação.";
+      message.style.cssText = "display:block;font-size:13px;line-height:1.45;color:#e1e5eb;";
+      toast.appendChild(title);
+      toast.appendChild(message);
+      host.appendChild(toast);
+      window.setTimeout(function () {
+        toast.style.opacity = "0";
+        toast.style.transition = "opacity .25s ease";
+        window.setTimeout(function () { toast.remove(); }, 300);
+      }, 8000);
+    }
+
+    async function pollNotifications() {
+      if (polling || document.hidden) return;
+      polling = true;
+      try {
+        const response = await fetch(api + "?after_id=" + encodeURIComponent(lastNotificationId), {
+          credentials: "same-origin",
+          headers: { "X-Requested-With": "fetch" },
+          cache: "no-store"
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        updateBadge("orders-notification-count", data.orders_count);
+        updateBadge("finance-notification-count", data.finance_count);
+        (data.notifications || []).forEach(function (item) {
+          if (Number(item.id) > lastNotificationId) {
+            lastNotificationId = Number(item.id);
+            showNotificationToast(item);
+          }
+        });
+      } catch (error) {
+        // Falhas temporárias de rede não interrompem as próximas consultas.
+      } finally {
+        polling = false;
+      }
+    }
+
+    pollNotifications();
+    window.setInterval(pollNotifications, 5000);
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) pollNotifications();
+    });
+  }
+
 
   function formatBRL(value) {
     return Number(value || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });

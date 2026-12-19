@@ -682,7 +682,7 @@ def create_app():
             unread_reopen_notification_count = OperationalNotification.query.filter(
                 OperationalNotification.recipient_id == current_user.id,
                 or_(
-                    and_(OperationalNotification.kind.in_(("reopen_approved", "reopen_requested")), OperationalNotification.read_at.is_(None)),
+                    and_(OperationalNotification.kind.in_(("reopen_approved", "reopen_requested", "responsibility_transferred")), OperationalNotification.read_at.is_(None)),
                     and_(OperationalNotification.kind == "responsibility_requested", OperationalNotification.resolved_at.is_(None)),
                 ),
             ).count()
@@ -691,10 +691,18 @@ def create_app():
                 OperationalNotification.kind == "etr_commission_pending",
                 OperationalNotification.resolved_at.is_(None),
             ).count()
+            latest_notification_id = OperationalNotification.query.filter_by(
+                recipient_id=current_user.id
+            ).with_entities(OperationalNotification.id).order_by(
+                OperationalNotification.id.desc()
+            ).limit(1).scalar() or 0
+        else:
+            latest_notification_id = 0
         return {
             "current_year": __import__("datetime").date.today().year,
             "unread_reopen_notification_count": unread_reopen_notification_count,
             "unresolved_etr_commission_notification_count": unresolved_etr_commission_notification_count,
+            "latest_notification_id": latest_notification_id,
             "has_permission": has_permission,
         }
 

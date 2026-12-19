@@ -575,6 +575,54 @@ def open_notification(notification_id):
     return redirect(url_for("sales.list_sales"))
 
 
+@bp.route("/api/notificacoes/atualizacoes")
+@login_required
+def notification_updates():
+    """Entrega notificações novas e contadores apenas ao usuário autenticado."""
+    try:
+        after_id = max(0, int(request.args.get("after_id", "0")))
+    except (TypeError, ValueError):
+        after_id = 0
+
+    recipient_filter = OperationalNotification.recipient_id == current_user.id
+    notifications = OperationalNotification.query.filter(
+        recipient_filter,
+        OperationalNotification.id > after_id,
+    ).order_by(OperationalNotification.id.asc()).limit(30).all()
+
+    unread_orders = OperationalNotification.query.filter(
+        recipient_filter,
+        or_(
+            and_(
+                OperationalNotification.kind.in_((
+                    "reopen_approved", "reopen_requested", "responsibility_transferred"
+                )),
+                OperationalNotification.read_at.is_(None),
+            ),
+            and_(
+                OperationalNotification.kind == "responsibility_requested",
+                OperationalNotification.resolved_at.is_(None),
+            ),
+        ),
+    ).count()
+    pending_commissions = OperationalNotification.query.filter(
+        recipient_filter,
+        OperationalNotification.kind == "etr_commission_pending",
+        OperationalNotification.resolved_at.is_(None),
+    ).count()
+
+    return jsonify({
+        "orders_count": unread_orders,
+        "finance_count": pending_commissions,
+        "notifications": [{
+            "id": item.id,
+            "title": item.title,
+            "message": item.message,
+            "url": url_for("sales.open_notification", notification_id=item.id),
+        } for item in notifications],
+    })
+
+
 @bp.route("/api/clientes")
 @permission_required("customers.view")
 def search_customers():
@@ -862,6 +910,13 @@ def transfer_sale(sale_id):
             requested_at=datetime.utcnow(), reviewed_at=datetime.utcnow(),
         ))
         order.responsible_id = target.id
+        db.session.add(OperationalNotification(
+            recipient_id=target.id,
+            sale_id=order.id,
+            title="Pedido transferido para você",
+            message=f"A responsabilidade pelo pedido #{order.id} foi transferida para você por {current_user.display_name}.",
+            kind="responsibility_transferred",
+        ))
         db.session.commit()
         flash(f"Responsável pelo pedido alterado para {target.display_name}.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
@@ -928,6 +983,13 @@ def decide_responsibility(request_id):
                 order.responsible_id = item.requested_by_id
                 item.new_responsible_id = item.requested_by_id
                 item.status = "approved"
+                db.session.add(OperationalNotification(
+                    recipient_id=item.requested_by_id,
+                    sale_id=order.id,
+                    title="Pedido transferido para você",
+                    message=f"A solicitação foi aprovada. Agora você é o responsável pelo pedido #{order.id}.",
+                    kind="responsibility_transferred",
+                ))
                 flash(f"Responsabilidade do pedido #{order.id} transferida para {item.requested_by.display_name}.", "success")
         else:
             item.status = "rejected"
