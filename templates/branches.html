@@ -8,7 +8,7 @@
             <h1>Filiais</h1>
             <p class="muted">Gerencie as unidades da empresa, acompanhe os colaboradores vinculados e mantenha os acessos organizados.</p>
         </div>
-        {% if can_create %}<a class="button button-primary" href="#nova-filial">＋ Nova filial</a>{% endif %}
+        {% if can_create %}<button class="button button-primary" type="button" id="open-branch-create">＋ Nova filial</button>{% endif %}
     </header>
 
     {% if can_view %}
@@ -29,22 +29,34 @@
 
     {% endif %}
     {% if can_create %}
-    <section class="branch-create-panel" id="nova-filial">
-        <div class="branch-create-copy">
-            <span class="branch-create-icon">＋</span>
-            <div>
-                <h2>Adicionar uma filial</h2>
-                <p>Cadastre uma nova unidade para começar a organizar os vínculos e a operação.</p>
-            </div>
+    <dialog class="branch-create-dialog" id="branch-create-dialog" aria-labelledby="branch-create-title">
+        <div class="branch-create-dialog-header">
+            <div><p class="eyebrow">NOVA UNIDADE</p><h2 id="branch-create-title">Adicionar filial</h2><p class="muted">Informe o nome da nova unidade.</p></div>
+            <button type="button" class="branch-dialog-close" id="close-branch-create" aria-label="Fechar">×</button>
         </div>
-        <form method="POST" class="branch-create-form">
+        <form method="POST" class="branch-create-dialog-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="action" value="create">
             <div class="field"><label for="branch-new-name">Nome da filial</label><input id="branch-new-name" name="name" maxlength="120" required placeholder="Ex.: São Vicente"></div>
-            <button class="button button-primary" type="submit">Cadastrar filial</button>
+            <div class="branch-dialog-actions"><button class="button button-quiet" type="button" id="cancel-branch-create">Cancelar</button><button class="button button-primary" type="submit">Cadastrar filial</button></div>
         </form>
-    </section>
-
+    </dialog>
+    <script>
+    (function() {
+        const dialog = document.getElementById('branch-create-dialog');
+        const open = document.getElementById('open-branch-create');
+        const close = document.getElementById('close-branch-create');
+        const cancel = document.getElementById('cancel-branch-create');
+        if (!dialog || !open) return;
+        open.addEventListener('click', function() { dialog.showModal(); });
+        [close, cancel].forEach(function(button) {
+            if (button) button.addEventListener('click', function() { dialog.close(); });
+        });
+        dialog.addEventListener('click', function(event) {
+            if (event.target === dialog) dialog.close();
+        });
+    })();
+    </script>
     {% endif %}
     {% if can_view %}
     <div class="branch-list-heading">
