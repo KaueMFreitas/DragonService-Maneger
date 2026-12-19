@@ -184,10 +184,10 @@ def build_monthly_chart_data(seller_id=None, month_count=6, start_period=None, e
     exact_end_date = end_date or chart_end_date
     from zoneinfo import ZoneInfo
     local_zone = ZoneInfo(LOCAL_TIMEZONE)
-    start_datetime = datetime.combine(chart_start_date, datetime.min.time()).replace(
+    start_datetime = datetime.combine(exact_start_date, datetime.min.time()).replace(
         tzinfo=local_zone
     ).astimezone(timezone.utc).replace(tzinfo=None)
-    end_datetime = datetime.combine(chart_end_date, datetime.min.time()).replace(
+    end_datetime = datetime.combine(exact_end_date, datetime.min.time()).replace(
         tzinfo=local_zone
     ).astimezone(timezone.utc).replace(tzinfo=None)
 
