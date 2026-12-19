@@ -19,12 +19,16 @@
 </section>
 
 {% for role in roles %}
-<section class="panel section-gap role-editor-card">
-  <div class="role-editor-header">
+<details class="panel section-gap role-editor-card role-accordion">
+  <summary class="role-accordion-summary">
     <div class="role-title-group">
       <div><h2>{{ role.name }}</h2><p class="muted">{{ role.description or ('Cargo protegido do sistema' if role.is_system else 'Cargo personalizado') }}</p></div>
       {% if role.is_system %}<span class="role-protected-label">Cargo protegido</span>{% else %}<span class="role-custom-label">Personalizado</span>{% endif %}
     </div>
+    <span class="role-accordion-meta">Configurar permissões <span class="role-accordion-chevron" aria-hidden="true">⌄</span></span>
+  </summary>
+  <div class="role-accordion-body">
+  <div class="role-editor-header">
     {% if not role.is_system %}
     <form method="POST" class="role-status-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -75,6 +79,7 @@
     <div class="role-save-footer"><span>As alterações afetam todos os funcionários com este cargo.</span><button class="button button-primary" type="submit">Salvar permissões do cargo</button></div>
     {% endif %}
   </form>
-</section>
+  </div>
+</details>
 {% endfor %}
 {% endblock %}
