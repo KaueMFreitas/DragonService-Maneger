@@ -39,6 +39,15 @@
   <article class="metric-card"><span>Ticket médio</span><strong>{{ average_ticket|brl }}</strong><small>Faturamento bruto ÷ pedidos vendidos</small></article>
 </section>
 {% include "_financial_chart.html" %}
+{% if annual_trend_rows|length > 1 %}
+<section class="panel section-gap finance-section finance-annual-trends">
+  <div class="section-heading"><div><p class="eyebrow">EVOLUÇÃO ANUAL</p><h2>Comparativo por ano</h2><p class="muted">Totais anuais calculados a partir das movimentações mensais do período selecionado.</p></div></div>
+  <div class="table-wrap"><table class="data-table">
+    <thead><tr><th>Ano</th><th>Faturamento bruto</th><th>Recebido</th><th>Estornado</th></tr></thead>
+    <tbody>{% for row in annual_trend_rows %}<tr><td><strong>{{ row.year }}</strong></td><td>{{ row.sales|brl }}</td><td>{{ row.received|brl }}</td><td>{{ row.refunds|brl }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
 <section class="panel section-gap finance-section finance-payment-methods">
   <div class="section-heading"><div><p class="eyebrow">RECEBIMENTOS</p><h2>Recebimentos líquidos por forma de pagamento</h2><p class="muted">Recebimentos menos estornos vinculados a cada forma de pagamento no período.</p></div></div>
   <div class="stack-list">{% for item in payment_method_rows %}<div class="list-row"><span class="list-main"><strong>{{ item.method }}</strong></span><strong class="row-value">{{ item.amount|brl }}</strong></div>{% else %}<p class="empty-note">Nenhum recebimento no período selecionado.</p>{% endfor %}</div>
