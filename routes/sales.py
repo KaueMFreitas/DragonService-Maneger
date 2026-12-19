@@ -11,7 +11,7 @@ from flask import (
 from flask_login import login_required, current_user
 from sqlalchemy import and_, or_, func
 
-from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, Customer, Vehicle, Service, User, OperationalNotification, Branch, BranchServicePrice, SaleBranchAssignment
+from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, SaleDiscount, Customer, Vehicle, Service, User, OperationalNotification, Branch, BranchServicePrice, SaleBranchAssignment
 from services.financials import sale_amounts, refresh_sale_financial_state, start_new_payment_cycle
 from utils import money, admin_required
 from services.authorization import has_permission, permission_required, can_access_sale as user_can_access_sale, sale_scope_query, branch_scope_query, can_access_branch
@@ -54,6 +54,46 @@ def _branch_transfer_approvers(branch_id):
         if has_permission("sales.branch_transfer.approve", user) and _user_linked_to_branch(user, branch_id):
             recipients.append(user)
     return recipients
+
+
+def _discount_approvers(branch_id):
+    """Colaboradores com permissão de aprovação e vínculo explícito à filial."""
+    return [
+        user for user in User.query.filter_by(active=True).all()
+        if has_permission("sales.discount.approve", user)
+        and _user_linked_to_branch(user, branch_id)
+    ]
+
+
+def _apply_sale_discount(discount, actor, approved=False):
+    """Aplica o desconto sem reescrever pagamentos, estornos ou comissões já quitadas."""
+    order = discount.sale
+    previous_total = money(order.total)
+    if discount.amount <= 0 or money(discount.amount) > previous_total:
+        raise ValueError("O desconto não pode ser maior que o valor atual do pedido.")
+
+    previous_commission = money(order.commission_amount)
+    order.global_discount = money(order.global_discount) + money(discount.amount)
+    order.total = money(previous_total - money(discount.amount))
+    discount.previous_total = previous_total
+    discount.new_total = money(order.total)
+    discount.reviewed_by_id = actor.id if approved else discount.reviewed_by_id
+    discount.reviewed_at = datetime.utcnow() if approved else discount.reviewed_at
+    discount.applied_at = datetime.utcnow()
+    discount.status = "approved" if approved else "applied"
+
+    refresh_sale_financial_state(order)
+    if money(order.commission_amount) != previous_commission:
+        db.session.add(SaleCommissionHistory(
+            sale_id=order.id,
+            created_by_id=actor.id,
+            reason="Comissão recalculada após aplicação de desconto autorizado.",
+            commission_rate=money(order.commission_rate),
+            previous_total=previous_total,
+            new_total=money(order.total),
+            previous_amount=previous_commission,
+            new_amount=money(order.commission_amount),
+        ))
 
 
 def _apply_branch_transfer(item, actor, final_status):
@@ -895,6 +935,13 @@ def detail(sale_id):
             if entry.status == "pending" and entry.destination_branch_id
         ), None),
         financial=sale_amounts(order), today=datetime.now(ZoneInfo("America/Sao_Paulo")).date(),
+        discount_history=order.discount_entries,
+        pending_discount=next((entry for entry in order.discount_entries if entry.status == "pending"), None),
+        can_apply_discount=can_manage_order(order) and has_permission("sales.discount.apply"),
+        can_review_discount=(
+            has_permission("sales.discount.approve")
+            and _user_linked_to_branch(current_user, order.responsible_branch_id or order.origin_branch_id)
+        ),
     )
 
 
@@ -1467,6 +1514,148 @@ def refund_sale(sale_id):
             db.session.commit()
             flash("Estorno registrado e vinculado ao pagamento original. A filial do recebimento foi preservada.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
+
+@bp.route("/<int:sale_id>/desconto", methods=["POST"])
+@login_required
+def request_sale_discount(sale_id):
+    order = db.get_or_404(Sale, sale_id)
+    if not can_manage_order(order) or not has_permission("sales.discount.apply"):
+        abort(403)
+    if order.status != "sold":
+        flash("Descontos adicionais só podem ser registrados em pedidos vendidos.", "warning")
+        return redirect(url_for("sales.detail", sale_id=order.id))
+
+    amount = money(request.form.get("discount_amount", "0"))
+    reason = request.form.get("discount_reason", "").strip()
+    branch_id = order.responsible_branch_id or order.origin_branch_id
+    balance = sale_amounts(order)["balance"]
+    pending = SaleDiscount.query.filter_by(sale_id=order.id, status="pending").first()
+
+    if pending:
+        flash("Este pedido já possui um desconto aguardando autorização.", "warning")
+    elif amount <= 0 or amount > money(order.total):
+        flash("Informe um desconto maior que zero e que não ultrapasse o valor atual do pedido.", "danger")
+    elif len(reason) < 5 or len(reason) > 500:
+        flash("Informe o motivo do desconto com pelo menos 5 e no máximo 500 caracteres.", "danger")
+    elif not branch_id:
+        flash("Não foi possível identificar a filial responsável pelo pedido.", "danger")
+    else:
+        discount = SaleDiscount(
+            sale_id=order.id,
+            branch_id=branch_id,
+            amount=amount,
+            previous_total=money(order.total),
+            requested_by_id=current_user.id,
+            reason=reason,
+            status="pending" if amount > balance else "applied",
+            requested_at=datetime.utcnow(),
+        )
+        db.session.add(discount)
+        db.session.flush()
+
+        if amount > balance:
+            approvers = _discount_approvers(branch_id)
+            if not approvers:
+                db.session.rollback()
+                flash("Não há Gerente ou Administrador autorizado e vinculado à filial para aprovar este desconto.", "danger")
+                return redirect(url_for("sales.detail", sale_id=order.id))
+            for recipient in approvers:
+                if recipient.id == current_user.id:
+                    continue
+                db.session.add(OperationalNotification(
+                    recipient_id=recipient.id,
+                    sale_id=order.id,
+                    title="Desconto aguardando autorização",
+                    message=f"{current_user.display_name} solicitou desconto de R$ {amount:.2f} no pedido #{order.id}. A aprovação é necessária porque o desconto supera o saldo devedor.",
+                    kind="sale_discount_requested",
+                ))
+            flash("Desconto enviado para aprovação da Gerência/Administração da filial responsável.", "success")
+        else:
+            try:
+                _apply_sale_discount(discount, current_user)
+            except ValueError as error:
+                db.session.rollback()
+                flash(str(error), "danger")
+                return redirect(url_for("sales.detail", sale_id=order.id))
+            flash("Desconto aplicado. O saldo do pedido foi atualizado.", "success")
+        db.session.commit()
+    return redirect(url_for("sales.detail", sale_id=order.id))
+
+
+@bp.route("/descontos/<int:discount_id>/decidir", methods=["POST"])
+@login_required
+def decide_sale_discount(discount_id):
+    discount = db.get_or_404(SaleDiscount, discount_id)
+    order = discount.sale
+    if (
+        not has_permission("sales.discount.approve")
+        or not _user_linked_to_branch(current_user, discount.branch_id)
+        or not user_can_access_sale(order)
+    ):
+        abort(403)
+    if discount.status != "pending":
+        flash("Esta solicitação de desconto já foi analisada.", "warning")
+        return redirect(url_for("sales.detail", sale_id=order.id))
+
+    decision = request.form.get("decision")
+    note = request.form.get("decision_note", "").strip() or None
+    current_branch_id = order.responsible_branch_id or order.origin_branch_id
+    if decision not in ("approve", "reject"):
+        flash("Decisão inválida.", "danger")
+    else:
+        discount.reviewed_by_id = current_user.id
+        discount.reviewed_at = datetime.utcnow()
+        discount.decision_note = note
+        if decision == "approve" and current_branch_id != discount.branch_id:
+            discount.status = "rejected"
+            discount.decision_note = note or "A filial responsável mudou antes da análise."
+            db.session.add(OperationalNotification(
+                recipient_id=discount.requested_by_id,
+                sale_id=order.id,
+                title="Desconto não aplicado",
+                message=f"A solicitação de desconto do pedido #{order.id} foi encerrada porque a filial responsável mudou.",
+                kind="sale_discount_rejected",
+            ))
+            flash("A filial responsável mudou. O desconto não foi aplicado.", "warning")
+        elif decision == "approve" and money(order.total) != money(discount.previous_total):
+            discount.status = "rejected"
+            discount.decision_note = note or "O valor do pedido mudou antes da análise."
+            db.session.add(OperationalNotification(
+                recipient_id=discount.requested_by_id,
+                sale_id=order.id,
+                title="Desconto não aplicado",
+                message=f"A solicitação de desconto do pedido #{order.id} foi encerrada porque o valor do pedido mudou.",
+                kind="sale_discount_rejected",
+            ))
+            flash("O valor do pedido mudou desde a solicitação. Faça uma nova solicitação com o saldo atualizado.", "warning")
+        elif decision == "approve":
+            try:
+                _apply_sale_discount(discount, current_user, approved=True)
+                db.session.add(OperationalNotification(
+                    recipient_id=discount.requested_by_id,
+                    sale_id=order.id,
+                    title="Desconto aprovado",
+                    message=f"O desconto de R$ {money(discount.amount):.2f} do pedido #{order.id} foi aprovado e aplicado.",
+                    kind="sale_discount_approved",
+                ))
+                flash("Desconto aprovado e aplicado. Eventual valor excedente permanece como crédito do cliente.", "success")
+            except ValueError as error:
+                discount.status = "rejected"
+                discount.decision_note = str(error)
+                flash(str(error), "warning")
+        else:
+            discount.status = "rejected"
+            db.session.add(OperationalNotification(
+                recipient_id=discount.requested_by_id,
+                sale_id=order.id,
+                title="Desconto recusado",
+                message=f"A solicitação de desconto do pedido #{order.id} foi recusada.",
+                kind="sale_discount_rejected",
+            ))
+            flash("Desconto recusado. O pedido permaneceu inalterado.", "info")
+        db.session.commit()
+    return redirect(url_for("sales.detail", sale_id=order.id))
+
 
 @bp.route("/<int:sale_id>/entrega/confirmar", methods=["POST"])
 @login_required
