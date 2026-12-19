@@ -1450,3 +1450,14 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .branch-filter-intro span{font-size:10px;color:var(--muted)}
 .branch-filter-panel .branch-filter-row{margin:0}
 .branch-filter-panel .branch-filter-empty{margin:0}
+
+
+/* Categoria de abrangência global por cargo. */
+.permission-all-branches-menu{margin-bottom:2px;border-color:var(--border)}
+.permission-all-branches-content{padding:13px 15px}
+.permission-all-branches-option{display:flex;align-items:center;justify-content:space-between;gap:18px;cursor:pointer}
+.permission-all-branches-option>span{display:grid;gap:5px;max-width:680px}
+.permission-all-branches-option strong{font-size:12px;color:var(--text)}
+.permission-all-branches-option small{font-size:11px;line-height:1.55;color:var(--muted)}
+.permission-all-branches-option input{width:18px;height:18px;flex:0 0 auto;accent-color:var(--orange-light);cursor:pointer}
+@media(max-width:600px){.permission-all-branches-content{padding:11px}.permission-all-branches-option{align-items:flex-start;gap:12px}}
