@@ -150,7 +150,43 @@
 </div>
 {% endif %}
 
-{% if (current_user.is_admin and sale.commission_history) or ((has_permission('finance.view_all') or has_permission('sales.payments.manage')) and (sale.payments or sale.refunds)) or sale.reopen_requests %}
+{% if sale.status == 'sold' %}
+<section class="panel section-gap discount-management-panel">
+  <div class="section-heading"><div><p class="eyebrow">AJUSTE FINANCEIRO</p><h2>Descontos</h2><p class="muted">O limite sem aprovação é o saldo devedor atual: {{ financial.balance|brl }}. Descontos acima desse valor dependem da Gerência/Administração vinculada à filial responsável.</p></div></div>
+  {% if pending_discount %}
+    <div class="notice notice-warning">
+      <strong>Desconto aguardando autorização</strong>
+      <p>{{ pending_discount.amount|brl }} solicitado por {{ pending_discount.requested_by.display_name if pending_discount.requested_by else 'Colaborador' }} em {{ pending_discount.requested_at|datetime_br }}.</p>
+      {% if can_review_discount %}
+      <div class="discount-decision-actions">
+        <form method="POST" action="{{ url_for('sales.decide_sale_discount', discount_id=pending_discount.id) }}" class="form-stack compact-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="decision" value="approve">
+          <label>Observação da aprovação (opcional)</label><input name="decision_note" maxlength="500">
+          <button class="button button-primary" type="submit">Aprovar e aplicar desconto</button>
+        </form>
+        <form method="POST" action="{{ url_for('sales.decide_sale_discount', discount_id=pending_discount.id) }}" class="form-stack compact-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="decision" value="reject">
+          <label>Motivo da recusa (opcional)</label><input name="decision_note" maxlength="500">
+          <button class="button button-danger" type="submit">Recusar desconto</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+  {% elif can_apply_discount %}
+    <form method="POST" action="{{ url_for('sales.request_sale_discount', sale_id=sale.id) }}" class="form-stack compact-form discount-request-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field"><label>Valor do desconto (R$)</label><input type="number" name="discount_amount" min="0.01" max="{{ sale.total }}" step="0.01" required></div>
+      <div class="field"><label>Motivo do desconto</label><input name="discount_reason" minlength="5" maxlength="500" required></div>
+      <button class="button button-secondary" type="submit">Registrar desconto</button>
+    </form>
+  {% endif %}
+  {% if financial.credit_remaining > 0 %}
+    <p class="field-help">Crédito excedente do cliente: <strong>{{ financial.credit_remaining|brl }}</strong>. Nenhum estorno será feito automaticamente; a devolução poderá ser registrada posteriormente por alguém com permissão financeira, vinculada ao pagamento original.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if (current_user.is_admin and sale.commission_history) or ((has_permission('finance.view_all') or has_permission('sales.payments.manage')) and (sale.payments or sale.refunds)) or sale.reopen_requests or discount_history %}
 <details id="history-section" class="details-box section-gap">
   <summary>Histórico</summary>
   <div class="details-content">
@@ -161,6 +197,28 @@
     <thead><tr><th>Data</th><th>Responsável</th><th>Total anterior</th><th>Novo total</th><th>Taxa</th><th>Comissão anterior</th><th>Nova comissão</th><th>Motivo</th></tr></thead>
     <tbody>{% for entry in sale.commission_history %}
       <tr><td>{{ entry.created_at.strftime('%d/%m/%Y %H:%M') }}</td><td>{{ entry.created_by.display_name if entry.created_by else 'Sistema' }}</td><td>{{ entry.previous_total|brl }}</td><td>{{ entry.new_total|brl }}</td><td>{{ entry.commission_rate }}%</td><td>{{ entry.previous_amount|brl }}</td><td>{{ entry.new_amount|brl }}</td><td>{{ entry.reason }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+
+{% if discount_history %}
+<section class="history-group">
+  <div class="history-group-heading"><div><p class="eyebrow">DESCONTOS</p><h3>Histórico de descontos</h3><p class="history-description">Cada desconto preserva a filial responsável no momento da solicitação e o registro da autorização.</p></div></div>
+  <div class="table-wrap"><table class="data-table">
+    <thead><tr><th>Data</th><th>Filial</th><th>Solicitado por</th><th>Valor</th><th>Total anterior</th><th>Novo total</th><th>Situação</th><th>Analisado por</th><th>Motivo / decisão</th></tr></thead>
+    <tbody>{% for entry in discount_history %}
+      <tr>
+        <td>{{ entry.requested_at|datetime_br }}</td>
+        <td>{{ entry.branch.name if entry.branch else '—' }}</td>
+        <td>{{ entry.requested_by.display_name if entry.requested_by else '—' }}</td>
+        <td>{{ entry.amount|brl }}</td>
+        <td>{{ entry.previous_total|brl }}</td>
+        <td>{{ entry.new_total|brl if entry.new_total is not none else '—' }}</td>
+        <td>{% if entry.status == 'pending' %}<span class="status status-pending">Pendente</span>{% elif entry.status in ('applied', 'approved') %}<span class="status status-active">{{ 'Aprovado' if entry.status == 'approved' else 'Aplicado' }}</span>{% else %}<span class="status status-cancelled">Recusado</span>{% endif %}</td>
+        <td>{{ entry.reviewed_by.display_name if entry.reviewed_by else '—' }}</td>
+        <td>{{ entry.reason }}{% if entry.decision_note %}<small class="table-sub">{{ entry.decision_note }}</small>{% endif %}</td>
+      </tr>
     {% endfor %}</tbody>
   </table></div>
 </section>
