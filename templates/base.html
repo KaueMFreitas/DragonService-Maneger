@@ -28,10 +28,12 @@
             {% if has_permission('sales.view_all') or has_permission('sales.view_own') %}<a href="{{ url_for('sales.list_sales') }}" class="navigation-orders-link">Pedidos<span id="orders-notification-count" class="navigation-notification-count"{% if not unread_reopen_notification_count %} hidden{% endif %}>{{ unread_reopen_notification_count }}</span></a>{% endif %}
             {% if has_permission('finance.view_all') or has_permission('finance.view_own') %}<a href="{{ url_for('finance.index') }}" class="navigation-orders-link">Financeiro<span id="finance-notification-count" class="navigation-notification-count"{% if not unresolved_etr_commission_notification_count %} hidden{% endif %}>{{ unresolved_etr_commission_notification_count }}</span></a>{% endif %}
             {% if has_permission('users.view_team') and current_user.role != 'admin' %}<a href="{{ url_for('admin.team') }}">Equipe</a>{% endif %}
+            {% if has_permission("branches.view") or has_permission("branches.view_all") or has_permission("branches.create") or has_permission("branches.edit") %}
+            <a href="{{ url_for('admin.branches') }}">Filiais</a>
+            {% endif %}
             {% if current_user.role == 'admin' %}
             <a href="{{ url_for('admin.settings') }}">Configurações</a>
             <a href="{{ url_for('admin.users') }}">Usuários</a>
-            <a href="{{ url_for('admin.branches') }}">Filiais</a>
             <a href="{{ url_for('admin.roles') }}">Cargos e permissões</a>
             {% endif %}
         </nav>
