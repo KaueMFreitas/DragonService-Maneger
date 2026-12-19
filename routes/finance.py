@@ -12,7 +12,7 @@ from models import (
 )
 from services.financials import sale_amounts, build_monthly_chart_data
 from utils import money, admin_required
-from services.authorization import has_permission, permission_required, branch_scope_query
+from services.authorization import has_permission, permission_required, branch_scope_query, branch_movement_scope_query
 from services.settings import get_cycle_period
 
 bp = Blueprint("finance", __name__, url_prefix="/financeiro")
@@ -63,8 +63,8 @@ def _finance_data_version():
     sales_query = branch_scope_query(Sale.query.filter(
         Sale.status.in_(("sold", "cancelled"))
     ))
-    payments_query = branch_scope_query(SalePayment.query.join(Sale))
-    refunds_query = branch_scope_query(SaleRefund.query.join(Sale))
+    payments_query = branch_movement_scope_query(SalePayment.query.join(Sale), SalePayment)
+    refunds_query = branch_movement_scope_query(SaleRefund.query.join(Sale), SaleRefund)
     commission_items_query = branch_scope_query(
         CommissionPaymentItem.query.join(Sale)
     )
@@ -147,12 +147,12 @@ def index():
 
     cycle_start_dt = datetime.combine(cycle_start, datetime.min.time())
     cycle_end_dt = datetime.combine(cycle_end + timedelta(days=1), datetime.min.time())
-    payment_query = branch_scope_query(SalePayment.query.join(Sale).filter(
+    payment_query = branch_movement_scope_query(SalePayment.query.join(Sale).filter(
         SalePayment.paid_at >= cycle_start_dt, SalePayment.paid_at < cycle_end_dt
-    ))
-    refund_query = branch_scope_query(SaleRefund.query.join(Sale).filter(
+    ), SalePayment)
+    refund_query = branch_movement_scope_query(SaleRefund.query.join(Sale).filter(
         SaleRefund.refunded_at >= cycle_start_dt, SaleRefund.refunded_at < cycle_end_dt
-    ))
+    ), SaleRefund)
     if not has_permission("finance.view_all"):
         payment_query = payment_query.filter(Sale.seller_id == current_user.id)
         refund_query = refund_query.filter(Sale.seller_id == current_user.id)
