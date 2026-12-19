@@ -39,8 +39,12 @@ def sale_amounts(sale):
         value = getattr(movement, primary_date, None) or getattr(movement, "created_at", None)
         return _local_month_key(value)
 
-    current_payments = [
+    active_payments = [
         payment for payment in sale.payments
+        if getattr(payment, "status", "active") != "cancelled"
+    ]
+    current_payments = [
+        payment for payment in active_payments
         if movement_month(payment, "paid_at") == current_month
     ]
     current_refunds = [
@@ -48,7 +52,7 @@ def sale_amounts(sale):
         if movement_month(refund, "refunded_at") == current_month
     ]
     prior_payments = [
-        payment for payment in sale.payments
+        payment for payment in active_payments
         if movement_month(payment, "paid_at") and movement_month(payment, "paid_at") < current_month
     ]
     prior_refunds = [
@@ -65,7 +69,7 @@ def sale_amounts(sale):
     prior_refunded = sum((money(refund.amount) for refund in prior_refunds), Decimal("0.00"))
     prior_net_signed = money(prior_gross - prior_refunded)
 
-    lifetime_gross = sum((money(payment.amount) for payment in sale.payments), Decimal("0.00"))
+    lifetime_gross = sum((money(payment.amount) for payment in active_payments), Decimal("0.00"))
     lifetime_refunded = sum((money(refund.amount) for refund in sale.refunds), Decimal("0.00"))
     lifetime_net = max(money(lifetime_gross - lifetime_refunded), Decimal("0.00"))
     total = money(sale.total)
@@ -122,7 +126,7 @@ def refresh_sale_financial_state(sale):
         sale.credit_installments = None
         sale.paid_at = None
 
-    if not sale.commission_paid and sale.payment_confirmed:
+    if not sale.commission_paid:
         previous_amount = money(sale.commission_amount)
         calculated_amount = (
             money(total * money(sale.commission_rate) / Decimal("100"))
