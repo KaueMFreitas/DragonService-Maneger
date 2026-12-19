@@ -291,6 +291,18 @@ def index():
         if selected_seller_id and selected_seller_id not in allowed_seller_ids:
             selected_seller_id = None
             commission_sales = commission_query.order_by(Sale.seller_id, Sale.id).all()
+            if period_mode == "payment":
+                filtered_sales = [
+                    sale for sale in commission_sales
+                    if (sale.commission_paid and paid_in_range(sale))
+                    or (not sale.commission_paid and earned_in_range(sale))
+                ]
+            else:
+                filtered_sales = [sale for sale in commission_sales if earned_in_range(sale)]
+            commission_acquired = sum((money(sale.commission_amount) for sale in filtered_sales), Decimal("0.00"))
+            commission_paid = sum((money(sale.commission_amount) for sale in filtered_sales if sale.commission_paid), Decimal("0.00"))
+            commission_pending = sum((money(sale.commission_amount) for sale in filtered_sales if not sale.commission_paid), Decimal("0.00"))
+            employee_count = len({sale.seller_id for sale in filtered_sales if money(sale.commission_amount) > 0})
         pending_query = branch_origin_scope_query(Sale.query.filter(
             Sale.status.in_(("sold", "cancelled")),
             Sale.commission_paid.is_(False),
