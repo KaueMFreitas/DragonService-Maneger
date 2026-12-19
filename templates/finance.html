@@ -27,7 +27,7 @@
     <div><p class="eyebrow">COLABORADORES</p><h2>Resumo do colaborador</h2>
     <p class="muted">Competência considera quando a comissão foi adquirida. Data de pagamento considera quando a quitação foi registrada.</p></div>
   </div>
-  <form method="GET" class="form-grid compact-form" id="commission-summary-filters">
+  <form method="GET" class="form-grid compact-form commission-summary-filter-grid {% if current_user.is_admin %}has-branch-filter{% endif %}" id="commission-summary-filters">
     <input type="hidden" name="reset_history_page" value="1">
     {% if current_user.is_admin %}
     <div class="field"><label for="commission-branch">Filial</label>
