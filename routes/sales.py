@@ -11,10 +11,10 @@ from flask import (
 from flask_login import login_required, current_user
 from sqlalchemy import and_, or_, func
 
-from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, Customer, Vehicle, Service, User, OperationalNotification, Branch, SaleBranchAssignment
+from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, Customer, Vehicle, Service, User, OperationalNotification, Branch, BranchServicePrice, SaleBranchAssignment
 from services.financials import sale_amounts, refresh_sale_financial_state, start_new_payment_cycle
 from utils import money, admin_required
-from services.authorization import has_permission, permission_required, can_access_sale as user_can_access_sale, sale_scope_query, branch_scope_query
+from services.authorization import has_permission, permission_required, can_access_sale as user_can_access_sale, sale_scope_query, branch_scope_query, can_access_branch
 from services.settings import get_setting
 from services.pdf_generator import create_sale_pdf
 
@@ -181,6 +181,22 @@ def _initial_form_context(order=None, form_data=None):
     )
 
 
+def _service_branch_for_order(order=None):
+    """Retorna a filial efetiva do pedido ou a filial principal do vendedor."""
+    branch_id = None
+    if order is not None:
+        branch_id = order.responsible_branch_id or order.origin_branch_id
+    else:
+        branch_id = current_user.primary_branch_id
+    branch = db.session.get(Branch, branch_id) if branch_id else None
+    if not branch or not branch.is_active:
+        active_branches = Branch.query.filter_by(is_active=True).order_by(Branch.id).all()
+        branch = active_branches[0] if len(active_branches) == 1 else None
+    if branch and not can_access_branch(branch.id):
+        return None
+    return branch
+
+
 def _read_order_lines(form, order=None):
     """Valida as linhas. Preço/descrição históricos são preservados ao editar."""
     service_ids = form.getlist("service_id[]")
@@ -196,6 +212,7 @@ def _read_order_lines(form, order=None):
         raise ValueError("As linhas de serviços estão incompletas. Confira o pedido.")
 
     existing_items = {item.id: item for item in order.items} if order else {}
+    order_branch = _service_branch_for_order(order)
     new_lines = []
     used_existing_ids = set()
     subtotal = Decimal("0.00")
@@ -237,9 +254,16 @@ def _read_order_lines(form, order=None):
             service = db.session.get(Service, selected_service_id)
             if not service or not service.active:
                 raise ValueError("Um dos serviços selecionados não está disponível no catálogo.")
+            if not order_branch:
+                raise ValueError("Não foi possível identificar uma filial autorizada para este pedido.")
+            branch_price = BranchServicePrice.query.filter_by(
+                branch_id=order_branch.id, service_id=service.id
+            ).first()
+            if not branch_price or not branch_price.active:
+                raise ValueError(f"O serviço {service.name} não está disponível na filial {order_branch.name}.")
             service_id = service.id
             service_name = service.name
-            unit_price = money(service.price)
+            unit_price = money(branch_price.price)
 
         # Quantidades históricas são preservadas; novos serviços recebem quantidade 1.
         quantity = existing.quantity if preserve_snapshot else 1
@@ -654,10 +678,29 @@ def search_services():
     term = request.args.get("q", "").strip()
     if len(term) < 2:
         return jsonify([])
-    services = Service.query.filter(
-        Service.active.is_(True), Service.name.ilike(f"%{term}%")
+    branch_id = request.args.get("branch_id", type=int) or current_user.primary_branch_id
+    branch = db.session.get(Branch, branch_id) if branch_id else None
+    if not branch or not branch.is_active or not can_access_branch(branch.id):
+        return jsonify([])
+    services = Service.query.join(
+        BranchServicePrice,
+        BranchServicePrice.service_id == Service.id,
+    ).filter(
+        Service.active.is_(True),
+        BranchServicePrice.branch_id == branch.id,
+        BranchServicePrice.active.is_(True),
+        Service.name.ilike(f"%{term}%"),
     ).order_by(Service.name.asc()).limit(12).all()
-    return jsonify([{"id": s.id, "name": s.name, "price": str(s.price)} for s in services])
+    prices = {
+        row.service_id: row
+        for row in BranchServicePrice.query.filter_by(branch_id=branch.id).all()
+    }
+    return jsonify([{
+        "id": service.id,
+        "name": service.name,
+        "price": str(prices[service.id].price),
+        "uses_default_price": prices[service.id].uses_default_price,
+    } for service in services])
 
 
 @bp.route("/nova", methods=["GET", "POST"])
