@@ -442,6 +442,16 @@ def index():
         end_period=period_end,
         branch_id=selected_branch_id,
     )
+    annual_totals = {}
+    for point in chart_data:
+        annual = annual_totals.setdefault(point["year"], {
+            "year": point["year"], "sales": Decimal("0.00"),
+            "received": Decimal("0.00"), "refunds": Decimal("0.00"),
+        })
+        annual["sales"] += point["sales"]
+        annual["received"] += point["received"]
+        annual["refunds"] += point["refunds"]
+    annual_trend_rows = [annual_totals[year] for year in sorted(annual_totals)]
     commission_summary_rows = sorted(
         filtered_sales,
         key=lambda sale: ((sale.seller.display_name if sale.seller else "").lower(), sale.id),
@@ -464,7 +474,8 @@ def index():
         total_receivable=total_receivable, top_services=top_services,
         all_services=all_services, payment_method_rows=payment_method_rows,
         branch_comparison_rows=branch_comparison_rows,
-        chart_data=chart_data, period=period, period_start=period_start,
+        chart_data=chart_data, annual_trend_rows=annual_trend_rows,
+        period=period, period_start=period_start,
         period_end=period_end, start_month=period_start.month,
         start_year=period_start.year, end_month=period_end.month,
         end_year=period_end.year, branch_options=branch_options,
