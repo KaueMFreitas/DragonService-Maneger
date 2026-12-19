@@ -1461,3 +1461,69 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .permission-all-branches-option small{font-size:11px;line-height:1.55;color:var(--muted)}
 .permission-all-branches-option input{width:18px;height:18px;flex:0 0 auto;accent-color:var(--orange-light);cursor:pointer}
 @media(max-width:600px){.permission-all-branches-content{padding:11px}.permission-all-branches-option{align-items:flex-start;gap:12px}}
+
+/* Catálogo centralizado de serviços e preços por filial — Bloco 4 */
+.service-create-panel { scroll-margin-top: 24px; }
+.service-create-form, .service-default-form {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px; align-items: end;
+}
+.service-create-form .field, .service-default-form .field { min-width: 0; }
+.service-create-form button, .service-default-form button { min-height: 42px; }
+.service-filter { display: grid; gap: 7px; max-width: 420px; margin: 0 0 18px; }
+.service-filter label { color: var(--muted); font-size: 13px; font-weight: 600; }
+.service-catalog-list { display: grid; gap: 16px; }
+.service-catalog-card {
+  min-width: 0; padding: 18px; border: 1px solid var(--border);
+  border-radius: 12px; background: var(--surface-2);
+}
+.service-catalog-heading {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 14px; margin-bottom: 16px;
+}
+.service-catalog-heading h3 { margin: 0 0 5px; font-size: 18px; }
+.service-catalog-heading p { margin: 0; color: var(--muted); font-size: 13px; }
+.service-status {
+  display: inline-flex; align-items: center; white-space: nowrap;
+  padding: 4px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  background: var(--surface-3); color: var(--muted);
+}
+.service-status.is-active { color: var(--green); }
+.service-status.is-inactive { color: var(--red); }
+.service-default-form {
+  padding: 14px; margin-bottom: 18px; border-radius: 10px;
+  background: var(--surface); border: 1px solid var(--border);
+}
+.service-default-form .checkbox-label { align-self: center; }
+.service-default-read {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 12px 14px; margin-bottom: 18px; border-radius: 9px;
+  background: var(--surface); color: var(--muted);
+}
+.service-default-read strong { color: var(--text); font-size: 18px; }
+.service-branch-prices { display: grid; gap: 10px; }
+.service-branch-prices h4 { margin: 0 0 2px; font-size: 14px; }
+.service-branch-row {
+  display: grid; grid-template-columns: minmax(130px, 1.3fr) auto auto minmax(170px, 1fr) auto auto;
+  gap: 10px; align-items: center; padding: 11px 0;
+  border-top: 1px solid var(--border);
+}
+.service-branch-identity { display: grid; gap: 3px; }
+.service-branch-identity small { color: var(--muted); font-size: 11px; }
+.service-branch-value { white-space: nowrap; font-size: 14px; }
+.service-branch-price-form { display: flex; gap: 6px; align-items: center; }
+.service-branch-price-form input { width: 105px; min-width: 0; }
+.service-inline-form { margin: 0; }
+@media (max-width: 900px) {
+  .service-branch-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .service-branch-price-form { grid-column: 1 / 3; }
+  .service-inline-form { grid-column: auto; }
+}
+@media (max-width: 560px) {
+  .service-catalog-card { padding: 13px; }
+  .service-branch-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .service-branch-price-form { grid-column: 1 / -1; }
+  .service-branch-price-form input { flex: 1; width: auto; }
+  .service-branch-row > .service-status { justify-self: start; }
+  .service-inline-form { grid-column: 1 / -1; }
+}
