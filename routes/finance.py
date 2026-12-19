@@ -366,9 +366,12 @@ def index():
     if has_permission("commissions.view_team"):
         history_from = max(history_date_from, period_start)
         history_until = min(history_date_until, period_until)
-        history_query = CommissionPayment.query.join(CommissionPaymentItem).join(Sale).filter(
-            CommissionPayment.paid_at >= _local_day_start_utc(history_from),
-            CommissionPayment.paid_at < _local_day_start_utc(history_until),
+        history_query = branch_movement_scope_query(
+            CommissionPayment.query.join(CommissionPaymentItem).join(Sale).filter(
+                CommissionPayment.paid_at >= _local_day_start_utc(history_from),
+                CommissionPayment.paid_at < _local_day_start_utc(history_until),
+            ),
+            CommissionPaymentItem,
         )
         if selected_branch_id:
             history_query = history_query.filter(CommissionPaymentItem.branch_id == selected_branch_id)
