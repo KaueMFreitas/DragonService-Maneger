@@ -123,205 +123,181 @@ def data_version():
 @bp.route("/")
 @login_required
 def index():
-    """Resumo financeiro individual e painel de comissões para administração."""
-    cycle_start, cycle_end = get_cycle_period()
-    query = branch_scope_query(Sale.query.filter(Sale.status == "sold"))
-    if not has_permission("finance.view_all"):
-        query = query.filter_by(seller_id=current_user.id)
-    sales = query.order_by(Sale.purchase_date.desc(), Sale.id.desc()).all()
+    """Painel financeiro com filtro global de filial e período."""
+    today_local = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    period = request.args.get("period", "6m")
+    if period not in ("6m", "1y", "custom"):
+        period = "6m"
 
-    all_query = branch_scope_query(Sale.query.filter(Sale.status.in_(("sold", "cancelled"))))
-    if not has_permission("finance.view_all"):
-        all_query = all_query.filter_by(seller_id=current_user.id)
-    all_sales = all_query.all()
+    def month_start(month_value, year_value, fallback):
+        try:
+            month = int(month_value)
+            year = int(year_value)
+            if 1 <= month <= 12 and 2000 <= year <= 2100:
+                return date(year, month, 1)
+        except (TypeError, ValueError):
+            pass
+        return fallback
 
-    total_sold = sum((money(s.total) for s in sales), Decimal("0.00"))
-    month_sales = [
-        sale for sale in sales
-        if cycle_start <= (sale.sold_at.date() if sale.sold_at else sale.purchase_date) <= cycle_end
-    ]
-    sales_total_month = sum((money(s.total) for s in month_sales), Decimal("0.00"))
+    current_month = date(today_local.year, today_local.month, 1)
+    if period == "1y":
+        period_end = current_month
+        period_start = date(period_end.year - (period_end.month <= 1), 12 if period_end.month == 1 else period_end.month - 1, 1)
+        for _ in range(10):
+            period_start = date(period_start.year - (period_start.month == 1), 12 if period_start.month == 1 else period_start.month - 1, 1)
+    elif period == "custom":
+        period_start = month_start(
+            request.args.get("start_month"), request.args.get("start_year"),
+            date(current_month.year, current_month.month - 5, 1) if current_month.month > 5 else date(current_month.year - 1, current_month.month + 7, 1),
+        )
+        period_end = month_start(
+            request.args.get("end_month"), request.args.get("end_year"), current_month
+        )
+        month_span = (period_end.year - period_start.year) * 12 + period_end.month - period_start.month
+        if period_start > period_end or month_span > 59:
+            period = "6m"
+            period_end = current_month
+            period_start = date(period_end.year - (period_end.month <= 6), period_end.month - 6 if period_end.month > 6 else period_end.month + 6, 1)
+    else:
+        period_end = current_month
+        period_start = date(period_end.year - (period_end.month <= 6), period_end.month - 6 if period_end.month > 6 else period_end.month + 6, 1)
 
-    financial_by_sale = {sale.id: sale_amounts(sale) for sale in all_sales}
-    total_paid = sum((values["lifetime_net_received"] for values in financial_by_sale.values()), Decimal("0.00"))
-    total_refunded = sum((values["lifetime_refunded"] for values in financial_by_sale.values()), Decimal("0.00"))
+    period_until = date(period_end.year + (period_end.month == 12), 1 if period_end.month == 12 else period_end.month + 1, 1)
+    period_start_dt = _local_day_start_utc(period_start)
+    period_until_dt = _local_day_start_utc(period_until)
+
+    accessible_branch_ids = branch_ids_for_user()
+    branch_options = Branch.query.filter_by(is_active=True).order_by(Branch.name).all()
+    if accessible_branch_ids is not None:
+        branch_options = [branch for branch in branch_options if branch.id in accessible_branch_ids]
+    allowed_branch_ids = {branch.id for branch in branch_options}
+    selected_branch_id = request.args.get("branch_id", type=int)
+    if selected_branch_id not in allowed_branch_ids:
+        selected_branch_id = None
+
+    def apply_sale_branch(query):
+        query = branch_origin_scope_query(query)
+        if selected_branch_id:
+            query = query.filter(Sale.origin_branch_id == selected_branch_id)
+        if not has_permission("finance.view_all"):
+            query = query.filter(Sale.seller_id == current_user.id)
+        return query
+
+    def sale_in_period(sale):
+        sale_date = _local_date(sale.sold_at) if sale.sold_at else sale.purchase_date
+        return bool(sale_date and period_start <= sale_date < period_until)
+
+    sales_query = apply_sale_branch(Sale.query.filter(Sale.status == "sold"))
+    period_sales = [sale for sale in sales_query.order_by(Sale.purchase_date.desc(), Sale.id.desc()).all() if sale_in_period(sale)]
+    sale_ids = [sale.id for sale in period_sales]
+    sale_financials = {sale.id: sale_amounts(sale) for sale in period_sales}
+
+    total_sold = sum((money(sale.total) for sale in period_sales), Decimal("0.00"))
+    sold_count = len(period_sales)
+    average_ticket = money(total_sold / sold_count) if sold_count else Decimal("0.00")
     total_receivable = sum(
-        (financial_by_sale[sale.id]["balance"] for sale in sales),
+        (sale_financials[sale.id]["balance"] for sale in period_sales),
         Decimal("0.00"),
     )
 
-    cycle_start_dt = datetime.combine(cycle_start, datetime.min.time())
-    cycle_end_dt = datetime.combine(cycle_end + timedelta(days=1), datetime.min.time())
     payment_query = branch_movement_scope_query(SalePayment.query.join(Sale).filter(
         SalePayment.status != "cancelled",
-        SalePayment.paid_at >= cycle_start_dt, SalePayment.paid_at < cycle_end_dt
+        SalePayment.paid_at >= period_start_dt,
+        SalePayment.paid_at < period_until_dt,
     ), SalePayment)
     refund_query = branch_movement_scope_query(SaleRefund.query.join(Sale).filter(
-        SaleRefund.refunded_at >= cycle_start_dt, SaleRefund.refunded_at < cycle_end_dt
+        SaleRefund.refunded_at >= period_start_dt,
+        SaleRefund.refunded_at < period_until_dt,
     ), SaleRefund)
+    if selected_branch_id:
+        payment_query = payment_query.filter(SalePayment.branch_id == selected_branch_id)
+        refund_query = refund_query.filter(SaleRefund.branch_id == selected_branch_id)
     if not has_permission("finance.view_all"):
         payment_query = payment_query.filter(Sale.seller_id == current_user.id)
         refund_query = refund_query.filter(Sale.seller_id == current_user.id)
-    received_month_gross = sum((money(p.amount) for p in payment_query.all()), Decimal("0.00"))
-    refunded_month = sum((money(r.amount) for r in refund_query.all()), Decimal("0.00"))
-    received_month = max(money(received_month_gross - refunded_month), Decimal("0.00"))
+    period_payments = payment_query.order_by(SalePayment.paid_at, SalePayment.id).all()
+    period_refunds = refund_query.order_by(SaleRefund.refunded_at, SaleRefund.id).all()
+    total_received_gross = sum((money(item.amount) for item in period_payments), Decimal("0.00"))
+    total_refunded = sum((money(item.amount) for item in period_refunds), Decimal("0.00"))
+    total_paid = money(total_received_gross - total_refunded)
+    received_by_method = {}
+    for payment in period_payments:
+        method = payment.method or "Não informado"
+        received_by_method[method] = received_by_method.get(method, Decimal("0.00")) + money(payment.amount)
+    payment_method_rows = [
+        {"method": method, "amount": amount}
+        for method, amount in sorted(received_by_method.items(), key=lambda item: item[1], reverse=True)
+    ]
 
-    item_query = branch_scope_query(db.session.query(
+    item_query = db.session.query(
         SaleItem.service_name,
         func.sum(SaleItem.quantity).label("quantity"),
         func.sum(SaleItem.line_total).label("total"),
-    ).join(Sale, SaleItem.sale_id == Sale.id).filter(Sale.status == "sold"))
-    if not has_permission("finance.view_all"):
-        item_query = item_query.filter(Sale.seller_id == current_user.id)
-    top_services = (
-        item_query.group_by(SaleItem.service_name)
-        .order_by(func.sum(SaleItem.quantity).desc(), SaleItem.service_name.asc())
-        .limit(5).all()
-    )
-    all_services = (
-        item_query.group_by(SaleItem.service_name)
-        .order_by(func.sum(SaleItem.quantity).desc(), SaleItem.service_name.asc())
-        .all()
-    )
+    ).join(Sale, SaleItem.sale_id == Sale.id).filter(Sale.id.in_(sale_ids)) if sale_ids else None
+    if item_query is not None:
+        service_rows = item_query.group_by(SaleItem.service_name).order_by(
+            func.sum(SaleItem.quantity).desc(), SaleItem.service_name.asc()
+        ).all()
+    else:
+        service_rows = []
+    top_services = service_rows[:5]
+    all_services = service_rows
 
-    # Comissões: competência = aquisição; pagamento = data efetiva da quitação.
+    # Comissões seguem a filial de origem e o mesmo intervalo global.
     period_mode = request.args.get("period_mode", "competence")
     if period_mode not in ("competence", "payment"):
         period_mode = "competence"
-    selected_month, selected_year, date_from, date_until = _parse_month_year(
-        request.args.get("month"), request.args.get("year")
-    )
     selected_seller_id = request.args.get("seller_id", type=int) if has_permission("commissions.view_team") else current_user.id
-
-    accessible_branch_ids = branch_ids_for_user()
-    commission_branch_options = Branch.query.filter_by(is_active=True).order_by(Branch.name).all()
-    if accessible_branch_ids is not None:
-        commission_branch_options = [
-            branch for branch in commission_branch_options
-            if branch.id in accessible_branch_ids
-        ]
-    allowed_commission_branch_ids = {branch.id for branch in commission_branch_options}
-    commission_branch_id = request.args.get("commission_branch_id", type=int)
-    if commission_branch_id not in allowed_commission_branch_ids:
-        commission_branch_id = None
-
-    commission_query = branch_origin_scope_query(Sale.query.filter(
+    commission_query = apply_sale_branch(Sale.query.filter(
         Sale.status.in_(("sold", "cancelled")),
         Sale.commission_amount > 0,
     ))
-    if commission_branch_id:
-        commission_query = commission_query.filter(Sale.origin_branch_id == commission_branch_id)
-    if selected_seller_id:
-        commission_query = commission_query.filter(Sale.seller_id == selected_seller_id)
     commission_sales = commission_query.order_by(Sale.seller_id, Sale.id).all()
 
-    def in_range(value):
-        if not value:
-            return False
+    def commission_in_period(sale):
+        if period_mode == "payment" and sale.commission_paid:
+            value = sale.commission_paid_at or _commission_date(sale)
+        else:
+            value = _commission_date(sale)
         local_date = _local_date(value)
-        return date_from <= local_date < date_until
+        return bool(local_date and period_start <= local_date < period_until)
 
-    def earned_in_range(sale):
-        return in_range(_commission_date(sale))
-
-    def paid_in_range(sale):
-        paid_date = sale.commission_paid_at or (_commission_date(sale) if sale.commission_paid else None)
-        return in_range(paid_date)
-
-    if period_mode == "payment":
-        filtered_sales = [
-            s for s in commission_sales
-            if (s.commission_paid and paid_in_range(s))
-            or (not s.commission_paid and earned_in_range(s))
-        ]
-    else:
-        filtered_sales = [s for s in commission_sales if earned_in_range(s)]
-
-    commission_acquired = sum((money(s.commission_amount) for s in filtered_sales), Decimal("0.00"))
-    commission_paid = sum((money(s.commission_amount) for s in filtered_sales if s.commission_paid), Decimal("0.00"))
-    commission_pending = sum((money(s.commission_amount) for s in filtered_sales if not s.commission_paid), Decimal("0.00"))
-    employee_count = len({s.seller_id for s in filtered_sales if money(s.commission_amount) > 0})
-
-    seller_options = []
-    commission_employees = []
-    commission_history = []
-    history_month, history_year, history_date_from, history_date_until = _parse_month_year(
-        request.args.get("history_month"), request.args.get("history_year")
-    )
-    history_page = max(request.args.get("history_page", 1, type=int) or 1, 1)
-    if request.args.get("reset_history_page") == "1":
-        history_page = 1
-    history_type = request.args.get("history_type", "all").lower()
-    if history_type not in ("all", "etr"):
-        history_type = "all"
-    history_branch_id = request.args.get("history_branch_id", type=int)
-    history_branch_options = Branch.query.filter_by(is_active=True).order_by(Branch.name).all()
-    if accessible_branch_ids is not None:
-        history_branch_options = [
-            branch for branch in history_branch_options
-            if branch.id in accessible_branch_ids
-        ]
-    allowed_history_branch_ids = {branch.id for branch in history_branch_options}
-    if history_branch_id not in allowed_history_branch_ids:
-        history_branch_id = None
-    history_per_page = 10
-    history_count = 0
-    commission_history_rows = []
-    history_pages = 1
-    etr_notifications = []
     if has_permission("commissions.view_team"):
-        branch_seller_query = branch_origin_scope_query(Sale.query.filter(
-            Sale.status.in_(("sold", "cancelled")),
-            Sale.commission_amount > 0,
+        branch_seller_query = apply_sale_branch(Sale.query.filter(
+            Sale.status.in_(("sold", "cancelled")), Sale.commission_amount > 0
         ))
-        if commission_branch_id:
-            branch_seller_query = branch_seller_query.filter(Sale.origin_branch_id == commission_branch_id)
         branch_seller_ids = {
             seller_id for (seller_id,) in branch_seller_query.with_entities(Sale.seller_id).distinct().all()
             if seller_id
         }
-        seller_query = User.query.filter(
-            User.role == "vendedor",
-            User.active.is_(True),
-            User.id.in_(branch_seller_ids),
-        )
-        seller_options = seller_query.order_by(User.full_name, User.username).all()
+        seller_options = User.query.filter(
+            User.role == "vendedor", User.active.is_(True), User.id.in_(branch_seller_ids)
+        ).order_by(User.full_name, User.username).all()
         allowed_seller_ids = {seller.id for seller in seller_options}
         if selected_seller_id and selected_seller_id not in allowed_seller_ids:
             selected_seller_id = None
-            fallback_commission_query = branch_origin_scope_query(Sale.query.filter(
-                Sale.status.in_(("sold", "cancelled")),
-                Sale.commission_amount > 0,
-            ))
-            if commission_branch_id:
-                fallback_commission_query = fallback_commission_query.filter(
-                    Sale.origin_branch_id == commission_branch_id
-                )
-            commission_sales = fallback_commission_query.order_by(Sale.seller_id, Sale.id).all()
-            if period_mode == "payment":
-                filtered_sales = [
-                    sale for sale in commission_sales
-                    if (sale.commission_paid and paid_in_range(sale))
-                    or (not sale.commission_paid and earned_in_range(sale))
-                ]
-            else:
-                filtered_sales = [sale for sale in commission_sales if earned_in_range(sale)]
-            commission_acquired = sum((money(sale.commission_amount) for sale in filtered_sales), Decimal("0.00"))
-            commission_paid = sum((money(sale.commission_amount) for sale in filtered_sales if sale.commission_paid), Decimal("0.00"))
-            commission_pending = sum((money(sale.commission_amount) for sale in filtered_sales if not sale.commission_paid), Decimal("0.00"))
-            employee_count = len({sale.seller_id for sale in filtered_sales if money(sale.commission_amount) > 0})
-        pending_query = branch_origin_scope_query(Sale.query.filter(
+    else:
+        seller_options = []
+
+    if selected_seller_id:
+        commission_sales = [sale for sale in commission_sales if sale.seller_id == selected_seller_id]
+    filtered_sales = [sale for sale in commission_sales if commission_in_period(sale)]
+    commission_acquired = sum((money(sale.commission_amount) for sale in filtered_sales), Decimal("0.00"))
+    commission_paid = sum((money(sale.commission_amount) for sale in filtered_sales if sale.commission_paid), Decimal("0.00"))
+    commission_pending = sum((money(sale.commission_amount) for sale in filtered_sales if not sale.commission_paid), Decimal("0.00"))
+    employee_count = len({sale.seller_id for sale in filtered_sales if money(sale.commission_amount) > 0})
+
+    commission_employees = []
+    if has_permission("commissions.view_team"):
+        pending_query = apply_sale_branch(Sale.query.filter(
             Sale.status.in_(("sold", "cancelled")),
             Sale.commission_paid.is_(False),
             Sale.commission_amount > 0,
         ))
-        if commission_branch_id:
-            pending_query = pending_query.filter(Sale.origin_branch_id == commission_branch_id)
         if selected_seller_id:
             pending_query = pending_query.filter(Sale.seller_id == selected_seller_id)
-        pending_orders = pending_query.order_by(Sale.seller_id, Sale.id).all()
         pending_by_employee = {}
-        for order in pending_orders:
+        for order in pending_query.order_by(Sale.seller_id, Sale.id).all():
             bucket = pending_by_employee.setdefault(order.seller_id, {
                 "seller": order.seller, "amount": Decimal("0.00"), "count": 0, "orders": [],
             })
@@ -332,19 +308,46 @@ def index():
             pending_by_employee.values(),
             key=lambda item: (item["seller"].full_name or item["seller"].username or "").lower()
         )
-        history_query = branch_movement_scope_query(
-            CommissionPayment.query.join(CommissionPaymentItem).join(Sale).filter(
-                CommissionPayment.paid_at >= _local_day_start_utc(history_date_from),
-                CommissionPayment.paid_at < _local_day_start_utc(history_date_until),
-            ),
-            CommissionPaymentItem,
-        ).distinct()
+
+    history_month, history_year, history_date_from, history_date_until = _parse_month_year(
+        request.args.get("history_month"), request.args.get("history_year")
+    )
+    history_page = max(request.args.get("history_page", 1, type=int) or 1, 1)
+    if request.args.get("reset_history_page") == "1":
+        history_page = 1
+    history_type = request.args.get("history_type", "all").lower()
+    if history_type not in ("all", "etr"):
+        history_type = "all"
+    history_branch_id = request.args.get("history_branch_id", type=int)
+    if history_branch_id not in allowed_branch_ids:
+        history_branch_id = None
+    if selected_branch_id:
+        history_branch_id = selected_branch_id
+    history_branch_options = branch_options
+
+    commission_history = []
+    commission_history_rows = []
+    history_count = 0
+    history_pages = 1
+    if has_permission("commissions.view_team"):
+        history_from = max(history_date_from, period_start)
+        history_until = min(history_date_until, period_until)
+        history_query = CommissionPayment.query.join(CommissionPaymentItem).join(Sale).filter(
+            CommissionPayment.paid_at >= _local_day_start_utc(history_from),
+            CommissionPayment.paid_at < _local_day_start_utc(history_until),
+        )
+        if selected_branch_id:
+            history_query = history_query.filter(CommissionPaymentItem.branch_id == selected_branch_id)
+        elif history_branch_id:
+            history_query = history_query.filter(CommissionPaymentItem.branch_id == history_branch_id)
         if selected_seller_id:
             history_query = history_query.filter(CommissionPayment.employee_id == selected_seller_id)
-        if history_branch_id:
-            history_query = history_query.filter(CommissionPaymentItem.branch_id == history_branch_id)
         if history_type == "etr":
             history_query = history_query.filter(Sale.customer_type == "ETR")
+        if history_until <= history_from:
+            history_query = history_query.filter(CommissionPayment.id == -1)
+        history_query = history_query.distinct()
+        history_per_page = 10
         history_count = history_query.count()
         history_pages = max((history_count + history_per_page - 1) // history_per_page, 1)
         history_page = min(history_page, history_pages)
@@ -352,95 +355,58 @@ def index():
             CommissionPayment.paid_at.desc(), CommissionPayment.id.desc()
         ).offset((history_page - 1) * history_per_page).limit(history_per_page).all()
         for payment in commission_history:
-            items = list(payment.items)
-            if accessible_branch_ids is not None:
-                items = [item for item in items if item.branch_id in accessible_branch_ids]
-            if history_branch_id:
-                items = [item for item in items if item.branch_id == history_branch_id]
-            if history_type == "etr":
-                items = [item for item in items if item.sale and item.sale.customer_type == "ETR"]
+            items = [
+                item for item in payment.items
+                if (accessible_branch_ids is None or item.branch_id in accessible_branch_ids)
+                and (not selected_branch_id or item.branch_id == selected_branch_id)
+                and (not history_branch_id or item.branch_id == history_branch_id)
+                and (history_type != "etr" or (item.sale and item.sale.customer_type == "ETR"))
+            ]
             commission_history_rows.append({
-                "payment": payment,
-                "items": items,
+                "payment": payment, "items": items,
                 "amount": sum((money(item.amount) for item in items), Decimal("0.00")),
             })
-        notification_query = OperationalNotification.query.filter(
+
+    etr_notifications = []
+    if has_permission("commissions.view_team"):
+        active_notifications = OperationalNotification.query.filter(
             OperationalNotification.recipient_id == current_user.id,
             OperationalNotification.kind == "etr_commission_pending",
             OperationalNotification.resolved_at.is_(None),
-        ).order_by(OperationalNotification.created_at.desc())
-        active_notifications = notification_query.all()
+        ).order_by(OperationalNotification.created_at.desc()).all()
         now = datetime.utcnow()
         for notification in active_notifications:
             order = notification.sale
             eligible = bool(
-                order
-                and order.customer_type == "ETR"
+                order and order.customer_type == "ETR"
                 and order.status in ("sold", "cancelled")
-                and order.payment_confirmed
-                and not order.commission_paid
+                and order.payment_confirmed and not order.commission_paid
                 and money(order.commission_amount) > 0
                 and not CommissionPaymentItem.query.filter_by(sale_id=order.id).first()
             )
             if eligible:
                 etr_notifications.append(notification)
             else:
-                # Fecha lembretes antigos que não correspondem mais a uma comissão ETR válida.
                 notification.resolved_at = now
         if len(etr_notifications) != len(active_notifications):
             db.session.commit()
+    etr_notification_sales = {
+        notification.sale_id: notification.sale
+        for notification in etr_notifications if notification.sale_id and notification.sale
+    }
 
-    # Paginação da lista de pedidos vendidos recentes (10 por página).
     sales_page = max(request.args.get("sales_page", 1, type=int) or 1, 1)
     sales_per_page = 10
-    sales_count = len(sales)
+    sales_count = len(period_sales)
     sales_pages = max((sales_count + sales_per_page - 1) // sales_per_page, 1)
     sales_page = min(sales_page, sales_pages)
-    sales_offset = (sales_page - 1) * sales_per_page
-    recent_sales = sales[sales_offset:sales_offset + sales_per_page]
-
-    etr_notification_sales = {}
-    if etr_notifications:
-        etr_sale_ids = [n.sale_id for n in etr_notifications if n.sale_id]
-        if etr_sale_ids:
-            etr_notification_sales = {
-                sale.id: sale
-                for sale in Sale.query.filter(Sale.id.in_(etr_sale_ids)).all()
-            }
-
-    chart_period = request.args.get("chart_period", "6m")
-    if chart_period not in ("6m", "1y", "custom"):
-        chart_period = "6m"
-    today_local = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
-    if chart_period == "1y":
-        chart_end = date(today_local.year, today_local.month, 1)
-        chart_start = chart_end
-        for _ in range(11):
-            chart_start = date(chart_start.year - (chart_start.month == 1), 12 if chart_start.month == 1 else chart_start.month - 1, 1)
-    elif chart_period == "custom":
-        start_month, start_year, chart_start, _ = _parse_month_year(
-            request.args.get("chart_start_month"), request.args.get("chart_start_year")
-        )
-        end_month, end_year, _, chart_end_exclusive = _parse_month_year(
-            request.args.get("chart_end_month"), request.args.get("chart_end_year")
-        )
-        chart_end = date(end_year, end_month, 1)
-        if chart_start > chart_end or (chart_end.year - chart_start.year) * 12 + chart_end.month - chart_start.month > 59:
-            chart_period = "6m"
-            chart_end = date(today_local.year, today_local.month, 1)
-            chart_start = date(chart_end.year, chart_end.month, 1)
-            for _ in range(5):
-                chart_start = date(chart_start.year - (chart_start.month == 1), 12 if chart_start.month == 1 else chart_start.month - 1, 1)
-    else:
-        chart_end = date(today_local.year, today_local.month, 1)
-        chart_start = chart_end
-        for _ in range(5):
-            chart_start = date(chart_start.year - (chart_start.month == 1), 12 if chart_start.month == 1 else chart_start.month - 1, 1)
+    recent_sales = period_sales[(sales_page - 1) * sales_per_page:sales_page * sales_per_page]
 
     chart_data = build_monthly_chart_data(
         seller_id=None if has_permission("finance.view_all") else current_user.id,
-        start_period=chart_start,
-        end_period=chart_end,
+        start_period=period_start,
+        end_period=period_end,
+        branch_id=selected_branch_id,
     )
     commission_summary_rows = sorted(
         filtered_sales,
@@ -454,30 +420,31 @@ def index():
     commission_summary_rows = commission_summary_rows[
         (commission_page - 1) * commission_per_page:commission_page * commission_per_page
     ]
+
     return render_template(
         "finance.html",
         sales=recent_sales, sales_page=sales_page, sales_pages=sales_pages,
-        sales_count=sales_count, total_sold=total_sold,
-        sales_total_month=sales_total_month, received_month=received_month,
-        total_paid=total_paid, total_refunded=total_refunded,
-        total_receivable=total_receivable, top_services=top_services, all_services=all_services,
-        chart_data=chart_data, chart_period=chart_period,
-        chart_start_month=chart_start.month, chart_start_year=chart_start.year,
-        chart_end_month=chart_end.month, chart_end_year=chart_end.year,
+        sales_count=sales_count, total_sold=total_sold, sold_count=sold_count,
+        average_ticket=average_ticket, total_paid=total_paid,
+        total_received_gross=total_received_gross, total_refunded=total_refunded,
+        total_receivable=total_receivable, top_services=top_services,
+        all_services=all_services, payment_method_rows=payment_method_rows,
+        chart_data=chart_data, period=period, period_start=period_start,
+        period_end=period_end, start_month=period_start.month,
+        start_year=period_start.year, end_month=period_end.month,
+        end_year=period_end.year, branch_options=branch_options,
+        selected_branch_id=selected_branch_id,
         commission_summary_rows=commission_summary_rows,
-        sale_financials=financial_by_sale,
-        cycle_start=cycle_start, cycle_end=cycle_end,
-        period_mode=period_mode, selected_month=selected_month, selected_year=selected_year,
-        selected_seller_id=selected_seller_id,
-        commission_branch_id=commission_branch_id,
-        commission_branch_options=commission_branch_options,
+        sale_financials=sale_financials, period_mode=period_mode,
+        selected_seller_id=selected_seller_id, seller_options=seller_options,
         commission_page=commission_page, commission_pages=commission_pages,
         commission_count=commission_count,
-        seller_options=seller_options, commission_employees=commission_employees,
+        commission_employees=commission_employees,
         commission_history=commission_history, history_month=history_month,
-        history_year=history_year, history_page=history_page, history_pages=history_pages,
-        history_count=history_count, history_type=history_type,
-        history_branch_id=history_branch_id, history_branch_options=history_branch_options,
+        history_year=history_year, history_page=history_page,
+        history_pages=history_pages, history_count=history_count,
+        history_type=history_type, history_branch_id=history_branch_id,
+        history_branch_options=history_branch_options,
         commission_history_rows=commission_history_rows,
         etr_notifications=etr_notifications,
         etr_notification_sales=etr_notification_sales,
