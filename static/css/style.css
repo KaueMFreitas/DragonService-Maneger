@@ -1796,3 +1796,50 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .delivery-dialog .reopen-reason-dialog-header .muted { margin:6px 0 0; font-size:12px; }
 .delivery-dialog-list { max-height:58vh; overflow-y:auto; border-top:1px solid var(--border); }
 .delivery-dialog-list .list-row { padding:12px 4px; }
+
+/* Financeiro 3.0 — alinhamento visual consistente entre os painéis. */
+.finance-page{gap:16px}
+.finance-header{padding:5px 2px 13px}
+.finance-header h1{margin-bottom:5px}
+.finance-header .muted{margin:4px 0 0}
+.finance-overview-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.finance-overview-grid .metric-card{display:flex;flex-direction:column;justify-content:center;min-height:104px;padding:16px 18px}
+.finance-overview-grid .metric-card strong{margin:7px 0 5px;line-height:1.2}
+.finance-page .financial-chart-panel{margin:0;padding:clamp(17px,2vw,22px);border-radius:15px}
+.finance-section{padding:clamp(17px,2vw,22px)}
+.finance-section .section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin:0 0 15px}
+.finance-section .section-heading>div{min-width:0}
+.finance-section .section-heading h2,.financial-chart-panel .section-heading h2{margin:0 0 5px}
+.finance-section .section-heading .muted,.financial-chart-panel .section-heading .muted{margin:0}
+.finance-commissions>.metric-grid{margin:0 0 15px}
+.finance-commissions .table-wrap,.finance-history-section .table-wrap,.finance-settlement-section .table-wrap,.finance-sales-section .table-wrap{margin:0}
+.finance-commissions .data-table,.finance-history-section .data-table,.finance-settlement-section .data-table,.finance-sales-section .data-table{min-width:680px}
+.finance-history-filters,.finance-chart-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;align-items:end;gap:10px;margin:0 0 15px;padding:13px;border:1px solid var(--border);border-radius:11px;background:var(--surface-2)}
+.finance-history-filters .field,.finance-chart-filters .field{min-width:0;margin:0}
+.finance-history-filters select,.finance-chart-filters select,.finance-chart-filters input{width:100%;min-width:0}
+.finance-history-filters .button,.finance-chart-filters .button{min-height:42px;white-space:nowrap}
+.finance-settlement-section .commission-selection-summary{margin-top:14px}
+.finance-page>.content-grid.two-col{gap:16px;align-items:stretch}
+.finance-page>.content-grid.two-col>.finance-section{height:100%;min-width:0}
+.finance-top-services .stack-list{display:grid;gap:0}
+.finance-top-services .list-row{padding:12px 0}
+.finance-sales-section .section-heading{margin-bottom:15px}
+.finance-page .finance-pagination{margin-top:14px}
+@media(max-width:1100px){
+ .finance-history-filters,.finance-chart-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .finance-history-filters>.button,.finance-chart-filters>.button{justify-self:start}
+}
+@media(max-width:760px){
+ .finance-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .finance-page>.content-grid.two-col{grid-template-columns:minmax(0,1fr)}
+ .finance-commissions>.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:520px){
+ .finance-page{gap:13px}
+ .finance-overview-grid{grid-template-columns:minmax(0,1fr);gap:9px}
+ .finance-overview-grid .metric-card{min-height:86px}
+ .finance-section,.finance-page .financial-chart-panel{padding:15px}
+ .finance-history-filters,.finance-chart-filters{grid-template-columns:minmax(0,1fr);padding:11px}
+ .finance-history-filters>.button,.finance-chart-filters>.button{width:100%}
+ .finance-commissions>.metric-grid{grid-template-columns:minmax(0,1fr)}
+}
