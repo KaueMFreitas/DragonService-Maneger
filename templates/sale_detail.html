@@ -235,7 +235,7 @@
     <div class="transfer-owner-field"><label for="transfer-seller">Novo responsável</label>
       <select id="transfer-seller" name="seller_id" class="transfer-owner-select" required>
         <option value="">Selecione o responsável</option>
-        {% for seller in sellers %}<option value="{{ seller.id }}" {% if seller.id == (sale.responsible_id or sale.seller_id) %}selected{% endif %}>{{ seller.display_name }} · {{ 'Administração' if seller.role == 'admin' else ('Gerência' if seller.role == 'gerencia' else 'Comercial') }}</option>{% endfor %}
+        {% for seller in sellers %}<option value="{{ seller.id }}" {% if seller.id == (sale.responsible_id or sale.seller_id) %}selected{% endif %}>{{ seller.display_name }} · {{ seller.access_role.name if seller.access_role else seller.role }}</option>{% endfor %}
       </select>
     </div>
     <button class="button button-primary transfer-owner-submit" type="submit">Transferir cliente</button>
@@ -310,7 +310,7 @@
 </section>
 {% endif %}
 <div class="order-bottom-controls section-gap">
-{% if can_edit and sale.status != 'cancelled' and not sale.delivered and (sale.payment_status != 'paid' or current_user.is_admin) %}
+{% if can_cancel and sale.status != 'cancelled' and not sale.delivered and (sale.payment_status != 'paid' or current_user.is_admin) %}
 <button type="button" class="button button-danger" data-order-panel="cancel-section">Cancelar pedido</button>
 {% endif %}
 {% if is_finalized and can_edit %}<button type="button" class="button button-secondary" data-order-panel="reopen-section">Reabertura</button>{% endif %}

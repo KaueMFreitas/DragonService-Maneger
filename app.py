@@ -12,6 +12,7 @@ from sqlalchemy import and_, inspect, or_, text
 
 from extensions import db, login_manager, csrf
 from models import User, Sale, OperationalNotification
+from services.authorization import has_permission
 from migrations.multi_branch import backup_multi_branch_database, apply_multi_branch_foundation
 from migrations.role_permissions import apply_role_permissions
 from routes.auth import bp as auth_bp
@@ -694,6 +695,7 @@ def create_app():
             "current_year": __import__("datetime").date.today().year,
             "unread_reopen_notification_count": unread_reopen_notification_count,
             "unresolved_etr_commission_notification_count": unresolved_etr_commission_notification_count,
+            "has_permission": has_permission,
         }
 
     @app.template_filter("brl")

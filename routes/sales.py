@@ -14,7 +14,7 @@ from sqlalchemy import and_, or_, func
 from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, Customer, Vehicle, Service, User, OperationalNotification, Branch, SaleBranchAssignment
 from services.financials import sale_amounts, refresh_sale_financial_state, start_new_payment_cycle
 from utils import money, admin_required
-from services.authorization import has_permission, permission_required, can_access_sale as user_can_access_sale, sale_scope_query
+from services.authorization import has_permission, permission_required, can_access_sale as user_can_access_sale, sale_scope_query, branch_scope_query
 from services.settings import get_setting
 from services.pdf_generator import create_sale_pdf
 
@@ -524,7 +524,9 @@ def list_sales():
         "cancelled": count_query.filter(Sale.status == "cancelled").count(),
     }
     pending_reopen_count = (
-        SaleReopenRequest.query.filter_by(status="pending").count()
+        branch_scope_query(SaleReopenRequest.query.join(Sale).filter(
+            SaleReopenRequest.status == "pending"
+        )).count()
         if can_review_reopen() else 0
     )
     unread_reopen_notifications = OperationalNotification.query.filter(
@@ -869,7 +871,7 @@ def transfer_sale(sale_id):
 @login_required
 def request_responsibility(sale_id):
     order = db.get_or_404(Sale, sale_id)
-    if current_user.is_admin or current_user.is_operational or (order.responsible_id or order.seller_id) == current_user.id:
+    if has_permission("sales.transfer") or current_user.is_operational or (order.responsible_id or order.seller_id) == current_user.id:
         abort(403)
     reason = request.form.get("reason", "").strip()
     pending = SaleResponsibilityRequest.query.filter_by(sale_id=order.id, status="pending").first()
@@ -884,9 +886,10 @@ def request_responsibility(sale_id):
         )
         db.session.add(item)
         db.session.flush()
-        recipients = User.query.filter(
-            User.active.is_(True), User.role.in_(("admin", "gerencia"))
-        ).all()
+        recipients = [
+            user for user in User.query.filter_by(active=True).all()
+            if has_permission("sales.transfer", user)
+        ]
         for recipient in recipients:
             db.session.add(OperationalNotification(
                 recipient_id=recipient.id, sale_id=order.id,
@@ -902,9 +905,9 @@ def request_responsibility(sale_id):
 @bp.route("/responsabilidade/<int:request_id>/decidir", methods=["POST"])
 @login_required
 def decide_responsibility(request_id):
-    if not current_user.is_admin:
-        abort(403)
     item = db.get_or_404(SaleResponsibilityRequest, request_id)
+    if not has_permission("sales.transfer") or not user_can_access_sale(item.sale):
+        abort(403)
     if item.status != "pending":
         flash("Esta solicitação já foi analisada.", "warning")
         return redirect(url_for("sales.detail", sale_id=item.sale_id))
@@ -1051,7 +1054,7 @@ def confirm_delivery(sale_id):
 @login_required
 def update_delivery(sale_id):
     order = db.get_or_404(Sale, sale_id)
-    if not (current_user.is_admin or (order.responsible_id or order.seller_id) == current_user.id):
+    if not can_manage_order(order):
         abort(403)
     if order.status != "sold":
         flash("A previsão só pode ser atualizada depois da confirmação da venda.", "warning")
@@ -1101,9 +1104,9 @@ def can_review_reopen():
 def reopen_requests():
     if not can_review_reopen():
         abort(403)
-    requests_list = SaleReopenRequest.query.filter_by(status="pending").order_by(
-        SaleReopenRequest.requested_at.desc()
-    ).all()
+    requests_list = branch_scope_query(SaleReopenRequest.query.join(Sale).filter(
+        SaleReopenRequest.status == "pending"
+    )).order_by(SaleReopenRequest.requested_at.desc()).all()
     return render_template("reopen_requests.html", reopen_requests=requests_list)
 
 
@@ -1111,7 +1114,7 @@ def reopen_requests():
 @login_required
 def request_reopen(sale_id):
     order = db.get_or_404(Sale, sale_id)
-    if not (current_user.is_admin or (order.responsible_id or order.seller_id) == current_user.id):
+    if not can_manage_order(order):
         abort(403)
     reason = request.form.get("reason", "").strip()
     pending = SaleReopenRequest.query.filter_by(sale_id=order.id, status="pending").first()
@@ -1194,6 +1197,8 @@ def decide_reopen(request_id):
     if not can_review_reopen():
         abort(403)
     reopen = db.get_or_404(SaleReopenRequest, request_id)
+    if not user_can_access_sale(reopen.sale):
+        abort(403)
     if reopen.status != "pending":
         flash("Esta solicitação já foi analisada.", "warning")
         return redirect(url_for("sales.reopen_requests"))

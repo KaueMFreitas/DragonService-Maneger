@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Equipe | DragonServiceManeger{% endblock %}
+{% block content %}
+<header class="page-header"><p class="eyebrow">EQUIPE</p><h1>Funcionários</h1><p class="muted">Consulta da equipe. Alterações de contas e cargos continuam restritas ao Administrador.</p></header>
+<section class="panel"><div class="table-wrap"><table class="data-table"><thead><tr><th>Funcionário</th><th>Usuário</th><th>Cargo</th><th>Filial principal</th><th>Situação</th></tr></thead><tbody>
+{% for user in team_members %}<tr><td><strong>{{ user.display_name }}</strong></td><td>{{ user.username }}</td><td>{{ user.access_role.name if user.access_role else user.role }}</td><td>{{ user.primary_branch.name if user.primary_branch else 'Todas / não definida' }}</td><td><span class="status status-active">Ativo</span></td></tr>{% else %}<tr><td colspan="5" class="empty-cell">Nenhum funcionário ativo.</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}

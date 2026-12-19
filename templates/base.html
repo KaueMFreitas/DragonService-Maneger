@@ -22,6 +22,7 @@
             <a href="{{ url_for('customers.list_customers') }}">Clientes</a>
             <a href="{{ url_for('sales.list_sales') }}" class="navigation-orders-link">Pedidos{% if unread_reopen_notification_count %}<span class="navigation-notification-count">{{ unread_reopen_notification_count }}</span>{% endif %}</a>
             <a href="{{ url_for('finance.index') }}" class="navigation-orders-link">Financeiro{% if unresolved_etr_commission_notification_count %}<span class="navigation-notification-count">{{ unresolved_etr_commission_notification_count }}</span>{% endif %}</a>
+            {% if has_permission('users.view_team') and current_user.role != 'admin' %}<a href="{{ url_for('admin.team') }}">Equipe</a>{% endif %}
             {% if current_user.role == 'admin' %}
             <a href="{{ url_for('admin.settings') }}">Configurações</a>
             <a href="{{ url_for('admin.users') }}">Usuários</a>

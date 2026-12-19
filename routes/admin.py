@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from models import db, User, Service, Sale, Branch, BranchServicePrice, Role, Permission, RolePermission, UserPermissionOverride, PermissionAuditLog
 from utils import admin_required, money
+from services.authorization import permission_required
 from services.settings import get_setting, set_setting
 from services.excel_exporter import export_sales_xlsx
 
@@ -418,3 +419,13 @@ def user_permissions(user_id):
         "user_permissions.html", target=target, overrides=overrides,
         permissions=Permission.query.order_by(Permission.module, Permission.name).all(),
     )
+
+
+
+@bp.route("/equipe")
+@permission_required("users.view_team")
+def team():
+    team_members = User.query.filter(
+        User.active.is_(True), User.role != "operador"
+    ).order_by(User.full_name, User.username).all()
+    return render_template("team.html", team_members=team_members)
