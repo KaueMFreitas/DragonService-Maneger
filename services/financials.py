@@ -155,7 +155,7 @@ def start_new_payment_cycle(sale):
     sale.commission_amount = Decimal("0.00")
 
 
-def build_monthly_chart_data(seller_id=None, month_count=6, start_period=None, end_period=None):
+def build_monthly_chart_data(seller_id=None, month_count=6, start_period=None, end_period=None, branch_id=None):
     """Séries mensais e movimentações detalhadas para o gráfico financeiro."""
     today = date.today()
     if start_period and end_period and start_period <= end_period:
@@ -180,11 +180,19 @@ def build_monthly_chart_data(seller_id=None, month_count=6, start_period=None, e
     last_year, last_month = months[-1]
     start_date = date(first_year, first_month, 1)
     end_date = date(last_year + (last_month == 12), 1 if last_month == 12 else last_month + 1, 1)
-    start_datetime = datetime.combine(start_date, datetime.min.time())
-    end_datetime = datetime.combine(end_date, datetime.min.time())
+    from zoneinfo import ZoneInfo
+    local_zone = ZoneInfo(LOCAL_TIMEZONE)
+    start_datetime = datetime.combine(start_date, datetime.min.time()).replace(
+        tzinfo=local_zone
+    ).astimezone(timezone.utc).replace(tzinfo=None)
+    end_datetime = datetime.combine(end_date, datetime.min.time()).replace(
+        tzinfo=local_zone
+    ).astimezone(timezone.utc).replace(tzinfo=None)
 
-    from services.authorization import branch_scope_query, branch_movement_scope_query
-    sales_query = branch_scope_query(Sale.query.filter(Sale.status == "sold"))
+    from services.authorization import branch_origin_scope_query, branch_movement_scope_query
+    sales_query = branch_origin_scope_query(Sale.query.filter(Sale.status == "sold"))
+    if branch_id:
+        sales_query = sales_query.filter(Sale.origin_branch_id == branch_id)
     payments_query = branch_movement_scope_query(SalePayment.query.join(Sale).filter(
         SalePayment.status != "cancelled",
         SalePayment.paid_at >= start_datetime, SalePayment.paid_at < end_datetime
@@ -192,6 +200,9 @@ def build_monthly_chart_data(seller_id=None, month_count=6, start_period=None, e
     refunds_query = branch_movement_scope_query(SaleRefund.query.join(Sale).filter(
         SaleRefund.refunded_at >= start_datetime, SaleRefund.refunded_at < end_datetime
     ), SaleRefund)
+    if branch_id:
+        payments_query = payments_query.filter(SalePayment.branch_id == branch_id)
+        refunds_query = refunds_query.filter(SaleRefund.branch_id == branch_id)
     if seller_id is not None:
         sales_query = sales_query.filter(Sale.seller_id == seller_id)
         payments_query = payments_query.filter(Sale.seller_id == seller_id)
@@ -200,7 +211,13 @@ def build_monthly_chart_data(seller_id=None, month_count=6, start_period=None, e
     sales_by_month, received_by_month, refunds_by_month = {}, {}, {}
     sales_details, received_details, refunds_details = {}, {}, {}
     for sale in sales_query.all():
-        sold_date = sale.sold_at.date() if sale.sold_at else sale.purchase_date
+        sold_date = sale.sold_at
+        if sold_date:
+            if sold_date.tzinfo is None:
+                sold_date = sold_date.replace(tzinfo=timezone.utc)
+            sold_date = sold_date.astimezone(local_zone).date()
+        else:
+            sold_date = sale.purchase_date
         if not (start_date <= sold_date < end_date):
             continue
         key = (sold_date.year, sold_date.month)
@@ -212,7 +229,7 @@ def build_monthly_chart_data(seller_id=None, month_count=6, start_period=None, e
         })
 
     for payment in payments_query.all():
-        key = (payment.paid_at.year, payment.paid_at.month)
+        key = _local_month_key(payment.paid_at)
         received_by_month[key] = received_by_month.get(key, Decimal("0.00")) + money(payment.amount)
         received_details.setdefault(key, []).append({
             "sale_id": payment.sale_id, "customer": payment.sale.customer.full_name,
@@ -222,7 +239,7 @@ def build_monthly_chart_data(seller_id=None, month_count=6, start_period=None, e
         })
 
     for refund in refunds_query.all():
-        key = (refund.refunded_at.year, refund.refunded_at.month)
+        key = _local_month_key(refund.refunded_at)
         refunds_by_month[key] = refunds_by_month.get(key, Decimal("0.00")) + money(refund.amount)
         refunds_details.setdefault(key, []).append({
             "sale_id": refund.sale_id, "customer": refund.sale.customer.full_name,
