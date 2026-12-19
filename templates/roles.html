@@ -43,24 +43,33 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="action" value="permissions">
     <input type="hidden" name="role_id" value="{{ role.id }}">
-    <div class="table-wrap">
-      <table class="data-table role-permission-table">
-        <thead><tr><th>Permissão</th><th>Módulo</th><th class="role-active-heading">Ativa neste cargo</th></tr></thead>
-        <tbody>
-          {% for permission in permissions %}
-          <tr>
-            <td class="permission-name-cell"><strong>{{ permission.name }}</strong><small class="table-sub">{{ permission_descriptions.get(permission.code, permission.description or 'Permite executar esta ação no sistema.') }}</small></td>
-            <td><span class="permission-module">{{ module_labels.get(permission.module, permission.module|title) }}</span></td>
-            <td class="role-checkbox-cell">
-              <label class="permission-toggle" aria-label="{{ permission.name }}">
-                <input type="checkbox" name="permission_ids" value="{{ permission.id }}" {% if permission.id in role_permission_ids[role.id] %}checked{% endif %} {% if role.slug == 'admin' %}disabled checked{% endif %}>
-                <span class="permission-toggle-track"></span>
-              </label>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+    <div class="role-permission-groups">
+      {% for module, module_permissions in permissions|groupby('module') %}
+      <details class="permission-module-menu">
+        <summary>
+          <span class="permission-menu-leading"><span class="permission-menu-hamburger" aria-hidden="true">☰</span><strong>{{ module_labels.get(module, module|title) }}</strong></span>
+          <span class="permission-menu-meta">{{ module_permissions|length }} {{ 'permissão' if module_permissions|length == 1 else 'permissões' }}<span class="permission-menu-chevron" aria-hidden="true">⌄</span></span>
+        </summary>
+        <div class="table-wrap permission-module-content">
+          <table class="data-table role-permission-table">
+            <thead><tr><th>Permissão</th><th class="role-active-heading">Ativa neste cargo</th></tr></thead>
+            <tbody>
+              {% for permission in module_permissions %}
+              <tr>
+                <td class="permission-name-cell"><strong>{{ permission.name }}</strong><small class="table-sub">{{ permission_descriptions.get(permission.code, permission.description or 'Permite executar esta ação no sistema.') }}</small></td>
+                <td class="role-checkbox-cell">
+                  <label class="permission-toggle" aria-label="{{ permission.name }}">
+                    <input type="checkbox" name="permission_ids" value="{{ permission.id }}" {% if permission.id in role_permission_ids[role.id] %}checked{% endif %} {% if role.slug == 'admin' %}disabled checked{% endif %}>
+                    <span class="permission-toggle-track"></span>
+                  </label>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </details>
+      {% endfor %}
     </div>
     {% if role.slug != 'admin' %}
     <div class="role-save-footer"><span>As alterações afetam todos os funcionários com este cargo.</span><button class="button button-primary" type="submit">Salvar permissões do cargo</button></div>
