@@ -154,7 +154,7 @@
 <section id="discount-management-panel" class="panel section-gap discount-management-panel">
   <div class="section-heading"><div><p class="eyebrow">AJUSTE FINANCEIRO</p><h2>Descontos</h2><p class="muted">O limite sem aprovação é o saldo devedor atual: {{ financial.balance|brl }}. Descontos acima desse valor dependem da Gerência/Administração vinculada à filial responsável.</p></div></div>
   {% if pending_discount %}
-    <div class="notice notice-warning">
+    <div class="discount-pending-notice">
       <strong>Desconto aguardando autorização</strong>
       <p>{{ pending_discount.amount|brl }} solicitado por {{ pending_discount.requested_by.display_name if pending_discount.requested_by else 'Colaborador' }} em {{ pending_discount.requested_at|datetime_br }}.</p>
       {% if can_review_discount %}
