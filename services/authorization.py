@@ -65,6 +65,17 @@ def branch_scope_query(query, user=None):
     )
 
 
+def branch_origin_scope_query(query, user=None):
+    """Limita consultas de comissões à filial de origem permanente da venda."""
+    user = user or current_user
+    branch_ids = branch_ids_for_user(user)
+    if branch_ids is None:
+        return query
+    if not branch_ids:
+        return query.filter(Sale.id == -1)
+    return query.filter(Sale.origin_branch_id.in_(branch_ids))
+
+
 def branch_movement_scope_query(query, movement_model, user=None):
     """Filtra recebimentos/estornos pela filial imutável do lançamento financeiro."""
     user = user or current_user
