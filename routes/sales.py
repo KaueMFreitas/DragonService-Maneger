@@ -884,6 +884,8 @@ def detail(sale_id):
         pending_reopen=pending_reopen, approved_reopen=approved_reopen,
         sellers=sellers, responsibility_requests=responsibility_requests,
         pending_responsibility=pending_responsibility,
+        responsibility_history=[entry for entry in responsibility_requests if not entry.destination_branch_id],
+        branch_transfer_history=[entry for entry in responsibility_requests if entry.destination_branch_id],
         can_request_branch_transfer=has_permission("sales.branch_transfer.request"),
         available_transfer_branches=available_transfer_branches,
         pending_branch_transfer=next((
