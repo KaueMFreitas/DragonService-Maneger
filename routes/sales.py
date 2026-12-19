@@ -673,8 +673,10 @@ def customer_vehicles(customer_id):
 
 
 @bp.route("/api/servicos")
-@permission_required("services.view")
+@login_required
 def search_services():
+    if not (has_permission("services.view") or has_permission("services.manage")):
+        abort(403)
     term = request.args.get("q", "").strip()
     if len(term) < 2:
         return jsonify([])
