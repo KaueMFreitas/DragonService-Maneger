@@ -507,7 +507,7 @@ def list_sales():
             page=pagination.pages, per_page=20, error_out=False
         )
     sales = pagination.items
-    sellers = User.query.filter(User.active.is_(True), User.role.in_(("vendedor", "admin", "gerencia"))).order_by(User.full_name, User.username).all()
+    sellers = User.query.filter(User.active.is_(True)).order_by(User.full_name, User.username).all()
     count_query = sale_scope_query(Sale.query)
     if seller_filter.isdigit() and has_permission("sales.view_all"):
         count_query = count_query.filter(Sale.responsible_id == int(seller_filter))
@@ -699,7 +699,7 @@ def detail(sale_id):
     order = db.get_or_404(Sale, sale_id)
     if not user_can_access_sale(order):
         abort(403)
-    sellers = User.query.filter(User.active.is_(True), User.role.in_(("vendedor", "admin", "gerencia"))).order_by(User.full_name, User.username).all() if has_permission("sales.transfer") else []
+    sellers = User.query.filter(User.active.is_(True)).order_by(User.full_name, User.username).all() if has_permission("sales.transfer") else []
     pending_reopen = SaleReopenRequest.query.filter_by(sale_id=order.id, status="pending").first()
     approved_reopen = SaleReopenRequest.query.filter_by(sale_id=order.id, status="approved", applied_at=None).first()
     is_finalized = bool(order.status == "sold" and order.delivered and order.payment_confirmed)
