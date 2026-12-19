@@ -343,7 +343,7 @@
     function financePageIsBusy() {
       const active = document.activeElement;
       const editingControl = active && financeLive.contains(active) &&
-        /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(active.tagName);
+        /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName);
       const openDialog = Array.from(financeLive.querySelectorAll("dialog")).some(dialog => dialog.open);
       const changedForm = Array.from(financeLive.querySelectorAll("form")).some(form => form.dataset.dsmDirty === "1");
       return editingControl || openDialog || changedForm;
