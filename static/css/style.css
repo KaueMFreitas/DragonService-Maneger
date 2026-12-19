@@ -1428,3 +1428,16 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .branch-edit-form{grid-template-columns:minmax(0,1fr) auto;width:min(390px,calc(100vw - 70px))}
 .branch-edit-form .button{grid-column:auto}
 @media(max-width:600px){.branch-group-menu>summary{padding:11px}.branch-group-content{padding:11px}.branch-filter-row{grid-template-columns:1fr}.branch-edit-form{grid-template-columns:1fr;width:min(100%,calc(100vw - 64px))}.branch-edit-form .button{grid-column:auto}}
+
+
+/* Janela modal para cadastro de filial. */
+.branch-create-dialog{width:min(460px,calc(100% - 32px));max-width:460px;margin:auto;padding:0;border:1px solid var(--border);border-radius:15px;background:var(--surface);color:var(--text);box-shadow:0 24px 80px rgba(0,0,0,.32)}
+.branch-create-dialog::backdrop{background:rgba(8,12,18,.66);backdrop-filter:blur(3px)}
+.branch-create-dialog-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:21px 22px 16px;border-bottom:1px solid var(--border)}
+.branch-create-dialog-header .eyebrow{margin:0 0 5px}
+.branch-create-dialog-header h2{margin:0;font-size:19px}
+.branch-create-dialog-header .muted{margin:6px 0 0;font-size:11px}
+.branch-dialog-close{display:grid;place-items:center;width:32px;height:32px;flex:0 0 32px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--muted);font-size:21px;cursor:pointer}
+.branch-create-dialog-form{display:grid;gap:19px;padding:20px 22px 22px}
+.branch-dialog-actions{display:flex;justify-content:flex-end;gap:9px;padding-top:3px}
+@media(max-width:480px){.branch-create-dialog-header{padding:17px}.branch-create-dialog-form{padding:17px}.branch-dialog-actions{flex-direction:column-reverse}.branch-dialog-actions .button{width:100%}}
