@@ -7,7 +7,7 @@ from sqlalchemy import func, or_, and_
 from models import db, Sale, SalePayment, SaleRefund, User
 from services.financials import sale_amounts, build_monthly_chart_data
 from utils import money
-from services.authorization import has_permission
+from services.authorization import has_permission, branch_scope_query
 from services.settings import get_cycle_period
 
 bp = Blueprint("dashboard", __name__)
@@ -24,7 +24,7 @@ def home():
 def index():
     cycle_start, cycle_end = get_cycle_period()
     month_start = cycle_start
-    query = Sale.query.filter(Sale.status == "sold")
+    query = branch_scope_query(Sale.query.filter(Sale.status == "sold"))
     if not has_permission("dashboard.view_all"):
         query = query.filter_by(seller_id=current_user.id)
 
@@ -33,7 +33,7 @@ def index():
         if cycle_start <= (sale.sold_at.date() if sale.sold_at else sale.purchase_date) <= cycle_end
     ]
     active_sales = query.all()
-    all_financial_query = Sale.query.filter(Sale.status.in_(("sold", "cancelled")))
+    all_financial_query = branch_scope_query(Sale.query.filter(Sale.status.in_(("sold", "cancelled"))))
     if not has_permission("dashboard.view_all"):
         all_financial_query = all_financial_query.filter_by(seller_id=current_user.id)
     all_financial_sales = all_financial_query.all()
@@ -41,8 +41,8 @@ def index():
     sales_total_month = sum((money(s.total) for s in month_sales), Decimal("0.00"))
     cycle_start_dt = datetime.combine(cycle_start, datetime.min.time())
     cycle_end_dt = datetime.combine(cycle_end + timedelta(days=1), datetime.min.time())
-    payment_query = SalePayment.query.join(Sale).filter(SalePayment.paid_at >= cycle_start_dt, SalePayment.paid_at < cycle_end_dt)
-    refund_query = SaleRefund.query.join(Sale).filter(SaleRefund.refunded_at >= cycle_start_dt, SaleRefund.refunded_at < cycle_end_dt)
+    payment_query = branch_scope_query(SalePayment.query.join(Sale).filter(SalePayment.paid_at >= cycle_start_dt, SalePayment.paid_at < cycle_end_dt))
+    refund_query = branch_scope_query(SaleRefund.query.join(Sale).filter(SaleRefund.refunded_at >= cycle_start_dt, SaleRefund.refunded_at < cycle_end_dt))
     if not has_permission("dashboard.view_all"):
         payment_query = payment_query.filter(Sale.seller_id == current_user.id)
         refund_query = refund_query.filter(Sale.seller_id == current_user.id)
@@ -81,7 +81,7 @@ def index():
         ).limit(5).all()
 
     chart_data = build_monthly_chart_data(
-        seller_id=None if has_permission("finance.view_all") else current_user.id,
+        seller_id=None if has_permission("dashboard.view_all") else current_user.id,
         month_count=6,
     )
     return render_template(

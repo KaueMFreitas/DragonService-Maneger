@@ -324,6 +324,8 @@ def roles():
         elif action == "toggle" and role:
             if role.is_system:
                 flash("Os cargos padrão não podem ser desativados.", "danger")
+            elif role.is_active and User.query.filter_by(role_id=role.id, active=True).first():
+                flash("Não é possível desativar um cargo que ainda possui funcionários ativos vinculados.", "danger")
             else:
                 role.is_active = not role.is_active
                 db.session.add(PermissionAuditLog(

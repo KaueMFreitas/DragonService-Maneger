@@ -50,6 +50,20 @@ def branch_ids_for_user(user=None):
     return ids
 
 
+def branch_scope_query(query, user=None):
+    """Limita consultas por filial sem depender da permissão específica do módulo."""
+    user = user or current_user
+    branch_ids = branch_ids_for_user(user)
+    if branch_ids is None:
+        return query
+    if not branch_ids:
+        return query.filter(Sale.id == -1)
+    return query.filter(
+        Sale.responsible_branch_id.in_(branch_ids)
+        | ((Sale.responsible_branch_id.is_(None)) & Sale.origin_branch_id.in_(branch_ids))
+    )
+
+
 def can_access_branch(branch_id, user=None):
     if not branch_id:
         return False

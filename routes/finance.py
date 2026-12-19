@@ -12,7 +12,7 @@ from models import (
 )
 from services.financials import sale_amounts, build_monthly_chart_data
 from utils import money, admin_required
-from services.authorization import has_permission, permission_required
+from services.authorization import has_permission, permission_required, branch_scope_query
 from services.settings import get_cycle_period
 
 bp = Blueprint("finance", __name__, url_prefix="/financeiro")
@@ -58,12 +58,12 @@ def _local_date(value):
 def index():
     """Resumo financeiro individual e painel de comissões para administração."""
     cycle_start, cycle_end = get_cycle_period()
-    query = Sale.query.filter(Sale.status == "sold")
+    query = branch_scope_query(Sale.query.filter(Sale.status == "sold"))
     if not has_permission("finance.view_all"):
         query = query.filter_by(seller_id=current_user.id)
     sales = query.order_by(Sale.purchase_date.desc(), Sale.id.desc()).all()
 
-    all_query = Sale.query.filter(Sale.status.in_(("sold", "cancelled")))
+    all_query = branch_scope_query(Sale.query.filter(Sale.status.in_(("sold", "cancelled"))))
     if not has_permission("finance.view_all"):
         all_query = all_query.filter_by(seller_id=current_user.id)
     all_sales = all_query.all()
@@ -85,12 +85,12 @@ def index():
 
     cycle_start_dt = datetime.combine(cycle_start, datetime.min.time())
     cycle_end_dt = datetime.combine(cycle_end + timedelta(days=1), datetime.min.time())
-    payment_query = SalePayment.query.join(Sale).filter(
+    payment_query = branch_scope_query(SalePayment.query.join(Sale).filter(
         SalePayment.paid_at >= cycle_start_dt, SalePayment.paid_at < cycle_end_dt
-    )
-    refund_query = SaleRefund.query.join(Sale).filter(
+    ))
+    refund_query = branch_scope_query(SaleRefund.query.join(Sale).filter(
         SaleRefund.refunded_at >= cycle_start_dt, SaleRefund.refunded_at < cycle_end_dt
-    )
+    ))
     if not has_permission("finance.view_all"):
         payment_query = payment_query.filter(Sale.seller_id == current_user.id)
         refund_query = refund_query.filter(Sale.seller_id == current_user.id)
@@ -98,11 +98,11 @@ def index():
     refunded_month = sum((money(r.amount) for r in refund_query.all()), Decimal("0.00"))
     received_month = max(money(received_month_gross - refunded_month), Decimal("0.00"))
 
-    item_query = db.session.query(
+    item_query = branch_scope_query(db.session.query(
         SaleItem.service_name,
         func.sum(SaleItem.quantity).label("quantity"),
         func.sum(SaleItem.line_total).label("total"),
-    ).join(Sale, SaleItem.sale_id == Sale.id).filter(Sale.status == "sold")
+    ).join(Sale, SaleItem.sale_id == Sale.id).filter(Sale.status == "sold"))
     if not has_permission("finance.view_all"):
         item_query = item_query.filter(Sale.seller_id == current_user.id)
     top_services = (
@@ -125,10 +125,10 @@ def index():
     )
     selected_seller_id = request.args.get("seller_id", type=int) if has_permission("commissions.view_team") else current_user.id
 
-    commission_query = Sale.query.filter(
+    commission_query = branch_scope_query(Sale.query.filter(
         Sale.status.in_(("sold", "cancelled")),
         Sale.commission_amount > 0,
-    )
+    ))
     if selected_seller_id:
         commission_query = commission_query.filter(Sale.seller_id == selected_seller_id)
     commission_sales = commission_query.order_by(Sale.seller_id, Sale.id).all()
@@ -179,11 +179,11 @@ def index():
         seller_options = User.query.filter(
             User.role == "vendedor", User.active.is_(True)
         ).order_by(User.full_name, User.username).all()
-        pending_query = Sale.query.filter(
+        pending_query = branch_scope_query(Sale.query.filter(
             Sale.status.in_(("sold", "cancelled")),
             Sale.commission_paid.is_(False),
             Sale.commission_amount > 0,
-        )
+        ))
         if selected_seller_id:
             pending_query = pending_query.filter(Sale.seller_id == selected_seller_id)
         pending_orders = pending_query.order_by(Sale.seller_id, Sale.id).all()
@@ -300,7 +300,7 @@ def index():
             chart_start = date(chart_start.year - (chart_start.month == 1), 12 if chart_start.month == 1 else chart_start.month - 1, 1)
 
     chart_data = build_monthly_chart_data(
-        seller_id=None if has_permission("commissions.view_team") else current_user.id,
+        seller_id=None if has_permission("finance.view_all") else current_user.id,
         start_period=chart_start,
         end_period=chart_end,
     )

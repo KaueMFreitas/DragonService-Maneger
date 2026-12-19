@@ -787,7 +787,7 @@ def confirm_payment(sale_id):
 @login_required
 def cancel_sale(sale_id):
     order = db.get_or_404(Sale, sale_id)
-    if not can_manage_order(order):
+    if not can_manage_order(order) or not has_permission("sales.cancel"):
         abort(403)
     reason = request.form.get("cancel_reason", "").strip()
     if order.status == "cancelled":
@@ -831,7 +831,9 @@ def transfer_sale(sale_id):
     if not has_permission("sales.transfer") or not user_can_access_sale(order):
         abort(403)
     target = db.session.get(User, request.form.get("seller_id", type=int))
-    if not target or not target.active or target.role not in ("vendedor", "admin", "gerencia"):
+    if not target or not target.active or not (
+        has_permission("sales.create", target) or has_permission("sales.view_own", target)
+    ):
         flash("Selecione um colaborador ativo de Comercial, Administrativo ou Gerência.", "danger")
     elif target.id == (order.responsible_id or order.seller_id):
         flash("Este colaborador já é o responsável pelo pedido.", "info")

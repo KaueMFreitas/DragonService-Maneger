@@ -22,7 +22,7 @@
             <a href="{{ url_for('customers.list_customers') }}">Clientes</a>
             <a href="{{ url_for('sales.list_sales') }}" class="navigation-orders-link">Pedidos{% if unread_reopen_notification_count %}<span class="navigation-notification-count">{{ unread_reopen_notification_count }}</span>{% endif %}</a>
             <a href="{{ url_for('finance.index') }}" class="navigation-orders-link">Financeiro{% if unresolved_etr_commission_notification_count %}<span class="navigation-notification-count">{{ unresolved_etr_commission_notification_count }}</span>{% endif %}</a>
-            {% if current_user.is_admin %}
+            {% if current_user.role == 'admin' %}
             <a href="{{ url_for('admin.settings') }}">Configurações</a>
             <a href="{{ url_for('admin.users') }}">Usuários</a>
             <a href="{{ url_for('admin.roles') }}">Cargos e permissões</a>
@@ -33,7 +33,7 @@
                 {% if current_user.profile_photo %}
                     <img src="{{ url_for('profile.profile_photo') }}" alt="Foto de perfil">
                 {% else %}<span class="avatar-placeholder">{{ current_user.username[:1]|upper }}</span>{% endif %}
-                <span><strong>{{ current_user.display_name }}</strong><small>{{ 'Administrador' if current_user.is_admin else ('Operador (inativo)' if current_user.is_operational else 'Vendedor') }}</small></span>
+                <span><strong>{{ current_user.display_name }}</strong><small>{{ current_user.access_role.name if current_user.access_role else current_user.role }}</small></span>
             </a>
             <form action="{{ url_for('auth.logout') }}" method="POST">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
