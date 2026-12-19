@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Serviços | DragonServiceManeger{% endblock %}
+{% block content %}
+<header class="page-header page-header-wrap">
+  <div><p class="eyebrow">CATÁLOGO CENTRALIZADO</p><h1>Serviços</h1><p class="muted">Gerencie o catálogo, os preços padrão e a disponibilidade de cada filial.</p></div>
+  {% if can_manage %}<a class="button button-primary" href="#novo-servico">＋ Novo serviço</a>{% endif %}
+</header>
+{% if can_manage %}
+<section class="panel section-gap service-create-panel" id="novo-servico">
+  <div class="section-heading"><div><p class="eyebrow">NOVO CADASTRO</p><h2>Cadastrar serviço</h2><p class="muted">O preço informado será aplicado como padrão a todas as filiais existentes.</p></div></div>
+  <form method="POST" class="service-create-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="create">
+    <div class="field"><label>Nome do serviço *</label><input name="name" maxlength="120" required placeholder="Ex.: Vitrificação 9H"></div>
+    <div class="field"><label>Descrição</label><input name="description" maxlength="500" placeholder="Descrição opcional"></div>
+    <div class="field price-field"><label>Preço padrão (R$) *</label><input name="price" type="number" min="0" step="0.01" required></div>
+    <button class="button button-primary" type="submit">Cadastrar serviço</button>
+  </form>
+</section>
+{% endif %}
+<section class="panel section-gap">
+  <div class="section-heading"><div><p class="eyebrow">CATÁLOGO</p><h2>Serviços cadastrados</h2><p class="muted">Os preços e a disponibilidade são apresentados somente nas filiais às quais você tem acesso.</p></div></div>
+  <div class="service-filter"><label for="service-filter-input">Buscar serviço</label><input id="service-filter-input" type="search" placeholder="Digite o nome do serviço"></div>
+  <div class="service-catalog-list">
+  {% for service in services %}
+    <article class="service-catalog-card" data-service-name="{{ service.name|lower }}">
+      <div class="service-catalog-heading">
+        <div><h3>{{ service.name }}</h3><p>{{ service.description or 'Sem descrição cadastrada.' }}</p></div>
+        <span class="service-status {{ 'is-active' if service.active else 'is-inactive' }}">{{ 'Ativo' if service.active else 'Inativo' }}</span>
+      </div>
+      {% if can_manage %}
+      <form method="POST" class="service-default-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="update"><input type="hidden" name="service_id" value="{{ service.id }}">
+        <div class="field"><label>Nome</label><input name="name" value="{{ service.name }}" maxlength="120" required></div>
+        <div class="field"><label>Descrição</label><input name="description" value="{{ service.description or '' }}" maxlength="500"></div>
+        <div class="field price-field"><label>Preço padrão (R$)</label><input name="price" type="number" min="0" step="0.01" value="{{ service.price }}" required></div>
+        <label class="checkbox-label"><input type="checkbox" name="active" {% if service.active %}checked{% endif %}> Serviço ativo globalmente</label>
+        <button class="button button-secondary" type="submit">Salvar dados e preço padrão</button>
+      </form>
+      {% else %}
+      <div class="service-default-read"><span>Preço padrão</span><strong>{{ service.price|brl }}</strong></div>
+      {% endif %}
+      <div class="service-branch-prices">
+        <h4>Preços e disponibilidade por filial</h4>
+        {% for branch in branches %}
+          {% set row = branch_prices.get((service.id, branch.id)) %}
+          <div class="service-branch-row">
+            <div class="service-branch-identity"><strong>{{ branch.name }}</strong><small>{% if row and row.uses_default_price %}Acompanha preço padrão{% elif row %}Preço personalizado{% else %}Preço não configurado{% endif %}{% if not branch.is_active %} · Filial desativada{% endif %}</small></div>
+            {% if row %}
+              <strong class="service-branch-value">{{ row.price|brl }}</strong>
+              <span class="service-status {{ 'is-active' if row.active and service.active else 'is-inactive' }}">{{ 'Disponível' if row.active and service.active else 'Indisponível' }}</span>
+            {% else %}
+              <strong class="service-branch-value">—</strong><span class="service-status is-inactive">Indisponível</span>
+            {% endif %}
+            {% if can_manage %}
+              <form method="POST" class="service-branch-price-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="branch_price"><input type="hidden" name="service_id" value="{{ service.id }}"><input type="hidden" name="branch_id" value="{{ branch.id }}">
+                <label class="sr-only" for="service-price-{{ service.id }}-{{ branch.id }}">Preço em {{ branch.name }}</label>
+                <input id="service-price-{{ service.id }}-{{ branch.id }}" name="price" type="number" min="0" step="0.01" value="{{ row.price if row else service.price }}" required>
+                <button class="button button-small button-secondary" type="submit">Definir preço</button>
+              </form>
+              {% if row and not row.uses_default_price %}
+              <form method="POST" class="service-inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reset_price"><input type="hidden" name="service_id" value="{{ service.id }}"><input type="hidden" name="branch_id" value="{{ branch.id }}">
+                <button class="button button-small button-quiet" type="submit">Voltar ao padrão</button>
+              </form>
+              {% endif %}
+              <form method="POST" class="service-inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="branch_availability"><input type="hidden" name="service_id" value="{{ service.id }}"><input type="hidden" name="branch_id" value="{{ branch.id }}">
+                <input type="hidden" name="active" value="{{ '' if row and row.active else 'on' }}">
+                <button class="button button-small button-quiet" type="submit">{{ 'Indisponibilizar' if row and row.active else 'Disponibilizar' }}</button>
+              </form>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    </article>
+  {% else %}
+    <div class="empty-note">Nenhum serviço disponível para consulta.</div>
+  {% endfor %}
+  </div>
+</section>
+{% if can_manage %}
+<section class="panel section-gap">
+  <div class="section-heading"><div><p class="eyebrow">AUDITORIA</p><h2>Histórico de preços</h2><p class="muted">Últimas 250 alterações registradas.</p></div></div>
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Serviço</th><th>Escopo</th><th>Tipo</th><th>Preço anterior</th><th>Novo preço</th><th>Responsável</th></tr></thead><tbody>
+  {% for entry in history %}
+    <tr><td>{{ entry.created_at|datetime_br }}</td><td>{{ entry.service.name if entry.service else 'Serviço removido' }}</td><td>{{ entry.branch.name if entry.branch else 'Preço padrão' }}</td><td>{{ {'created_default':'Cadastro','default':'Alteração padrão','default_sync':'Sincronização padrão','branch':'Personalização','reset_default':'Retorno ao padrão'}.get(entry.change_type, entry.change_type) }}</td><td>{{ entry.previous_price|brl if entry.previous_price is not none else '—' }}</td><td>{{ entry.new_price|brl }}</td><td>{{ entry.changed_by.display_name if entry.changed_by else 'Sistema' }}</td></tr>
+  {% else %}<tr><td colspan="7">Nenhuma alteração de preço registrada.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endif %}
+<script>
+(function () {
+  const input = document.getElementById("service-filter-input");
+  if (!input) return;
+  const cards = Array.from(document.querySelectorAll(".service-catalog-card"));
+  input.addEventListener("input", function () {
+    const term = input.value.trim().toLocaleLowerCase("pt-BR");
+    cards.forEach(function (card) { card.hidden = !card.dataset.serviceName.includes(term); });
+  });
+})();
+</script>
+{% endblock %}
