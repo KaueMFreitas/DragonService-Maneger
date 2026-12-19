@@ -684,8 +684,11 @@ def create_app():
             unread_reopen_notification_count = OperationalNotification.query.filter(
                 OperationalNotification.recipient_id == current_user.id,
                 or_(
-                    and_(OperationalNotification.kind.in_(("reopen_approved", "reopen_requested", "responsibility_transferred")), OperationalNotification.read_at.is_(None)),
-                    and_(OperationalNotification.kind == "responsibility_requested", OperationalNotification.resolved_at.is_(None)),
+                    and_(OperationalNotification.kind.in_((
+                        "reopen_approved", "reopen_requested", "responsibility_transferred",
+                        "branch_transfer_requested", "branch_transfer_approved", "branch_transfer_rejected"
+                    )), OperationalNotification.read_at.is_(None)),
+                    and_(OperationalNotification.kind.in_(("responsibility_requested", "branch_transfer_requested")), OperationalNotification.resolved_at.is_(None)),
                 ),
             ).count()
             unresolved_etr_commission_notification_count = OperationalNotification.query.filter(
