@@ -41,8 +41,17 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .sidebar-bottom { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--border); padding-top: 9px; margin-top: 4px; }
 .profile-mini { min-width: 0; display: flex; align-items: center; gap: 8px; }
 .profile-mini img,.avatar-placeholder { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; }
-.profile-mini strong { display: block; font-size: 12px; }
-.profile-mini small { display: block; color: var(--muted); font-size: 10px; margin-top: 2px; }
+.profile-mini { flex: 1 1 auto; }
+.profile-mini-details { display: block; min-width: 0; }
+.profile-mini strong {
+  display: block; max-width: 175px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; font-size: 12px;
+}
+.profile-mini small {
+  display: block; color: var(--muted); font-size: 10px;
+  line-height: 1.35; margin-top: 3px; overflow-wrap: anywhere;
+}
+.profile-mini-label { color: var(--text-secondary, var(--muted)); font-weight: 700; }
 .avatar-placeholder { display: inline-grid; place-items: center; background: rgba(233,101,50,.17); color: var(--orange-light); font-weight: 900; flex: 0 0 auto; }
 .main-content { width: 100%; max-width: 1550px; margin: 0 auto; padding: 22px 14px 42px; }
 .page-header { margin-bottom: 20px; }
