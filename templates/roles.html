@@ -18,7 +18,9 @@
   </form>
 </section>
 
-{% for role in roles %}
+<div class="role-admin-notice role-admin-global-notice"><strong>Cargo Administrador</strong><span>O cargo Administrador tem acesso total às permissões do sistema.</span></div>
+
+{% for role in roles if role.slug != 'admin' %}
 <details class="panel section-gap role-editor-card role-accordion">
   <summary class="role-accordion-summary">
     <div class="role-title-group">
@@ -38,10 +40,6 @@
     </form>
     {% endif %}
   </div>
-
-  {% if role.slug == 'admin' %}
-  <div class="role-admin-notice"><strong>Acesso administrativo completo</strong><span>Este cargo mantém todas as permissões e não pode ser restringido por esta tela.</span></div>
-  {% endif %}
 
   <form method="POST" class="role-permission-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -63,7 +61,7 @@
                 <td class="permission-name-cell"><strong>{{ permission.name }}</strong><small class="table-sub">{{ permission_descriptions.get(permission.code, permission.description or 'Permite executar esta ação no sistema.') }}</small></td>
                 <td class="role-checkbox-cell">
                   <label class="permission-toggle" aria-label="{{ permission.name }}">
-                    <input type="checkbox" name="permission_ids" value="{{ permission.id }}" {% if permission.id in role_permission_ids[role.id] %}checked{% endif %} {% if role.slug == 'admin' %}disabled checked{% endif %}>
+                    <input type="checkbox" name="permission_ids" value="{{ permission.id }}" {% if permission.id in role_permission_ids[role.id] %}checked{% endif %}>
                     <span class="permission-toggle-track"></span>
                   </label>
                 </td>
@@ -75,9 +73,7 @@
       </details>
       {% endfor %}
     </div>
-    {% if role.slug != 'admin' %}
     <div class="role-save-footer"><span>As alterações afetam todos os funcionários com este cargo.</span><button class="button button-primary" type="submit">Salvar permissões do cargo</button></div>
-    {% endif %}
   </form>
   </div>
 </details>
