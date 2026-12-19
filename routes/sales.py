@@ -1105,6 +1105,7 @@ def request_branch_transfer(sale_id):
         SaleResponsibilityRequest.status == "pending",
         SaleResponsibilityRequest.destination_branch_id.isnot(None),
     ).first()
+    pending_discount = SaleDiscount.query.filter_by(sale_id=order.id, status="pending").first()
 
     if not destination or not destination.is_active:
         flash("Selecione uma filial de destino ativa.", "danger")
@@ -1114,6 +1115,8 @@ def request_branch_transfer(sale_id):
         abort(403)
     elif pending:
         flash("Este pedido já possui uma transferência aguardando autorização.", "warning")
+    elif pending_discount:
+        flash("Resolva o desconto pendente antes de transferir o pedido para outra filial.", "warning")
     elif len(reason) < 5 or len(reason) > 500:
         flash("Informe o motivo da transferência com pelo menos 5 e no máximo 500 caracteres.", "danger")
     else:
@@ -1530,9 +1533,16 @@ def request_sale_discount(sale_id):
     branch_id = order.responsible_branch_id or order.origin_branch_id
     balance = sale_amounts(order)["balance"]
     pending = SaleDiscount.query.filter_by(sale_id=order.id, status="pending").first()
+    pending_transfer = SaleResponsibilityRequest.query.filter(
+        SaleResponsibilityRequest.sale_id == order.id,
+        SaleResponsibilityRequest.status == "pending",
+        SaleResponsibilityRequest.destination_branch_id.isnot(None),
+    ).first()
 
     if pending:
         flash("Este pedido já possui um desconto aguardando autorização.", "warning")
+    elif pending_transfer:
+        flash("Resolva a transferência pendente antes de solicitar um desconto.", "warning")
     elif amount <= 0 or amount > money(order.total):
         flash("Informe um desconto maior que zero e que não ultrapasse o valor atual do pedido.", "danger")
     elif len(reason) < 5 or len(reason) > 500:
