@@ -12,7 +12,10 @@ from models import (
 )
 from services.financials import sale_amounts, build_monthly_chart_data
 from utils import money, admin_required
-from services.authorization import has_permission, permission_required, branch_scope_query, branch_movement_scope_query
+from services.authorization import (
+    has_permission, permission_required, branch_scope_query,
+    branch_origin_scope_query, branch_movement_scope_query,
+)
 from services.settings import get_cycle_period
 
 bp = Blueprint("finance", __name__, url_prefix="/financeiro")
@@ -63,9 +66,11 @@ def _finance_data_version():
     sales_query = branch_scope_query(Sale.query.filter(
         Sale.status.in_(("sold", "cancelled"))
     ))
-    payments_query = branch_movement_scope_query(SalePayment.query.join(Sale), SalePayment)
+    payments_query = branch_movement_scope_query(
+        SalePayment.query.join(Sale).filter(SalePayment.status != "cancelled"), SalePayment
+    )
     refunds_query = branch_movement_scope_query(SaleRefund.query.join(Sale), SaleRefund)
-    commission_items_query = branch_scope_query(
+    commission_items_query = branch_origin_scope_query(
         CommissionPaymentItem.query.join(Sale)
     )
     if not has_permission("finance.view_all"):
@@ -148,6 +153,7 @@ def index():
     cycle_start_dt = datetime.combine(cycle_start, datetime.min.time())
     cycle_end_dt = datetime.combine(cycle_end + timedelta(days=1), datetime.min.time())
     payment_query = branch_movement_scope_query(SalePayment.query.join(Sale).filter(
+        SalePayment.status != "cancelled",
         SalePayment.paid_at >= cycle_start_dt, SalePayment.paid_at < cycle_end_dt
     ), SalePayment)
     refund_query = branch_movement_scope_query(SaleRefund.query.join(Sale).filter(
@@ -187,7 +193,7 @@ def index():
     )
     selected_seller_id = request.args.get("seller_id", type=int) if has_permission("commissions.view_team") else current_user.id
 
-    commission_query = branch_scope_query(Sale.query.filter(
+    commission_query = branch_origin_scope_query(Sale.query.filter(
         Sale.status.in_(("sold", "cancelled")),
         Sale.commission_amount > 0,
     ))
@@ -243,7 +249,7 @@ def index():
         seller_options = User.query.filter(
             User.role == "vendedor", User.active.is_(True)
         ).order_by(User.full_name, User.username).all()
-        pending_query = branch_scope_query(Sale.query.filter(
+        pending_query = branch_origin_scope_query(Sale.query.filter(
             Sale.status.in_(("sold", "cancelled")),
             Sale.commission_paid.is_(False),
             Sale.commission_amount > 0,
@@ -263,7 +269,7 @@ def index():
             pending_by_employee.values(),
             key=lambda item: (item["seller"].full_name or item["seller"].username or "").lower()
         )
-        history_query = branch_scope_query(
+        history_query = branch_origin_scope_query(
             CommissionPayment.query.join(CommissionPaymentItem).join(Sale).filter(
                 CommissionPayment.paid_at >= _local_day_start_utc(history_date_from),
                 CommissionPayment.paid_at < _local_day_start_utc(history_date_until),
@@ -408,12 +414,12 @@ def mark_commissions_paid():
         flash("Selecione um funcionário para quitar as comissões.", "warning")
         return redirect(url_for("finance.index"))
 
-    orders = Sale.query.filter(
+    orders = branch_origin_scope_query(Sale.query.filter(
         Sale.seller_id == employee_id,
         Sale.status.in_(("sold", "cancelled")),
         Sale.commission_paid.is_(False),
         Sale.commission_amount > 0,
-    ).order_by(Sale.id).with_for_update().all()
+    )).order_by(Sale.id).with_for_update().all()
     if not orders:
         flash("Este funcionário não possui comissões pendentes para quitar.", "warning")
         return redirect(url_for("finance.index"))
@@ -441,6 +447,7 @@ def mark_commissions_paid():
             payment_id=payment.id,
             sale_id=order.id,
             amount=money(order.commission_amount),
+            branch_id=order.origin_branch_id,
         ))
         order.commission_paid = True
         order.commission_paid_at = timestamp
@@ -464,9 +471,9 @@ def mark_commissions_paid():
 @permission_required("commissions.settle")
 def mark_etr_commission_paid(sale_id):
     """Quita somente a comissão ETR do pedido selecionado."""
-    order = Sale.query.filter(
+    order = branch_origin_scope_query(Sale.query.filter(
         Sale.id == sale_id,
-    ).with_for_update().first()
+    )).with_for_update().first()
     if not order:
         flash("Pedido não encontrado. Nenhuma quitação foi registrada.", "warning")
         return redirect(url_for("finance.index"))
@@ -521,6 +528,7 @@ def mark_etr_commission_paid(sale_id):
         payment_id=payment.id,
         sale_id=order.id,
         amount=amount,
+        branch_id=order.origin_branch_id,
     ))
     order.commission_paid = True
     order.commission_paid_at = timestamp
