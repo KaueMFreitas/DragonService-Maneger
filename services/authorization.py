@@ -1,0 +1,107 @@
+"""Resolução central de permissões e escopo de filial."""
+from functools import wraps
+from flask import abort
+from flask_login import current_user, login_required
+from models import Permission, RolePermission, UserPermissionOverride, Sale
+
+
+def role_slug(user=None):
+    user = user or current_user
+    role = getattr(user, "access_role", None)
+    return role.slug if role else (getattr(user, "role", None) or "vendedor")
+
+
+def is_platform_admin(user=None):
+    return role_slug(user) == "admin"
+
+
+def has_permission(code, user=None):
+    user = user or current_user
+    if not getattr(user, "is_authenticated", False) or not getattr(user, "active", False):
+        return False
+    if is_platform_admin(user):
+        return True
+    permission = Permission.query.filter_by(code=code).first()
+    if not permission:
+        return False
+    override = UserPermissionOverride.query.filter_by(
+        user_id=user.id, permission_id=permission.id
+    ).first()
+    if override:
+        return override.effect == "allow"
+    role = getattr(user, "access_role", None)
+    if role is None or not role.is_active:
+        return False
+    return RolePermission.query.filter_by(
+        role_id=role.id, permission_id=permission.id
+    ).first() is not None
+
+
+def branch_ids_for_user(user=None):
+    user = user or current_user
+    if is_platform_admin(user) or has_permission("branches.view_all", user):
+        return None
+    ids = set()
+    if getattr(user, "primary_branch_id", None):
+        ids.add(user.primary_branch_id)
+    for access in getattr(user, "branch_accesses", []) or []:
+        if access.branch and access.branch.is_active:
+            ids.add(access.branch_id)
+    return ids
+
+
+def can_access_branch(branch_id, user=None):
+    if not branch_id:
+        return False
+    ids = branch_ids_for_user(user)
+    return True if ids is None else branch_id in ids
+
+
+def can_access_sale(sale, user=None):
+    user = user or current_user
+    if not getattr(user, "is_authenticated", False):
+        return False
+    if is_platform_admin(user):
+        return True
+    branch_ids = branch_ids_for_user(user)
+    current_branch = sale.responsible_branch_id or sale.origin_branch_id
+    if branch_ids is not None and current_branch not in branch_ids:
+        return False
+    if has_permission("sales.view_all", user):
+        return True
+    return has_permission("sales.view_own", user) and user.id in {
+        sale.seller_id, sale.responsible_id
+    }
+
+
+def sale_scope_query(query, user=None):
+    user = user or current_user
+    if is_platform_admin(user):
+        return query
+    branch_ids = branch_ids_for_user(user)
+    if branch_ids is not None:
+        if not branch_ids:
+            return query.filter(Sale.id == -1)
+        query = query.filter(
+            Sale.responsible_branch_id.in_(branch_ids)
+            | ((Sale.responsible_branch_id.is_(None)) & Sale.origin_branch_id.in_(branch_ids))
+        )
+    if has_permission("sales.view_all", user):
+        return query
+    if has_permission("sales.view_own", user):
+        return query.filter(
+            (Sale.seller_id == user.id) | (Sale.responsible_id == user.id)
+        )
+    return query.filter(Sale.id == -1)
+
+
+def permission_required(code):
+    def decorator(view):
+        @wraps(view)
+        @login_required
+        def wrapped(*args, **kwargs):
+            if not has_permission(code):
+                abort(403)
+            return view(*args, **kwargs)
+        return wrapped
+    return decorator

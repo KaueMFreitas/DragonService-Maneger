@@ -12,6 +12,7 @@ from models import (
 )
 from services.financials import sale_amounts, build_monthly_chart_data
 from utils import money, admin_required
+from services.authorization import has_permission, permission_required
 from services.settings import get_cycle_period
 
 bp = Blueprint("finance", __name__, url_prefix="/financeiro")
@@ -58,12 +59,12 @@ def index():
     """Resumo financeiro individual e painel de comissões para administração."""
     cycle_start, cycle_end = get_cycle_period()
     query = Sale.query.filter(Sale.status == "sold")
-    if not current_user.is_admin:
+    if not has_permission("finance.view_all"):
         query = query.filter_by(seller_id=current_user.id)
     sales = query.order_by(Sale.purchase_date.desc(), Sale.id.desc()).all()
 
     all_query = Sale.query.filter(Sale.status.in_(("sold", "cancelled")))
-    if not current_user.is_admin:
+    if not has_permission("finance.view_all"):
         all_query = all_query.filter_by(seller_id=current_user.id)
     all_sales = all_query.all()
 
@@ -90,7 +91,7 @@ def index():
     refund_query = SaleRefund.query.join(Sale).filter(
         SaleRefund.refunded_at >= cycle_start_dt, SaleRefund.refunded_at < cycle_end_dt
     )
-    if not current_user.is_admin:
+    if not has_permission("finance.view_all"):
         payment_query = payment_query.filter(Sale.seller_id == current_user.id)
         refund_query = refund_query.filter(Sale.seller_id == current_user.id)
     received_month_gross = sum((money(p.amount) for p in payment_query.all()), Decimal("0.00"))
@@ -102,7 +103,7 @@ def index():
         func.sum(SaleItem.quantity).label("quantity"),
         func.sum(SaleItem.line_total).label("total"),
     ).join(Sale, SaleItem.sale_id == Sale.id).filter(Sale.status == "sold")
-    if not current_user.is_admin:
+    if not has_permission("finance.view_all"):
         item_query = item_query.filter(Sale.seller_id == current_user.id)
     top_services = (
         item_query.group_by(SaleItem.service_name)
@@ -122,7 +123,7 @@ def index():
     selected_month, selected_year, date_from, date_until = _parse_month_year(
         request.args.get("month"), request.args.get("year")
     )
-    selected_seller_id = request.args.get("seller_id", type=int) if current_user.is_admin else current_user.id
+    selected_seller_id = request.args.get("seller_id", type=int) if has_permission("commissions.view_team") else current_user.id
 
     commission_query = Sale.query.filter(
         Sale.status.in_(("sold", "cancelled")),
@@ -174,7 +175,7 @@ def index():
     commission_history_rows = []
     history_pages = 1
     etr_notifications = []
-    if current_user.is_admin:
+    if has_permission("commissions.view_team"):
         seller_options = User.query.filter(
             User.role == "vendedor", User.active.is_(True)
         ).order_by(User.full_name, User.username).all()
@@ -299,7 +300,7 @@ def index():
             chart_start = date(chart_start.year - (chart_start.month == 1), 12 if chart_start.month == 1 else chart_start.month - 1, 1)
 
     chart_data = build_monthly_chart_data(
-        seller_id=None if current_user.is_admin else current_user.id,
+        seller_id=None if has_permission("commissions.view_team") else current_user.id,
         start_period=chart_start,
         end_period=chart_end,
     )
@@ -337,7 +338,7 @@ def index():
 
 
 @bp.route("/comissoes/baixar", methods=["POST"])
-@admin_required
+@permission_required("commissions.settle")
 def mark_commissions_paid():
     employee_id = request.form.get("employee_id", type=int)
     if not employee_id:
@@ -397,7 +398,7 @@ def mark_commissions_paid():
 
 
 @bp.route("/comissoes/etr/<int:sale_id>/baixar", methods=["POST"])
-@admin_required
+@permission_required("commissions.settle")
 def mark_etr_commission_paid(sale_id):
     """Quita somente a comissão ETR do pedido selecionado."""
     order = Sale.query.filter(

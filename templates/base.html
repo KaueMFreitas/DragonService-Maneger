@@ -25,6 +25,7 @@
             {% if current_user.is_admin %}
             <a href="{{ url_for('admin.settings') }}">Configurações</a>
             <a href="{{ url_for('admin.users') }}">Usuários</a>
+            <a href="{{ url_for('admin.roles') }}">Cargos e permissões</a>
             {% endif %}
         </nav>
         <div class="sidebar-bottom">

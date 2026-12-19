@@ -6,7 +6,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import current_user
 from sqlalchemy.exc import IntegrityError
 
-from models import db, User, Service, Sale, Branch, BranchServicePrice
+from models import db, User, Service, Sale, Branch, BranchServicePrice, Role, Permission, RolePermission, UserPermissionOverride, PermissionAuditLog
 from utils import admin_required, money
 from services.settings import get_setting, set_setting
 from services.excel_exporter import export_sales_xlsx
@@ -31,31 +31,37 @@ def users():
             email = request.form.get("email", "").strip() or None
             cpf = clean_cpf(request.form.get("cpf"))
             role = request.form.get("role", "vendedor")
+            role_record = Role.query.filter_by(slug=role, is_active=True).first()
 
             if not full_name:
                 flash("Informe o nome completo do funcionário.", "danger")
             elif not username:
                 flash("Informe o usuário de acesso.", "danger")
-            elif role not in ("admin", "gerencia", "vendedor"):
-                flash("Perfil inválido.", "danger")
+            elif not role_record:
+                flash("Cargo inválido ou desativado.", "danger")
             elif User.query.filter_by(username=username).first():
                 flash("Esse nome de usuário já existe.", "danger")
             elif cpf and User.query.filter_by(cpf=cpf).first():
                 flash("Esse CPF já está vinculado a outro usuário.", "danger")
             else:
                 santos = Branch.query.filter_by(code="SANTOS", is_active=True).first()
-                if role == "vendedor" and not santos:
+                if role not in ("admin", "gerencia") and not santos:
                     flash("A filial principal Santos não está cadastrada. Não foi possível criar o funcionário.", "danger")
                     return redirect(url_for("admin.users"))
                 user = User(
                     username=username, full_name=full_name, phone=phone,
-                    email=email, cpf=cpf, role=role, must_change_password=True,
-                    primary_branch_id=santos.id if role == "vendedor" else None
+                    email=email, cpf=cpf, role=role, role_id=role_record.id, must_change_password=True,
+                    primary_branch_id=santos.id if role not in ("admin", "gerencia") else None
                 )
                 # Senha inicial definida no requisito atual; troca obrigatória no primeiro acesso.
                 user.set_password("123456")
                 db.session.add(user)
                 try:
+                    db.session.add(PermissionAuditLog(
+                        actor_id=current_user.id, target_user_id=user.id,
+                        action="user.create", subject=user.username,
+                        after_value=f"role={role}",
+                    ))
                     db.session.commit()
                     flash(f"Usuário criado. Senha temporária: 123456. Informe-a diretamente ao funcionário.", "success")
                 except IntegrityError:
@@ -65,12 +71,20 @@ def users():
         elif action == "update_role":
             target = db.session.get(User, request.form.get("user_id", type=int))
             role = request.form.get("role")
-            if not target or role not in ("admin", "gerencia", "vendedor"):
-                flash("Usuário ou perfil inválido.", "danger")
-            elif target.id == current_user.id and role not in ("admin", "gerencia"):
-                flash("Você não pode retirar seu próprio acesso administrativo.", "danger")
+            role_record = Role.query.filter_by(slug=role, is_active=True).first() if role else None
+            if not target or not role_record:
+                flash("Usuário ou cargo inválido.", "danger")
+            elif target.id == current_user.id:
+                flash("Por segurança, não é permitido alterar o próprio cargo.", "danger")
             else:
+                previous_role = target.role
                 target.role = role
+                target.role_id = role_record.id
+                db.session.add(PermissionAuditLog(
+                    actor_id=current_user.id, target_user_id=target.id,
+                    action="user.role.change", subject=target.username,
+                    before_value=previous_role, after_value=role,
+                ))
                 if role in ("admin", "gerencia"):
                     target.primary_branch_id = None
                 elif target.primary_branch_id is None:
@@ -87,8 +101,12 @@ def users():
                 flash("Você não pode desativar sua própria conta.", "danger")
             else:
                 target.active = False if target.is_operational else not target.active
-                db.session.commit()
-                flash("Situação da conta atualizada.", "success")
+                try:
+                    db.session.commit()
+                    flash("Situação da conta atualizada.", "success")
+                except Exception as error:
+                    db.session.rollback()
+                    flash(str(error), "danger")
 
         elif action == "reset_password":
             target = db.session.get(User, request.form.get("user_id", type=int))
@@ -103,7 +121,8 @@ def users():
 
     return render_template(
         "users.html",
-        users=User.query.order_by(User.full_name, User.username).all()
+        users=User.query.order_by(User.full_name, User.username).all(),
+        roles=Role.query.filter_by(is_active=True).order_by(Role.is_system.desc(), Role.name).all()
     )
 
 
@@ -121,26 +140,35 @@ def edit_user(user_id):
         email = request.form.get("email", "").strip() or None
         cpf = clean_cpf(request.form.get("cpf"))
         role = request.form.get("role", target.role)
+        role_record = Role.query.filter_by(slug=role, is_active=True).first()
 
         duplicate_username = User.query.filter(User.username == username, User.id != target.id).first()
         duplicate_cpf = User.query.filter(User.cpf == cpf, User.id != target.id).first() if cpf else None
         if not full_name or not username:
             flash("Nome completo e usuário de acesso são obrigatórios.", "danger")
-        elif role not in ("admin", "gerencia", "vendedor"):
-            flash("Perfil inválido.", "danger")
+        elif not role_record:
+            flash("Cargo inválido ou desativado.", "danger")
         elif duplicate_username:
             flash("Esse nome de usuário já está sendo utilizado.", "danger")
         elif duplicate_cpf:
             flash("Esse CPF já está vinculado a outro usuário.", "danger")
-        elif target.id == current_user.id and role not in ("admin", "gerencia"):
-            flash("Você não pode retirar seu próprio acesso administrativo.", "danger")
+        elif target.id == current_user.id and role != target.role:
+            flash("Por segurança, não é permitido alterar o próprio cargo.", "danger")
         else:
             target.username = username
             target.full_name = full_name
             target.phone = phone
             target.email = email
             target.cpf = cpf
+            previous_role = target.role
             target.role = role
+            target.role_id = role_record.id
+            if previous_role != role:
+                db.session.add(PermissionAuditLog(
+                    actor_id=current_user.id, target_user_id=target.id,
+                    action="user.role.change", subject=target.username,
+                    before_value=previous_role, after_value=role,
+                ))
             if role in ("admin", "gerencia"):
                 target.primary_branch_id = None
             elif target.primary_branch_id is None:
@@ -156,7 +184,10 @@ def edit_user(user_id):
             except IntegrityError:
                 db.session.rollback()
                 flash("Não foi possível salvar. Confira se CPF e usuário não estão repetidos.", "danger")
-    return render_template("user_edit.html", user=target)
+    return render_template(
+        "user_edit.html", user=target,
+        roles=Role.query.filter_by(is_active=True).order_by(Role.is_system.desc(), Role.name).all(),
+    )
 
 
 @bp.route("/configuracoes", methods=["GET", "POST"])
@@ -265,3 +296,118 @@ def export_sales():
     sales = Sale.query.order_by(Sale.purchase_date.desc(), Sale.id.desc()).all()
     output = export_sales_xlsx(sales)
     return send_file(output, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", as_attachment=True, download_name="relatorio_pedidos_dragonservice.xlsx")
+
+
+
+@bp.route("/cargos", methods=["GET", "POST"])
+@admin_required
+def roles():
+    from re import sub
+    if request.method == "POST":
+        action = request.form.get("action")
+        role = db.session.get(Role, request.form.get("role_id", type=int)) if request.form.get("role_id") else None
+        if action == "create":
+            name = request.form.get("name", "").strip()
+            description = request.form.get("description", "").strip() or None
+            slug = sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:80]
+            if not name or not slug or Role.query.filter_by(slug=slug).first():
+                flash("Nome inválido ou já utilizado.", "danger")
+            else:
+                db.session.add(Role(slug=slug, name=name, description=description, is_system=False, is_active=True))
+                db.session.flush()
+                db.session.add(PermissionAuditLog(
+                    actor_id=current_user.id, action="role.create",
+                    subject=name, after_value=slug,
+                ))
+                db.session.commit()
+                flash("Cargo personalizado criado.", "success")
+        elif action == "toggle" and role:
+            if role.is_system:
+                flash("Os cargos padrão não podem ser desativados.", "danger")
+            else:
+                role.is_active = not role.is_active
+                db.session.add(PermissionAuditLog(
+                    actor_id=current_user.id, role_id=role.id, action="role.toggle",
+                    subject=role.name, after_value=str(role.is_active),
+                ))
+                db.session.commit()
+                flash("Situação do cargo atualizada.", "success")
+        elif action == "permissions" and role:
+            if role.slug == "admin":
+                flash("O cargo Administrador mantém acesso administrativo completo.", "warning")
+            else:
+                before = sorted(link.permission.code for link in role.permissions)
+                selected = {value for value in request.form.getlist("permission_ids") if value.isdigit()}
+                RolePermission.query.filter_by(role_id=role.id).delete(synchronize_session=False)
+                for permission in Permission.query.all():
+                    if str(permission.id) in selected:
+                        db.session.add(RolePermission(role_id=role.id, permission_id=permission.id))
+                after = sorted(permission.code for permission in Permission.query.filter(
+                    Permission.id.in_([int(value) for value in selected])
+                ).all()) if selected else []
+                db.session.add(PermissionAuditLog(
+                    actor_id=current_user.id, role_id=role.id, action="role.permissions",
+                    subject=role.name, before_value=",".join(before), after_value=",".join(after),
+                ))
+                db.session.commit()
+                flash("Permissões do cargo atualizadas.", "success")
+        return redirect(url_for("admin.roles"))
+
+    roles_list = Role.query.order_by(Role.is_system.desc(), Role.name).all()
+    return render_template(
+        "roles.html", roles=roles_list,
+        permissions=Permission.query.order_by(Permission.module, Permission.name).all(),
+        role_permission_ids={role.id: {link.permission_id for link in role.permissions} for role in roles_list},
+    )
+
+
+@bp.route("/usuarios/<int:user_id>/permissoes", methods=["GET", "POST"])
+@admin_required
+def user_permissions(user_id):
+    target = db.get_or_404(User, user_id)
+    if target.id == current_user.id:
+        abort(403)
+    if request.method == "POST":
+        before = {
+            row.permission_id: row.effect
+            for row in UserPermissionOverride.query.filter_by(user_id=target.id).all()
+        }
+        for permission in Permission.query.all():
+            value = request.form.get(f"permission_{permission.id}", "inherit")
+            existing = UserPermissionOverride.query.filter_by(
+                user_id=target.id, permission_id=permission.id
+            ).first()
+            if value not in ("inherit", "allow", "deny"):
+                continue
+            if value == "inherit":
+                if existing:
+                    db.session.delete(existing)
+            elif existing:
+                existing.effect = value
+                existing.updated_by_id = current_user.id
+            else:
+                db.session.add(UserPermissionOverride(
+                    user_id=target.id, permission_id=permission.id,
+                    effect=value, updated_by_id=current_user.id,
+                ))
+        db.session.add(PermissionAuditLog(
+            actor_id=current_user.id, target_user_id=target.id,
+            action="user.permission_overrides", subject=target.username,
+            before_value=str(before),
+            after_value=str({
+                row.permission_id: row.effect
+                for row in UserPermissionOverride.query.filter_by(user_id=target.id).all()
+            }),
+        ))
+        db.session.commit()
+        flash("Exceções individuais salvas.", "success")
+        return redirect(url_for("admin.user_permissions", user_id=target.id))
+
+    overrides = {
+        row.permission_id: row.effect
+        for row in UserPermissionOverride.query.filter_by(user_id=target.id).all()
+    }
+    return render_template(
+        "user_permissions.html", target=target, overrides=overrides,
+        permissions=Permission.query.order_by(Permission.module, Permission.name).all(),
+    )

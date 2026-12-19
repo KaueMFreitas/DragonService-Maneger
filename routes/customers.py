@@ -6,6 +6,7 @@ from sqlalchemy import or_, func
 from sqlalchemy.exc import IntegrityError
 from models import db, Customer, Vehicle, Sale
 from utils import normalize_document, normalize_identifier
+from services.authorization import permission_required
 
 bp = Blueprint("customers", __name__, url_prefix="/clientes")
 
@@ -56,7 +57,7 @@ def validate_vehicle(form, vehicle_id=None):
 
 
 @bp.route("/")
-@login_required
+@permission_required("customers.view")
 def list_customers():
     search_id = request.args.get("id", "").strip()
     search_name = request.args.get("name", "").strip()
@@ -110,7 +111,7 @@ def list_customers():
 
 
 @bp.route("/novo", methods=["GET", "POST"])
-@login_required
+@permission_required("customers.create")
 def new_customer():
     if request.method == "POST":
         data, error = validate_customer(request.form)
@@ -138,7 +139,7 @@ def new_customer():
 
 
 @bp.route("/<int:customer_id>")
-@login_required
+@permission_required("customers.view")
 def detail(customer_id):
     customer = db.get_or_404(Customer, customer_id)
     last_sale = (
@@ -161,7 +162,7 @@ def detail(customer_id):
 
 
 @bp.route("/<int:customer_id>/editar", methods=["GET", "POST"])
-@login_required
+@permission_required("customers.edit")
 def edit_customer(customer_id):
     customer = db.get_or_404(Customer, customer_id)
     if request.method == "POST":
@@ -183,7 +184,7 @@ def edit_customer(customer_id):
 
 
 @bp.route("/<int:customer_id>/veiculos/novo", methods=["POST"])
-@login_required
+@permission_required("vehicles.create")
 def new_vehicle(customer_id):
     customer = db.get_or_404(Customer, customer_id)
     data, error = validate_vehicle(request.form)
@@ -201,7 +202,7 @@ def new_vehicle(customer_id):
 
 
 @bp.route("/veiculos/<int:vehicle_id>/editar", methods=["GET", "POST"])
-@login_required
+@permission_required("vehicles.edit")
 def edit_vehicle(vehicle_id):
     vehicle = db.get_or_404(Vehicle, vehicle_id)
     if request.method == "POST":

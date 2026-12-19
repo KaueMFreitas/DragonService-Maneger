@@ -4,6 +4,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from functools import wraps
 from flask import abort
 from flask_login import current_user, login_required
+from services.authorization import is_platform_admin
 
 CENT = Decimal("0.01")
 
@@ -25,17 +26,19 @@ def normalize_identifier(value):
 
 
 def admin_required(view):
+    """Acesso exclusivo ao cargo Administrador; Gerência não herda poderes administrativos."""
     @wraps(view)
     @login_required
     def wrapped(*args, **kwargs):
-        if not current_user.is_admin:
+        if not is_platform_admin(current_user):
             abort(403)
         return view(*args, **kwargs)
     return wrapped
 
 
 def can_access_sale(sale):
-    return current_user.is_admin or sale.seller_id == current_user.id
+    from services.authorization import can_access_sale as check_sale
+    return check_sale(sale)
 
 
 def require_sale_access(sale):

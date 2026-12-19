@@ -9,7 +9,7 @@
 <label>Telefone (opcional)</label><input name="phone" type="tel" value="{{ user.phone or '' }}">
 <label>E-mail (opcional)</label><input name="email" type="email" value="{{ user.email or '' }}">
 <label>CPF (opcional)</label><input name="cpf" inputmode="numeric" value="{{ user.cpf or '' }}">
-<label>Grupo</label><select name="role"><option value="vendedor" {% if user.role == 'vendedor' %}selected{% endif %}>Vendedor</option><option value="admin" {% if user.role == 'admin' %}selected{% endif %}>Administrador</option><option value="gerencia" {% if user.role == 'gerencia' %}selected{% endif %}>Gerência</option></select>
+<label>Cargo</label><select name="role">{% for role in roles %}<option value="{{ role.slug }}" {% if user.role == role.slug %}selected{% endif %}>{{ role.name }}</option>{% endfor %}</select>
 <label class="checkbox-label"><input type="checkbox" name="active" {% if user.active and not user.is_operational %}checked{% endif %} {% if user.id == current_user.id or user.is_operational %}disabled{% endif %}> Conta ativa</label>
 <div class="form-actions"><a class="button button-quiet" href="{{ url_for('admin.users') }}">Voltar</a><button class="button button-primary" type="submit">Salvar alterações</button></div>
 </form></section>

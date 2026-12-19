@@ -13,7 +13,8 @@ class User(UserMixin, db.Model):
     phone = db.Column(db.String(30), nullable=True)
     email = db.Column(db.String(160), nullable=True)
     cpf = db.Column(db.String(20), nullable=True)
-    role = db.Column(db.String(20), nullable=False, default="vendedor")
+    role = db.Column(db.String(80), nullable=False, default="vendedor")
+    role_id = db.Column(db.Integer, db.ForeignKey("role.id", ondelete="SET NULL"), nullable=True, index=True)
     active = db.Column(db.Boolean, nullable=False, default=True)
     can_manage_reopens = db.Column(db.Boolean, nullable=False, default=False)
     must_change_password = db.Column(db.Boolean, nullable=False, default=True)
@@ -23,6 +24,7 @@ class User(UserMixin, db.Model):
         db.Integer, db.ForeignKey("branch.id", ondelete="SET NULL"), nullable=True, index=True
     )
 
+    access_role = db.relationship("Role", back_populates="users", foreign_keys=[role_id])
     primary_branch = db.relationship(
         "Branch", back_populates="users", foreign_keys=[primary_branch_id]
     )

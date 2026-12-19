@@ -10,7 +10,7 @@
   <div class="field"><label>Telefone <span class="optional-tag">(opcional)</span></label><input name="phone" type="tel"></div>
   <div class="field"><label>E-mail <span class="optional-tag">(opcional)</span></label><input name="email" type="email"></div>
   <div class="field"><label>CPF <span class="optional-tag">(opcional)</span></label><input name="cpf" inputmode="numeric"></div>
-  <div class="field"><label>Grupo *</label><select name="role"><option value="vendedor">Vendedor</option><option value="admin">Administrador</option><option value="gerencia">Gerência</option></select></div>
+  <div class="field"><label>Cargo *</label><select name="role">{% for role in roles %}<option value="{{ role.slug }}">{{ role.name }}</option>{% endfor %}</select></div>
   <button class="button button-primary" type="submit">Criar usuário</button>
 </form></section>
 <section class="panel section-gap"><h2>Contas cadastradas</h2><div class="table-wrap"><table class="data-table"><thead><tr><th>Nome completo</th><th>Usuário</th><th>Telefone</th><th>E-mail</th><th>CPF</th><th>Perfil</th><th>Situação</th><th>Gerenciar</th></tr></thead><tbody>
@@ -18,10 +18,10 @@
 <td><strong>{{ user.display_name }}</strong>{% if user.id == current_user.id %}<small class="table-sub">Você</small>{% endif %}</td>
 <td>{{ user.username }}</td><td>{{ user.phone or '—' }}</td><td>{{ user.email or '—' }}</td><td>{{ user.cpf or '—' }}</td>
 <td>
-{{ 'Administrador' if user.role == 'admin' else ('Gerência' if user.role == 'gerencia' else ('Operador (inativo)' if user.is_operational else 'Vendedor')) }}
+{{ user.access_role.name if user.access_role else user.role }}
 </td>
 <td><span class="status {{ 'status-active' if user.active else 'status-pending' }}">{{ 'Inativo (setor removido)' if user.is_operational else ('Ativo' if user.active else 'Desativado') }}</span></td>
-<td><div class="action-stack"><a class="button button-small button-secondary" href="{{ url_for('admin.edit_user', user_id=user.id) }}">Editar dados</a>
+<td><div class="action-stack"><a class="button button-small button-secondary" href="{{ url_for('admin.edit_user', user_id=user.id) }}">Editar dados</a><a class="button button-small button-secondary" href="{{ url_for('admin.user_permissions', user_id=user.id) }}">Permissões</a>
 <form method="POST"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reset_password"><input type="hidden" name="user_id" value="{{ user.id }}"><button class="button button-small button-secondary" type="submit" onclick="return confirm('Redefinir a senha temporária deste usuário?')">Resetar senha</button></form>
 {% if user.id != current_user.id and not user.is_operational %}<form method="POST"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="toggle_active"><input type="hidden" name="user_id" value="{{ user.id }}"><button class="button button-small button-quiet" type="submit">{{ 'Desativar' if user.active else 'Reativar' }}</button></form>{% endif %}</div></td>
 </tr>{% else %}<tr><td colspan="8" class="empty-cell">Nenhum usuário cadastrado.</td></tr>{% endfor %}

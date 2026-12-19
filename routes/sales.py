@@ -14,6 +14,7 @@ from sqlalchemy import and_, or_, func
 from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, Customer, Vehicle, Service, User, OperationalNotification, Branch, SaleBranchAssignment
 from services.financials import sale_amounts, refresh_sale_financial_state, start_new_payment_cycle
 from utils import money, admin_required
+from services.authorization import has_permission, permission_required, can_access_sale as user_can_access_sale, sale_scope_query
 from services.settings import get_setting
 from services.pdf_generator import create_sale_pdf
 
@@ -28,8 +29,13 @@ def parse_date(value):
 
 
 def can_manage_order(order):
-    """Administrador ou vendedor responsável pode alterar o pedido."""
-    return current_user.is_admin or (order.responsible_id or order.seller_id) == current_user.id
+    """Aplica permissão de ação e escopo de filial em um único ponto."""
+    if not user_can_access_sale(order):
+        return False
+    return has_permission("sales.manage") or (
+        has_permission("sales.manage_own")
+        and current_user.id in {order.responsible_id, order.seller_id}
+    )
 
 
 def _ensure_etr_commission_notification(order):
@@ -409,7 +415,7 @@ def list_sales():
     seller_filter = request.args.get("seller", "")
     category_filter = request.args.get("category", "").upper()
 
-    query = Sale.query.join(Customer).join(Vehicle)
+    query = sale_scope_query(Sale.query.join(Customer).join(Vehicle))
     if category_filter in {"ETU", "ETO", "ETN", "ETR"}:
         query = query.filter(Sale.customer_type == category_filter)
     else:
@@ -489,7 +495,7 @@ def list_sales():
             Sale.id == (int(legacy_search) if legacy_search.isdigit() else -1),
         ))
 
-    if seller_filter.isdigit():
+    if seller_filter.isdigit() and has_permission("sales.view_all"):
         query = query.filter(Sale.responsible_id == int(seller_filter))
 
     page = max(request.args.get("page", 1, type=int) or 1, 1)
@@ -502,10 +508,8 @@ def list_sales():
         )
     sales = pagination.items
     sellers = User.query.filter(User.active.is_(True), User.role.in_(("vendedor", "admin", "gerencia"))).order_by(User.full_name, User.username).all()
-    count_query = Sale.query
-    if not current_user.is_admin:
-        count_query = count_query.filter(Sale.responsible_id == current_user.id)
-    elif seller_filter.isdigit():
+    count_query = sale_scope_query(Sale.query)
+    if seller_filter.isdigit() and has_permission("sales.view_all"):
         count_query = count_query.filter(Sale.responsible_id == int(seller_filter))
     counts = {
         "created": count_query.filter(Sale.status == "open").count(),
@@ -570,7 +574,7 @@ def open_notification(notification_id):
 
 
 @bp.route("/api/clientes")
-@login_required
+@permission_required("customers.view")
 def search_customers():
     term = request.args.get("q", "").strip()
     if len(term) < 2:
@@ -585,7 +589,7 @@ def search_customers():
 
 
 @bp.route("/api/clientes/<int:customer_id>/veiculos")
-@login_required
+@permission_required("vehicles.view")
 def customer_vehicles(customer_id):
     customer = db.get_or_404(Customer, customer_id)
     return jsonify([{
@@ -595,7 +599,7 @@ def customer_vehicles(customer_id):
 
 
 @bp.route("/api/servicos")
-@login_required
+@permission_required("services.view")
 def search_services():
     term = request.args.get("q", "").strip()
     if len(term) < 2:
@@ -609,6 +613,8 @@ def search_services():
 @bp.route("/nova", methods=["GET", "POST"])
 @login_required
 def new_sale():
+    if not has_permission("sales.create"):
+        abort(403)
     if request.method == "POST":
         try:
             order = _save_order_from_form()
@@ -689,7 +695,9 @@ def edit_sale(sale_id):
 def detail(sale_id):
     """Qualquer funcionário autenticado pode visualizar o pedido."""
     order = db.get_or_404(Sale, sale_id)
-    sellers = User.query.filter(User.active.is_(True), User.role.in_(("vendedor", "admin", "gerencia"))).order_by(User.full_name, User.username).all() if current_user.is_admin else []
+    if not user_can_access_sale(order):
+        abort(403)
+    sellers = User.query.filter(User.active.is_(True), User.role.in_(("vendedor", "admin", "gerencia"))).order_by(User.full_name, User.username).all() if has_permission("sales.transfer") else []
     pending_reopen = SaleReopenRequest.query.filter_by(sale_id=order.id, status="pending").first()
     approved_reopen = SaleReopenRequest.query.filter_by(sale_id=order.id, status="approved", applied_at=None).first()
     is_finalized = bool(order.status == "sold" and order.delivered and order.payment_confirmed)
@@ -820,7 +828,7 @@ def cancel_sale(sale_id):
 @login_required
 def transfer_sale(sale_id):
     order = db.get_or_404(Sale, sale_id)
-    if not current_user.is_admin:
+    if not has_permission("sales.transfer") or not user_can_access_sale(order):
         abort(403)
     target = db.session.get(User, request.form.get("seller_id", type=int))
     if not target or not target.active or target.role not in ("vendedor", "admin", "gerencia"):
@@ -1066,6 +1074,8 @@ def _safe_pdf_filename_part(value):
 @login_required
 def pdf(sale_id):
     order = db.get_or_404(Sale, sale_id)
+    if not user_can_access_sale(order):
+        abort(403)
     logo = current_app.root_path + "/static/img/dragonservice-logo.png"
     output = create_sale_pdf(order, logo)
     customer_name = _safe_pdf_filename_part(order.customer.full_name)
@@ -1079,7 +1089,7 @@ def pdf(sale_id):
 
 
 def can_review_reopen():
-    return current_user.is_admin or bool(current_user.can_manage_reopens)
+    return has_permission("sales.reopen.review") or bool(current_user.can_manage_reopens)
 
 
 @bp.route("/reaberturas")
