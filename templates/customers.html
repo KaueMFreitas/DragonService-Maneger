@@ -15,6 +15,26 @@
   {% for customer in customers %}<tr><td>#{{ customer.id }}</td><td><strong>{{ customer.full_name }}</strong><small class="table-sub">{{ customer.email or 'Sem e-mail' }}</small></td><td>{{ customer_branches.get(customer.id, '—') }}</td><td>{{ customer.phone }}</td><td>{{ customer.document if customer.document and not customer.document.startswith('SEM-DOC-') else '—' }}</td><td>{{ customer.vehicles|length }}</td><td>{{ customer.created_at|date_br }}</td><td><a class="table-action" href="{{ url_for('customers.detail', customer_id=customer.id) }}">Abrir</a></td></tr>
   {% else %}<tr><td colspan="8" class="empty-cell">Nenhum cliente encontrado.</td></tr>{% endfor %}
   </tbody></table></div>
-  <p class="table-footnote">{{ customers|length }} cadastro(s) encontrado(s).</p>
+  <p class="table-footnote">{{ pagination.total }} cadastro(s) encontrado(s).</p>
+  {% if pagination.pages > 1 %}
+  <nav class="orders-pagination" aria-label="Paginação dos clientes">
+    <a class="pagination-link {% if not pagination.has_prev %}is-disabled{% endif %}"
+       {% if pagination.has_prev %}href="{{ url_for('customers.list_customers', page=pagination.prev_num, id=search_id, name=search_name, phone=search_phone, document=search_document, branch=search_branch) }}"{% else %}aria-disabled="true"{% endif %}>Anterior</a>
+    {% for page_number in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+      {% if page_number %}
+        {% if page_number == pagination.page %}
+          <span class="pagination-link is-current" aria-current="page">{{ page_number }}</span>
+        {% else %}
+          <a class="pagination-link" href="{{ url_for('customers.list_customers', page=page_number, id=search_id, name=search_name, phone=search_phone, document=search_document, branch=search_branch) }}">{{ page_number }}</a>
+        {% endif %}
+      {% else %}
+        <span class="pagination-ellipsis" aria-hidden="true">…</span>
+      {% endif %}
+    {% endfor %}
+    <a class="pagination-link {% if not pagination.has_next %}is-disabled{% endif %}"
+       {% if pagination.has_next %}href="{{ url_for('customers.list_customers', page=pagination.next_num, id=search_id, name=search_name, phone=search_phone, document=search_document, branch=search_branch) }}"{% else %}aria-disabled="true"{% endif %}>Próxima página</a>
+  </nav>
+  <p class="pagination-summary">Página {{ pagination.page }} de {{ pagination.pages }} · {{ pagination.total }} cliente(s)</p>
+  {% endif %}
 </section>
 {% endblock %}
