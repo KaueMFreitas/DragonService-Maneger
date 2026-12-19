@@ -325,6 +325,8 @@ def branches():
         return redirect(url_for("admin.branches"))
 
     items = Branch.query.order_by(Branch.name).all() if can_view else []
+    if can_view and not has_permission("branches.view_all"):
+        items = [item for item in items if can_access_branch(item.id)]
     members_by_branch = {}
     for item in items:
         members = {user.id: user for user in item.users}
