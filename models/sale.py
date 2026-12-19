@@ -107,12 +107,20 @@ class SalePayment(db.Model):
     method = db.Column(db.String(20), nullable=True)
     credit_installments = db.Column(db.Integer, nullable=True)
     paid_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
-    notes = db.Column(db.Text, nullable=True)
+    # A filial do recebimento é imutável, mesmo após transferência do pedido.
+    branch_id = db.Column(db.Integer, db.ForeignKey("branch.id", ondelete="RESTRICT"), nullable=True, index=True)
+    status = db.Column(db.String(20), nullable=False, default="active", server_default="active")
+    cancelled_at = db.Column(db.DateTime, nullable=True)
+    cancelled_by_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
+    cancel_reason = db.Column(db.Text, nullable=True)
+    notes = db.Column(db.Text, nullable=True)  # Mantido para compatibilidade com lançamentos antigos.
     created_by_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
     sale = db.relationship("Sale", back_populates="payments")
-    created_by = db.relationship("User")
+    branch = db.relationship("Branch")
+    created_by = db.relationship("User", foreign_keys=[created_by_id])
+    cancelled_by = db.relationship("User", foreign_keys=[cancelled_by_id])
 
 
 class SaleRefund(db.Model):
@@ -123,12 +131,17 @@ class SaleRefund(db.Model):
     sale_id = db.Column(db.Integer, db.ForeignKey("sale.id", ondelete="CASCADE"), nullable=False, index=True)
     amount = db.Column(db.Numeric(12, 2), nullable=False)
     payment_cycle = db.Column(db.Integer, nullable=False, default=1, server_default="1")
+    # Estorno sempre referencia o recebimento original e herda sua filial.
+    payment_id = db.Column(db.Integer, db.ForeignKey("sale_payment.id", ondelete="RESTRICT"), nullable=True, index=True)
+    branch_id = db.Column(db.Integer, db.ForeignKey("branch.id", ondelete="RESTRICT"), nullable=True, index=True)
     reason = db.Column(db.Text, nullable=False)
     refunded_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
     created_by_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
     sale = db.relationship("Sale", back_populates="refunds")
+    payment = db.relationship("SalePayment")
+    branch = db.relationship("Branch")
     created_by = db.relationship("User")
 
 
@@ -184,6 +197,10 @@ class SaleResponsibilityRequest(db.Model):
     previous_responsible_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
     new_responsible_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
     reviewed_by_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
+    # Campos de transferência entre filiais; NULL identifica registros antigos
+    # de solicitação de responsabilidade sem movimentação de filial.
+    previous_branch_id = db.Column(db.Integer, db.ForeignKey("branch.id", ondelete="SET NULL"), nullable=True)
+    destination_branch_id = db.Column(db.Integer, db.ForeignKey("branch.id", ondelete="RESTRICT"), nullable=True, index=True)
     reason = db.Column(db.Text, nullable=False)
     decision_note = db.Column(db.Text, nullable=True)
     status = db.Column(db.String(20), nullable=False, default="pending", index=True)
@@ -191,7 +208,34 @@ class SaleResponsibilityRequest(db.Model):
     reviewed_at = db.Column(db.DateTime, nullable=True)
 
     sale = db.relationship("Sale")
+    previous_branch = db.relationship("Branch", foreign_keys=[previous_branch_id])
+    destination_branch = db.relationship("Branch", foreign_keys=[destination_branch_id])
     requested_by = db.relationship("User", foreign_keys=[requested_by_id])
     previous_responsible = db.relationship("User", foreign_keys=[previous_responsible_id])
     new_responsible = db.relationship("User", foreign_keys=[new_responsible_id])
+    reviewed_by = db.relationship("User", foreign_keys=[reviewed_by_id])
+
+
+class SaleDiscount(db.Model):
+    """Desconto aplicado ou aguardando aprovação, com filial e auditoria imutáveis."""
+    __tablename__ = "sale_discount"
+
+    id = db.Column(db.Integer, primary_key=True)
+    sale_id = db.Column(db.Integer, db.ForeignKey("sale.id", ondelete="RESTRICT"), nullable=False, index=True)
+    branch_id = db.Column(db.Integer, db.ForeignKey("branch.id", ondelete="RESTRICT"), nullable=False, index=True)
+    amount = db.Column(db.Numeric(12, 2), nullable=False)
+    previous_total = db.Column(db.Numeric(12, 2), nullable=False)
+    new_total = db.Column(db.Numeric(12, 2), nullable=True)
+    requested_by_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
+    reviewed_by_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
+    reason = db.Column(db.Text, nullable=False)
+    decision_note = db.Column(db.Text, nullable=True)
+    status = db.Column(db.String(20), nullable=False, default="applied", index=True)
+    requested_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    reviewed_at = db.Column(db.DateTime, nullable=True)
+    applied_at = db.Column(db.DateTime, nullable=True)
+
+    sale = db.relationship("Sale", backref=db.backref("discount_entries", order_by="SaleDiscount.requested_at.desc()"))
+    branch = db.relationship("Branch")
+    requested_by = db.relationship("User", foreign_keys=[requested_by_id])
     reviewed_by = db.relationship("User", foreign_keys=[reviewed_by_id])
