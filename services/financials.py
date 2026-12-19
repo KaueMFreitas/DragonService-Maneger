@@ -155,7 +155,7 @@ def start_new_payment_cycle(sale):
     sale.commission_amount = Decimal("0.00")
 
 
-def build_monthly_chart_data(seller_id=None, month_count=6, start_period=None, end_period=None, branch_id=None):
+def build_monthly_chart_data(seller_id=None, month_count=6, start_period=None, end_period=None, branch_id=None, start_date=None, end_date=None):
     """Séries mensais e movimentações detalhadas para o gráfico financeiro."""
     today = date.today()
     if start_period and end_period and start_period <= end_period:
@@ -178,14 +178,16 @@ def build_monthly_chart_data(seller_id=None, month_count=6, start_period=None, e
 
     first_year, first_month = months[0]
     last_year, last_month = months[-1]
-    start_date = date(first_year, first_month, 1)
-    end_date = date(last_year + (last_month == 12), 1 if last_month == 12 else last_month + 1, 1)
+    chart_start_date = date(first_year, first_month, 1)
+    chart_end_date = date(last_year + (last_month == 12), 1 if last_month == 12 else last_month + 1, 1)
+    exact_start_date = start_date or chart_start_date
+    exact_end_date = end_date or chart_end_date
     from zoneinfo import ZoneInfo
     local_zone = ZoneInfo(LOCAL_TIMEZONE)
-    start_datetime = datetime.combine(start_date, datetime.min.time()).replace(
+    start_datetime = datetime.combine(chart_start_date, datetime.min.time()).replace(
         tzinfo=local_zone
     ).astimezone(timezone.utc).replace(tzinfo=None)
-    end_datetime = datetime.combine(end_date, datetime.min.time()).replace(
+    end_datetime = datetime.combine(chart_end_date, datetime.min.time()).replace(
         tzinfo=local_zone
     ).astimezone(timezone.utc).replace(tzinfo=None)
 
@@ -218,7 +220,7 @@ def build_monthly_chart_data(seller_id=None, month_count=6, start_period=None, e
             sold_date = sold_date.astimezone(local_zone).date()
         else:
             sold_date = sale.purchase_date
-        if not (start_date <= sold_date < end_date):
+        if not (exact_start_date <= sold_date < exact_end_date):
             continue
         key = (sold_date.year, sold_date.month)
         sales_by_month[key] = sales_by_month.get(key, Decimal("0.00")) + money(sale.total)
