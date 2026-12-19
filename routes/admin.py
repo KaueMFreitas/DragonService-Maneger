@@ -3,12 +3,12 @@ from datetime import date
 import re
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash, send_file, abort
-from flask_login import current_user
+from flask_login import current_user, login_required
 from sqlalchemy.exc import IntegrityError
 
 from models import db, User, Service, Sale, Branch, UserBranchAccess, UserBranchAccessHistory, BranchServicePrice, Role, Permission, RolePermission, UserPermissionOverride, PermissionAuditLog
 from utils import admin_required, money
-from services.authorization import permission_required
+from services.authorization import permission_required, has_permission, can_access_branch
 from services.settings import get_setting, set_setting
 from services.excel_exporter import export_sales_xlsx
 
@@ -57,7 +57,9 @@ PERMISSION_DESCRIPTIONS = {
     "users.view_team": "Consulta os funcionários da equipe, sem administrar suas contas.",
     "reports.view_all": "Acessa relatórios gerais dentro das permissões e filiais autorizadas.",
     "branches.view_all": "Consulta informações de todas as filiais permitidas.",
-    "branches.view": "Consulta informações das filiais às quais possui acesso.",
+    "branches.view": "Visualiza as filiais às quais possui acesso.",
+    "branches.create": "Cadastra novas filiais no sistema.",
+    "branches.edit": "Altera dados e situação das filiais cadastradas.",
     "profile.view": "Acessa os dados da própria conta.",
 }
 
@@ -267,10 +269,19 @@ def edit_user(user_id):
 
 
 @bp.route("/filiais", methods=["GET", "POST"])
-@admin_required
+@login_required
 def branches():
+    can_view = has_permission("branches.view") or has_permission("branches.view_all")
+    can_create = has_permission("branches.create")
+    can_edit = has_permission("branches.edit")
+    if not (can_view or can_create or can_edit):
+        abort(403)
     if request.method == "POST":
         action = request.form.get("action")
+        if action == "create" and not can_create:
+            abort(403)
+        if action in ("update", "toggle") and not can_edit:
+            abort(403)
         if action == "create":
             code = re.sub(r"[^A-Z0-9_-]", "", request.form.get("code", "").strip().upper())[:30]
             name = request.form.get("name", "").strip()
@@ -313,7 +324,7 @@ def branches():
                 flash("Situação da filial atualizada. Os registros históricos foram preservados.", "success")
         return redirect(url_for("admin.branches"))
 
-    items = Branch.query.order_by(Branch.name).all()
+    items = Branch.query.order_by(Branch.name).all() if can_view else []
     members_by_branch = {}
     for item in items:
         members = {user.id: user for user in item.users}
@@ -321,7 +332,8 @@ def branches():
             if access.user:
                 members[access.user.id] = access.user
         members_by_branch[item.id] = sorted(members.values(), key=lambda u: (u.full_name or u.username).lower())
-    return render_template("branches.html", branches=items, branch_members=members_by_branch)
+    return render_template("branches.html", branches=items, branch_members=members_by_branch,
+                           can_view=can_view, can_create=can_create, can_edit=can_edit)
 
 
 @bp.route("/usuarios/<int:user_id>/filiais", methods=["GET", "POST"])
