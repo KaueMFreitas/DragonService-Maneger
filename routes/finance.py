@@ -7,14 +7,14 @@ from flask_login import login_required, current_user
 from sqlalchemy import func
 
 from models import (
-    db, Sale, SalePayment, SaleRefund, SaleItem, User,
+    db, Sale, SalePayment, SaleRefund, SaleItem, User, Branch,
     CommissionPayment, CommissionPaymentItem, OperationalNotification,
 )
 from services.financials import sale_amounts, build_monthly_chart_data
 from utils import money, admin_required
 from services.authorization import (
     has_permission, permission_required, branch_scope_query,
-    branch_origin_scope_query, branch_movement_scope_query,
+    branch_origin_scope_query, branch_movement_scope_query, branch_ids_for_user,
 )
 from services.settings import get_cycle_period
 
@@ -240,6 +240,17 @@ def index():
     history_type = request.args.get("history_type", "all").lower()
     if history_type not in ("all", "etr"):
         history_type = "all"
+    history_branch_id = request.args.get("history_branch_id", type=int)
+    history_branch_options = Branch.query.filter_by(is_active=True).order_by(Branch.name).all()
+    accessible_branch_ids = branch_ids_for_user()
+    if accessible_branch_ids is not None:
+        history_branch_options = [
+            branch for branch in history_branch_options
+            if branch.id in accessible_branch_ids
+        ]
+    allowed_history_branch_ids = {branch.id for branch in history_branch_options}
+    if history_branch_id not in allowed_history_branch_ids:
+        history_branch_id = None
     history_per_page = 10
     history_count = 0
     commission_history_rows = []
@@ -278,6 +289,8 @@ def index():
         ).distinct()
         if selected_seller_id:
             history_query = history_query.filter(CommissionPayment.employee_id == selected_seller_id)
+        if history_branch_id:
+            history_query = history_query.filter(CommissionPaymentItem.branch_id == history_branch_id)
         if history_type == "etr":
             history_query = history_query.filter(Sale.customer_type == "ETR")
         history_count = history_query.count()
@@ -288,6 +301,10 @@ def index():
         ).offset((history_page - 1) * history_per_page).limit(history_per_page).all()
         for payment in commission_history:
             items = list(payment.items)
+            if accessible_branch_ids is not None:
+                items = [item for item in items if item.branch_id in accessible_branch_ids]
+            if history_branch_id:
+                items = [item for item in items if item.branch_id == history_branch_id]
             if history_type == "etr":
                 items = [item for item in items if item.sale and item.sale.customer_type == "ETR"]
             commission_history_rows.append({
@@ -396,6 +413,7 @@ def index():
         commission_history=commission_history, history_month=history_month,
         history_year=history_year, history_page=history_page, history_pages=history_pages,
         history_count=history_count, history_type=history_type,
+        history_branch_id=history_branch_id, history_branch_options=history_branch_options,
         commission_history_rows=commission_history_rows,
         etr_notifications=etr_notifications,
         etr_notification_sales=etr_notification_sales,
