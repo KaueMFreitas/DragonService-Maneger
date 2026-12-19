@@ -241,6 +241,9 @@ def index():
     if selected_branch_id:
         payment_query = payment_query.filter(SalePayment.branch_id == selected_branch_id)
         refund_query = refund_query.filter(SaleRefund.branch_id == selected_branch_id)
+    if selected_seller_id:
+        payment_query = payment_query.filter(Sale.seller_id == selected_seller_id)
+        refund_query = refund_query.filter(Sale.seller_id == selected_seller_id)
     if not has_permission("finance.view_all"):
         payment_query = payment_query.filter(Sale.seller_id == current_user.id)
         refund_query = refund_query.filter(Sale.seller_id == current_user.id)
