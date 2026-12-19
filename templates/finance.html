@@ -154,6 +154,12 @@
     <input type="hidden" name="period_mode" value="{{ period_mode }}">
     <input type="hidden" name="month" value="{{ selected_month }}">
     <input type="hidden" name="year" value="{{ selected_year }}">
+    <div class="field"><label for="history-branch">Filial de origem da comissão</label><select id="history-branch" name="history_branch_id">
+      <option value="">Todas as filiais</option>
+      {% for branch in history_branch_options %}
+      <option value="{{ branch.id }}" {% if history_branch_id == branch.id %}selected{% endif %}>{{ branch.name }}</option>
+      {% endfor %}
+    </select></div>
     <div class="field"><label for="history-type">Tipo de quitação</label><select id="history-type" name="history_type">
       <option value="all" {% if history_type == 'all' %}selected{% endif %}>Geral</option>
       <option value="etr" {% if history_type == 'etr' %}selected{% endif %}>Somente ETR</option>
@@ -195,13 +201,13 @@
   <nav class="finance-pagination" aria-label="Paginação do histórico de quitações">
     <span class="finance-pagination-info">Página {{ history_page }} de {{ history_pages }} · {{ history_count }} quitações</span>
     <div class="finance-pagination-controls">
-      {% if history_page > 1 %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', history_page=history_page-1, history_month=history_month, history_year=history_year, history_type=history_type, seller_id=selected_seller_id, period_mode=period_mode, month=selected_month, year=selected_year) }}">Anterior</a>{% else %}<span class="button button-secondary button-small is-disabled">Anterior</span>{% endif %}
+      {% if history_page > 1 %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', history_page=history_page-1, history_month=history_month, history_year=history_year, history_type=history_type, history_branch_id=history_branch_id, seller_id=selected_seller_id, period_mode=period_mode, month=selected_month, year=selected_year) }}">Anterior</a>{% else %}<span class="button button-secondary button-small is-disabled">Anterior</span>{% endif %}
       {% for page_number in range(1, history_pages + 1) %}
         {% if page_number == 1 or page_number == history_pages or (page_number >= history_page - 2 and page_number <= history_page + 2) %}
-        <a class="finance-page-number {% if page_number == history_page %}is-current{% endif %}" href="{{ url_for('finance.index', history_page=page_number, history_month=history_month, history_year=history_year, history_type=history_type, seller_id=selected_seller_id, period_mode=period_mode, month=selected_month, year=selected_year) }}">{{ page_number }}</a>
+        <a class="finance-page-number {% if page_number == history_page %}is-current{% endif %}" href="{{ url_for('finance.index', history_page=page_number, history_month=history_month, history_year=history_year, history_type=history_type, history_branch_id=history_branch_id, seller_id=selected_seller_id, period_mode=period_mode, month=selected_month, year=selected_year) }}">{{ page_number }}</a>
         {% elif page_number == history_page - 3 or page_number == history_page + 3 %}<span class="finance-page-ellipsis">…</span>{% endif %}
       {% endfor %}
-      {% if history_page < history_pages %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', history_page=history_page+1, history_month=history_month, history_year=history_year, history_type=history_type, seller_id=selected_seller_id, period_mode=period_mode, month=selected_month, year=selected_year) }}">Próxima</a>{% else %}<span class="button button-secondary button-small is-disabled">Próxima</span>{% endif %}
+      {% if history_page < history_pages %}<a class="button button-secondary button-small" href="{{ url_for('finance.index', history_page=history_page+1, history_month=history_month, history_year=history_year, history_type=history_type, history_branch_id=history_branch_id, seller_id=selected_seller_id, period_mode=period_mode, month=selected_month, year=selected_year) }}">Próxima</a>{% else %}<span class="button button-secondary button-small is-disabled">Próxima</span>{% endif %}
     </div>
   </nav>
   {% endif %}
