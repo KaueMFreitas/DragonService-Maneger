@@ -311,11 +311,16 @@ def index():
     period_mode = request.args.get("period_mode", "competence")
     if period_mode not in ("competence", "payment"):
         period_mode = "competence"
-    commission_query = apply_sale_branch(Sale.query.filter(
+    commission_query = branch_origin_scope_query(Sale.query.filter(
         Sale.status.in_(("sold", "cancelled")),
         Sale.commission_amount > 0,
     ))
-    if not has_permission("commissions.view_team"):
+    if selected_branch_id:
+        commission_query = commission_query.filter(Sale.origin_branch_id == selected_branch_id)
+    if has_permission("commissions.view_team"):
+        if selected_seller_id:
+            commission_query = commission_query.filter(Sale.seller_id == selected_seller_id)
+    else:
         commission_query = commission_query.filter(Sale.seller_id == current_user.id)
     commission_sales = commission_query.order_by(Sale.seller_id, Sale.id).all()
 
@@ -328,7 +333,7 @@ def index():
         return bool(local_date and period_start <= local_date < period_until)
 
 
-    if selected_seller_id:
+    if selected_seller_id and has_permission("commissions.view_team"):
         commission_sales = [sale for sale in commission_sales if sale.seller_id == selected_seller_id]
     filtered_sales = [sale for sale in commission_sales if commission_in_period(sale)]
     commission_acquired = sum((money(sale.commission_amount) for sale in filtered_sales), Decimal("0.00"))
