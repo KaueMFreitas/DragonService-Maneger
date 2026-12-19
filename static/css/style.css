@@ -1694,3 +1694,38 @@ h2 { font-size: 18px; margin-bottom: 14px; }
 .service-branch-individual-price input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .service-branch-individual-price input[type="number"]{-moz-appearance:textfield;appearance:textfield}
 @media(max-width:700px){.service-branch-individual-price input[type="number"]{width:100%}}
+
+
+/* Filtros do catálogo: ID compacto, nome amplo e pesquisa na mesma linha. */
+.service-filter-toolbar{
+  grid-template-columns:minmax(105px,.55fr) minmax(220px,1.65fr) auto;
+  align-items:end;
+}
+.service-filter-toolbar .filter-actions{
+  grid-column:auto;
+  align-self:end;
+  flex-wrap:nowrap;
+}
+.service-filter-toolbar .filter-actions .button{
+  min-height:43px;
+  white-space:nowrap;
+}
+@media(max-width:700px){
+  .service-filter-toolbar{
+    grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);
+  }
+  .service-filter-toolbar .filter-actions{
+    grid-column:1/-1;
+  }
+}
+@media(max-width:460px){
+  .service-filter-toolbar{
+    grid-template-columns:1fr;
+  }
+  .service-filter-toolbar .filter-actions{
+    grid-column:auto;
+  }
+  .service-filter-toolbar .filter-actions .button{
+    flex:1;
+  }
+}
