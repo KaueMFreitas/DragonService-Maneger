@@ -414,6 +414,11 @@ def index():
         now = datetime.utcnow()
         for notification in active_notifications:
             order = notification.sale
+            if order and (
+                (accessible_branch_ids is not None and order.origin_branch_id not in accessible_branch_ids)
+                or (selected_branch_id and order.origin_branch_id != selected_branch_id)
+            ):
+                continue
             eligible = bool(
                 order and order.customer_type == "ETR"
                 and order.status in ("sold", "cancelled")
