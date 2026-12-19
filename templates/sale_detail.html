@@ -255,9 +255,38 @@
 </details>
 {% endif %}
 
+{% if has_permission('sales.branch_transfer.approve') %}
+<section class="panel section-gap branch-transfer-inbox-link">
+  <a class="button button-secondary" href="{{ url_for('sales.branch_transfer_requests') }}">Ver transferências aguardando autorização</a>
+</section>
+{% endif %}
+
+{% if can_request_branch_transfer and sale.status != 'cancelled' %}
+<section class="panel section-gap branch-transfer-panel">
+  <div class="section-heading"><div><p class="eyebrow">MOVIMENTAÇÃO ENTRE FILIAIS</p><h2>Transferir pedido para outra filial</h2><p class="muted">A filial responsável só muda após a autorização. Quando aprovada, você passa a ser o responsável pelo pedido.</p></div></div>
+  {% if pending_branch_transfer %}
+    <p class="field-help">Transferência para {{ pending_branch_transfer.destination_branch.name if pending_branch_transfer.destination_branch else 'filial de destino' }} aguardando autorização desde {{ pending_branch_transfer.requested_at|datetime_br }}. O pedido continua na filial e com o responsável atuais.</p>
+  {% else %}
+    <form method="POST" action="{{ url_for('sales.request_branch_transfer', sale_id=sale.id) }}" class="form-stack compact-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Filial de destino</label>
+      <select name="destination_branch_id" required>
+        <option value="">Selecione a filial</option>
+        {% for branch in available_transfer_branches if branch.id != (sale.responsible_branch_id or sale.origin_branch_id) %}
+        <option value="{{ branch.id }}">{{ branch.name }}</option>
+        {% endfor %}
+      </select>
+      <label>Motivo da transferência</label>
+      <textarea name="reason" rows="3" minlength="5" maxlength="500" required placeholder="Explique por que o pedido precisa ser transferido"></textarea>
+      <button class="button button-primary" type="submit">Solicitar transferência de filial</button>
+    </form>
+  {% endif %}
+</section>
+{% endif %}
+
 {% if can_transfer %}
 <section class="panel section-gap transfer-owner-panel">
-  <div class="section-heading"><div><p class="eyebrow">ADMINISTRAÇÃO DO PEDIDO</p><h2>Transferir cliente</h2><p class="muted">A transferência pode ser realizada a qualquer momento, inclusive em pedidos com movimentações financeiras.</p></div></div>
+  <div class="section-heading"><div><p class="eyebrow">ADMINISTRAÇÃO DO PEDIDO</p><h2>Alterar responsável pelo acompanhamento</h2><p class="muted">Altera somente o funcionário responsável; não muda a filial responsável nem a atribuição financeira do pedido.</p></div></div>
   <form method="POST" action="{{ url_for('sales.transfer_sale', sale_id=sale.id) }}" class="transfer-owner-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="transfer-owner-field"><label for="transfer-seller">Novo responsável</label>
@@ -266,7 +295,7 @@
         {% for seller in sellers %}<option value="{{ seller.id }}" {% if seller.id == (sale.responsible_id or sale.seller_id) %}selected{% endif %}>{{ seller.display_name }} · {{ seller.access_role.name if seller.access_role else seller.role }}</option>{% endfor %}
       </select>
     </div>
-    <button class="button button-primary transfer-owner-submit" type="submit">Transferir cliente</button>
+    <button class="button button-primary transfer-owner-submit" type="submit">Alterar responsável</button>
   </form>
 </section>
 {% elif (sale.responsible_id or sale.seller_id) != current_user.id and not current_user.is_operational %}
@@ -290,12 +319,12 @@
 </section>
 {% endif %}
 
-{% if responsibility_requests %}
+{% if responsibility_history %}
 <section id="responsibility-history" class="panel section-gap history-group">
   <div class="section-heading"><div><p class="eyebrow">AUDITORIA</p><h2>Histórico de responsabilidade</h2></div></div>
   <div class="table-wrap"><table class="data-table">
     <thead><tr><th>Data</th><th>Solicitante</th><th>Responsável anterior</th><th>Novo responsável</th><th>Motivo</th><th>Situação</th><th>Analisado por</th></tr></thead>
-    <tbody>{% for entry in responsibility_requests %}
+    <tbody>{% for entry in responsibility_history %}
       <tr>
         <td>{{ entry.requested_at|datetime_br }}</td>
         <td>{{ entry.requested_by.display_name if entry.requested_by else '—' }}</td>
@@ -317,6 +346,26 @@
         </form>
       </td></tr>
       {% endif %}
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+
+{% if branch_transfer_history %}
+<section id="branch-transfer-history" class="panel section-gap history-group">
+  <div class="section-heading"><div><p class="eyebrow">HISTÓRICO DE FILIAIS</p><h2>Transferências entre filiais</h2><p class="history-description">Cada movimentação é registrada como um novo evento, inclusive quando o pedido retorna a uma filial anterior.</p></div></div>
+  <div class="table-wrap"><table class="data-table">
+    <thead><tr><th>Data</th><th>Solicitante / novo responsável</th><th>Filial de origem</th><th>Filial de destino</th><th>Motivo</th><th>Situação</th><th>Autorizado por</th></tr></thead>
+    <tbody>{% for entry in branch_transfer_history %}
+      <tr>
+        <td>{{ entry.requested_at|datetime_br }}</td>
+        <td>{{ entry.requested_by.display_name if entry.requested_by else '—' }}</td>
+        <td>{{ entry.previous_branch.name if entry.previous_branch else '—' }}</td>
+        <td>{{ entry.destination_branch.name if entry.destination_branch else '—' }}</td>
+        <td>{{ entry.reason }}{% if entry.decision_note %}<small class="table-sub">Decisão: {{ entry.decision_note }}</small>{% endif %}</td>
+        <td>{% if entry.status == 'pending' %}<span class="status status-pending">Pendente</span>{% elif entry.status == 'approved' %}<span class="status status-active">Aprovada</span>{% elif entry.status == 'transferred' %}<span class="status status-active">Direta</span>{% else %}<span class="status status-cancelled">Recusada</span>{% endif %}</td>
+        <td>{{ entry.reviewed_by.display_name if entry.reviewed_by else '—' }}</td>
+      </tr>
     {% endfor %}</tbody>
   </table></div>
 </section>
