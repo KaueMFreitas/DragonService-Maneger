@@ -4,10 +4,10 @@ from zoneinfo import ZoneInfo
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort
 from flask_login import login_required, current_user
-from sqlalchemy import func
+from sqlalchemy import func, or_
 
 from models import (
-    db, Sale, SalePayment, SaleRefund, SaleItem, User, Branch,
+    db, Sale, SalePayment, SaleRefund, SaleItem, User, UserBranchAccess, Branch,
     CommissionPayment, CommissionPaymentItem, OperationalNotification,
 )
 from services.financials import sale_amounts, build_monthly_chart_data
@@ -193,10 +193,24 @@ def index():
     )
     selected_seller_id = request.args.get("seller_id", type=int) if has_permission("commissions.view_team") else current_user.id
 
+    accessible_branch_ids = branch_ids_for_user()
+    commission_branch_options = Branch.query.filter_by(is_active=True).order_by(Branch.name).all()
+    if accessible_branch_ids is not None:
+        commission_branch_options = [
+            branch for branch in commission_branch_options
+            if branch.id in accessible_branch_ids
+        ]
+    allowed_commission_branch_ids = {branch.id for branch in commission_branch_options}
+    commission_branch_id = request.args.get("commission_branch_id", type=int)
+    if commission_branch_id not in allowed_commission_branch_ids:
+        commission_branch_id = None
+
     commission_query = branch_origin_scope_query(Sale.query.filter(
         Sale.status.in_(("sold", "cancelled")),
         Sale.commission_amount > 0,
     ))
+    if commission_branch_id:
+        commission_query = commission_query.filter(Sale.origin_branch_id == commission_branch_id)
     if selected_seller_id:
         commission_query = commission_query.filter(Sale.seller_id == selected_seller_id)
     commission_sales = commission_query.order_by(Sale.seller_id, Sale.id).all()
@@ -242,7 +256,6 @@ def index():
         history_type = "all"
     history_branch_id = request.args.get("history_branch_id", type=int)
     history_branch_options = Branch.query.filter_by(is_active=True).order_by(Branch.name).all()
-    accessible_branch_ids = branch_ids_for_user()
     if accessible_branch_ids is not None:
         history_branch_options = [
             branch for branch in history_branch_options
@@ -257,14 +270,34 @@ def index():
     history_pages = 1
     etr_notifications = []
     if has_permission("commissions.view_team"):
-        seller_options = User.query.filter(
+        seller_query = User.query.filter(
             User.role == "vendedor", User.active.is_(True)
-        ).order_by(User.full_name, User.username).all()
+        )
+        if commission_branch_id:
+            seller_query = seller_query.filter(or_(
+                User.primary_branch_id == commission_branch_id,
+                User.branch_accesses.any(UserBranchAccess.branch_id == commission_branch_id),
+            ))
+        elif accessible_branch_ids is not None:
+            if accessible_branch_ids:
+                seller_query = seller_query.filter(or_(
+                    User.primary_branch_id.in_(accessible_branch_ids),
+                    User.branch_accesses.any(UserBranchAccess.branch_id.in_(accessible_branch_ids)),
+                ))
+            else:
+                seller_query = seller_query.filter(User.id == -1)
+        seller_options = seller_query.order_by(User.full_name, User.username).all()
+        allowed_seller_ids = {seller.id for seller in seller_options}
+        if selected_seller_id and selected_seller_id not in allowed_seller_ids:
+            selected_seller_id = None
+            commission_sales = commission_query.order_by(Sale.seller_id, Sale.id).all()
         pending_query = branch_origin_scope_query(Sale.query.filter(
             Sale.status.in_(("sold", "cancelled")),
             Sale.commission_paid.is_(False),
             Sale.commission_amount > 0,
         ))
+        if commission_branch_id:
+            pending_query = pending_query.filter(Sale.origin_branch_id == commission_branch_id)
         if selected_seller_id:
             pending_query = pending_query.filter(Sale.seller_id == selected_seller_id)
         pending_orders = pending_query.order_by(Sale.seller_id, Sale.id).all()
@@ -394,6 +427,14 @@ def index():
         filtered_sales,
         key=lambda sale: ((sale.seller.display_name if sale.seller else "").lower(), sale.id),
     )
+    commission_page = max(request.args.get("commission_page", 1, type=int) or 1, 1)
+    commission_per_page = 10
+    commission_count = len(commission_summary_rows)
+    commission_pages = max((commission_count + commission_per_page - 1) // commission_per_page, 1)
+    commission_page = min(commission_page, commission_pages)
+    commission_summary_rows = commission_summary_rows[
+        (commission_page - 1) * commission_per_page:commission_page * commission_per_page
+    ]
     return render_template(
         "finance.html",
         sales=recent_sales, sales_page=sales_page, sales_pages=sales_pages,
@@ -409,6 +450,10 @@ def index():
         cycle_start=cycle_start, cycle_end=cycle_end,
         period_mode=period_mode, selected_month=selected_month, selected_year=selected_year,
         selected_seller_id=selected_seller_id,
+        commission_branch_id=commission_branch_id,
+        commission_branch_options=commission_branch_options,
+        commission_page=commission_page, commission_pages=commission_pages,
+        commission_count=commission_count,
         seller_options=seller_options, commission_employees=commission_employees,
         commission_history=commission_history, history_month=history_month,
         history_year=history_year, history_page=history_page, history_pages=history_pages,
