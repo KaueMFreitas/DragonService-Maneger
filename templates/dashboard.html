@@ -1,5 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Painel | DragonServiceManeger
+<style>
+.dashboard-goals-panel,.dashboard-goals-access{margin:16px 0;display:grid;gap:14px}
+.dashboard-goals-access{grid-template-columns:1fr auto;align-items:center}
+.dashboard-goal-total{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.dashboard-goal-total strong{font-size:24px}.dashboard-goal-total span{color:var(--muted);font-size:12px}
+@media(max-width:640px){.dashboard-goals-access{grid-template-columns:1fr}}
+</style>
 {% endblock %}
 {% block content %}
 <header class="page-header">
@@ -16,6 +23,43 @@
   <article class="metric-card"><span>A receber</span><strong>{{ receivable|brl }}</strong><small>Pedidos ainda a receber</small></article>
   <article class="metric-card"><span>{{ 'Comissões a pagar' if current_user.is_admin else 'Minha comissão pendente' }}</span><strong>{{ commission_due|brl if current_user.is_admin else commission_month|brl }}</strong><small>{{ 'Comissão dos vendedores' if current_user.is_admin else 'Inclui comissões de vendas quitadas mesmo após cancelamento' }}</small></article>
 </section>
+{% if show_dashboard_goals %}
+  {% if dashboard_goal_role == 'vendedor' and dashboard_goal_progress %}
+    {% set goal = dashboard_goal_progress %}
+    {% set progress_pct = ((goal.total / goal.record.goal_3) * 100)|round(1) if goal.record.goal_3 else 0 %}
+    <section class="panel dashboard-goals-panel">
+      <div class="section-heading">
+        <div><p class="eyebrow">MEU DESEMPENHO</p><h2>Minha meta mensal</h2>
+          <p class="muted">{{ cycle_start|date_br }} a {{ cycle_end|date_br }} · Serviços de pedidos totalmente pagos.</p>
+        </div>
+        <a class="button button-secondary button-small" href="{{ url_for('admin.goals_management') }}">Ver detalhes</a>
+      </div>
+      <div class="dashboard-goal-total"><strong>{{ goal.total|brl }}</strong><span>{{ progress_pct }}% da terceira meta</span></div>
+      <div class="goal-progress-track" role="progressbar" aria-valuenow="{{ [progress_pct, 100]|min }}" aria-valuemin="0" aria-valuemax="100">
+        <div class="goal-progress-fill" style="width: {{ [progress_pct, 100]|min }}%"></div>
+        <span class="goal-progress-marker" style="left: {{ (goal.record.goal_1 / goal.record.goal_3 * 100)|round(2) }}%"></span>
+        <span class="goal-progress-marker" style="left: {{ (goal.record.goal_2 / goal.record.goal_3 * 100)|round(2) }}%"></span>
+        <span class="goal-progress-marker goal-progress-marker-final"></span>
+      </div>
+      <div class="goal-progress-milestones">
+        <span><small>1ª meta</small><strong>{{ goal.record.goal_1|brl }}</strong></span>
+        <span><small>2ª meta</small><strong>{{ goal.record.goal_2|brl }}</strong></span>
+        <span><small>3ª meta</small><strong>{{ goal.record.goal_3|brl }}</strong></span>
+      </div>
+      <div class="goal-progress-footer"><span>{{ goal.achievement_label }}</span>
+        {% if goal.achieved_level < 3 %}<small>Faltam {{ goal.remaining|brl }} para a próxima meta</small>{% else %}<small>Todos os níveis atingidos.</small>{% endif %}
+      </div>
+    </section>
+  {% elif dashboard_goal_role in ('admin', 'gerencia') %}
+    <section class="panel dashboard-goals-access">
+      <div><p class="eyebrow">GESTÃO COMERCIAL</p><h2>Metas dos vendedores</h2>
+        <p class="muted">Acompanhe o progresso da equipe na área de gestão de metas.</p>
+      </div>
+      {% if can_open_goals %}<a class="button button-primary" href="{{ url_for('admin.goals_management') }}">Ver metas</a>
+      {% else %}<span class="muted">A visualização da aba de metas não está habilitada para este usuário.</span>{% endif %}
+    </section>
+  {% endif %}
+{% endif %}
 {% include "_dashboard_chart.html" %}
 <div class="content-grid dashboard-lower">
   <section class="panel">
