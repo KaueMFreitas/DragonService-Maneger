@@ -544,6 +544,19 @@ def index():
         commission_paid=commission_paid,
         commission_pending=commission_pending,
         employee_count=employee_count,
+        goal_progress_rows=sync_monthly_goals(
+            User.query.filter(User.active.is_(True)).order_by(User.full_name, User.username).all()
+            if is_platform_admin(current_user) else [current_user]
+        )[0],
+        goal_history_records=MonthlyGoalRecord.query.filter(
+            MonthlyGoalRecord.user_id.in_(
+                [user.id for user in (
+                    User.query.filter(User.active.is_(True)).all()
+                    if is_platform_admin(current_user) else [current_user]
+                )]
+            ),
+            MonthlyGoalRecord.is_closed.is_(True),
+        ).order_by(MonthlyGoalRecord.cycle_start.desc(), MonthlyGoalRecord.user_id.asc()).limit(24).all(),
         finance_data_version=_finance_data_version(),
     )
 
