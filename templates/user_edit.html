@@ -9,10 +9,6 @@
 <label>Telefone (opcional)</label><input name="phone" type="tel" value="{{ user.phone or '' }}">
 <label>E-mail (opcional)</label><input name="email" type="email" value="{{ user.email or '' }}">
 <label>CPF (opcional)</label><input name="cpf" inputmode="numeric" value="{{ user.cpf or '' }}">
-<div class="section-heading"><div><p class="eyebrow">METAS INDIVIDUAIS</p><h2>Metas mensais do colaborador</h2><p class="muted">Se preenchidas, substituem as metas universais. Deixe as três vazias para usar os valores padrão.</p></div></div>
-<label>Primeira meta individual (R$)</label><input type="number" name="monthly_goal_1" min="0.01" step="0.01" value="{{ user.monthly_goal_1 if user.monthly_goal_1 is not none else '' }}">
-<label>Segunda meta individual (R$)</label><input type="number" name="monthly_goal_2" min="0.01" step="0.01" value="{{ user.monthly_goal_2 if user.monthly_goal_2 is not none else '' }}">
-<label>Terceira meta individual (R$)</label><input type="number" name="monthly_goal_3" min="0.01" step="0.01" value="{{ user.monthly_goal_3 if user.monthly_goal_3 is not none else '' }}">
 <label>Cargo</label><select name="role">{% for role in roles %}<option value="{{ role.slug }}" {% if user.role == role.slug %}selected{% endif %}>{{ role.name }}</option>{% endfor %}</select>
 <label class="checkbox-label"><input type="checkbox" name="active" {% if user.active and not user.is_operational %}checked{% endif %} {% if user.id == current_user.id or user.is_operational %}disabled{% endif %}> Conta ativa</label>
 <div class="form-actions"><a class="button button-quiet" href="{{ url_for('admin.users') }}">Voltar</a><button class="button button-primary" type="submit">Salvar alterações</button></div>
