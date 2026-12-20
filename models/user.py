@@ -23,6 +23,9 @@ class User(UserMixin, db.Model):
     primary_branch_id = db.Column(
         db.Integer, db.ForeignKey("branch.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    monthly_goal_1 = db.Column(db.Numeric(12, 2), nullable=True)
+    monthly_goal_2 = db.Column(db.Numeric(12, 2), nullable=True)
+    monthly_goal_3 = db.Column(db.Numeric(12, 2), nullable=True)
 
     access_role = db.relationship("Role", back_populates="users", foreign_keys=[role_id])
     primary_branch = db.relationship(
