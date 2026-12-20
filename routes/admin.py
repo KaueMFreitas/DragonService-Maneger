@@ -941,6 +941,9 @@ def goals_management():
     if is_seller:
         return redirect(url_for("dashboard.index"))
     can_edit = has_permission("goals.edit")
+    cycle_start, cycle_end = get_cycle_period(
+        datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    )
 
     if request.method == "POST":
         if not can_edit:
@@ -949,7 +952,8 @@ def goals_management():
         if is_seller and seller_id != current_user.id:
             abort(403)
         seller = goal_seller_scope_query(
-            User.query.filter_by(role="vendedor", active=True)
+            User.query.filter_by(role="vendedor", active=True),
+            cycle_start=cycle_start, cycle_end=cycle_end,
         ).filter_by(id=seller_id).first()
         if not seller:
             flash("Vendedor não encontrado ou cargo inválido.", "danger")
@@ -996,9 +1000,6 @@ def goals_management():
             flash("Ação inválida.", "warning")
         return redirect(url_for("admin.goals_management"))
 
-    cycle_start, cycle_end = get_cycle_period(
-        datetime.now(ZoneInfo("America/Sao_Paulo")).date()
-    )
     sellers = goal_seller_scope_query(
         User.query.filter(User.role == "vendedor", User.active.is_(True)),
         cycle_start=cycle_start, cycle_end=cycle_end,
