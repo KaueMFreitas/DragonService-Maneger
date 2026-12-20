@@ -802,9 +802,11 @@ def team():
 
 
 @bp.route("/metas", methods=["GET", "POST"])
-@permission_required("goals.view")
+@login_required
 def goals_management():
     """Aba de metas: visão individual para vendedores e gestão da equipe para os demais."""
+    if not (has_permission("goals.view") or has_permission("goals.edit")):
+        abort(403)
     from services.goals import sync_monthly_goals
 
     current_role = role_slug(current_user)
