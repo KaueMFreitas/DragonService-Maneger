@@ -157,14 +157,25 @@ def apply_data_integrity_migration():
             )
             WHERE branch_id IS NULL
         """))
-        # O estorno pertence sempre à filial do recebimento que está sendo estornado.
+        # O estorno sempre acompanha a filial do recebimento original.
+        # Corrige inclusive divergências legadas já preenchidas; não altera o pagamento.
         connection.execute(text("""
             UPDATE sale_refund
-            SET branch_id = COALESCE(
-                (SELECT p.branch_id FROM sale_payment p
-                 WHERE p.id=sale_refund.payment_id AND p.sale_id=sale_refund.sale_id),
-                (SELECT COALESCE(s.responsible_branch_id, s.origin_branch_id)
-                 FROM sale s WHERE s.id=sale_refund.sale_id)
+            SET branch_id = (
+                SELECT p.branch_id FROM sale_payment p
+                WHERE p.id=sale_refund.payment_id AND p.sale_id=sale_refund.sale_id
+            )
+            WHERE payment_id IS NOT NULL
+              AND EXISTS (
+                SELECT 1 FROM sale_payment p
+                WHERE p.id=sale_refund.payment_id AND p.sale_id=sale_refund.sale_id
+              )
+        """))
+        connection.execute(text("""
+            UPDATE sale_refund
+            SET branch_id = (
+                SELECT COALESCE(s.responsible_branch_id, s.origin_branch_id)
+                FROM sale s WHERE s.id=sale_refund.sale_id
             )
             WHERE branch_id IS NULL
         """))
@@ -191,6 +202,19 @@ def apply_data_integrity_migration():
             raise RuntimeError(
                 "Há estornos vinculados a pagamento de outro pedido ou filial divergente. "
                 "Revisar IDs: " + ids
+            )
+
+        invalid_commission_branches = connection.execute(text("""
+            SELECT item.id
+            FROM commission_payment_item item
+            JOIN sale s ON s.id=item.sale_id
+            WHERE item.branch_id != COALESCE(s.origin_branch_id, s.responsible_branch_id)
+        """)).fetchall()
+        if invalid_commission_branches:
+            ids = ", ".join(str(row.id) for row in invalid_commission_branches[:10])
+            raise RuntimeError(
+                "Há quitações de comissão fora da filial de origem histórica. "
+                "Revisar itens: " + ids
             )
 
         connection.execute(text(
