@@ -25,3 +25,27 @@ class MonthlyGoalRecord(db.Model):
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     user = db.relationship("User")
+
+
+class MonthlyGoalOverride(db.Model):
+    """Personalização permanente das três metas de um vendedor."""
+    __tablename__ = "monthly_goal_override"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(
+        db.Integer, db.ForeignKey("user.id", ondelete="CASCADE"),
+        nullable=False, unique=True, index=True,
+    )
+    goal_1 = db.Column(db.Numeric(12, 2), nullable=False)
+    goal_2 = db.Column(db.Numeric(12, 2), nullable=False)
+    goal_3 = db.Column(db.Numeric(12, 2), nullable=False)
+    configured_by_id = db.Column(
+        db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True,
+    )
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(
+        db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow,
+    )
+
+    user = db.relationship("User", foreign_keys=[user_id])
+    configured_by = db.relationship("User", foreign_keys=[configured_by_id])
