@@ -1,9 +1,14 @@
 """Resolução central de permissões e escopo de filial."""
+from datetime import datetime, time, timedelta, timezone
 from functools import wraps
+from zoneinfo import ZoneInfo
+
 from flask import abort
 from flask_login import current_user, login_required
 from sqlalchemy import or_
 from models import Permission, RolePermission, UserPermissionOverride, Sale, User, UserBranchAccess
+
+LOCAL_ZONE = ZoneInfo("America/Sao_Paulo")
 
 
 def role_slug(user=None):
@@ -54,13 +59,20 @@ def branch_ids_for_user(user=None):
     return ids
 
 
-def goal_seller_scope_query(query, user=None):
+def _goal_cycle_boundary(day):
+    return datetime.combine(day, time.min).replace(
+        tzinfo=LOCAL_ZONE
+    ).astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def goal_seller_scope_query(query, user=None, cycle_start=None, cycle_end=None):
     """Restringe vendedores para visões consolidadas de metas.
 
     Como o total da meta agrega todas as filiais, um gerente só pode consultar
     vendedores vinculados exclusivamente a filiais dentro do seu próprio escopo.
-    É necessário haver ao menos um vínculo autorizado; vínculos adicionais fora
-    do escopo impedem a exposição do total consolidado.
+    Também não expõe um ciclo que contenha vendas quitadas originadas fora desse
+    escopo. Assim, o valor continua consolidado quando todas as filiais do vendedor
+    estão autorizadas, sem revelar resultados de filiais externas.
     """
     user = user or current_user
     branch_ids = branch_ids_for_user(user)
@@ -76,9 +88,25 @@ def goal_seller_scope_query(query, user=None):
     query = query.filter(
         or_(User.primary_branch_id.is_(None), User.primary_branch_id.in_(branch_ids))
     )
-    return query.filter(
+    query = query.filter(
         ~User.branch_accesses.any(UserBranchAccess.branch_id.notin_(branch_ids))
     )
+
+    if cycle_start is not None and cycle_end is not None:
+        start_utc = _goal_cycle_boundary(cycle_start)
+        end_utc = _goal_cycle_boundary(cycle_end + timedelta(days=1))
+        outside_scope_sales = Sale.query.filter(
+            Sale.seller_id == User.id,
+            Sale.status == "sold",
+            Sale.payment_confirmed.is_(True),
+            Sale.paid_confirmed_at.isnot(None),
+            Sale.paid_confirmed_at >= start_utc,
+            Sale.paid_confirmed_at < end_utc,
+            or_(Sale.origin_branch_id.is_(None), Sale.origin_branch_id.notin_(branch_ids)),
+        ).exists()
+        query = query.filter(~outside_scope_sales)
+
+    return query
 
 
 def branch_scope_query(query, user=None):
