@@ -649,7 +649,7 @@ def create_app():
 
     db.init_app(app)
     if db.engine.dialect.name == "sqlite":
-        def enable_sqlite_foreign_keys(_connection, dbapi_connection, _connection_record):
+        def enable_sqlite_foreign_keys(dbapi_connection, _connection_record):
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
             cursor.close()
