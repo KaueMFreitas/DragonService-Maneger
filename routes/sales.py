@@ -1295,8 +1295,8 @@ def transfer_sale(sale_id):
     target = db.session.get(User, request.form.get("seller_id", type=int))
     if not target or not target.active or not (
         has_permission("sales.create", target) or has_permission("sales.view_own", target)
-    ):
-        flash("Selecione um colaborador ativo de Comercial, Administrativo ou Gerência.", "danger")
+    ) or not can_access_branch(order.responsible_branch_id or order.origin_branch_id, target):
+        flash("Selecione um colaborador ativo que tenha acesso à filial responsável pelo pedido.", "danger")
     elif target.id == (order.responsible_id or order.seller_id):
         flash("Este colaborador já é o responsável pelo pedido.", "info")
     else:
@@ -1336,6 +1336,8 @@ def transfer_sale(sale_id):
 @login_required
 def request_responsibility(sale_id):
     order = db.get_or_404(Sale, sale_id)
+    if not user_can_access_sale(order):
+        abort(403)
     if has_permission("sales.transfer") or current_user.is_operational or (order.responsible_id or order.seller_id) == current_user.id:
         abort(403)
     reason = request.form.get("reason", "").strip()
@@ -1385,7 +1387,12 @@ def decide_responsibility(request_id):
         item.reviewed_at = datetime.utcnow()
         item.decision_note = request.form.get("decision_note", "").strip() or None
         if decision == "approve":
-            if (order.responsible_id or order.seller_id) != item.previous_responsible_id:
+            current_branch_id = order.responsible_branch_id or order.origin_branch_id
+            if not can_access_branch(current_branch_id, item.requested_by):
+                item.status = "rejected"
+                item.decision_note = item.decision_note or "O solicitante não possui mais acesso à filial responsável."
+                flash("O solicitante não possui mais acesso à filial do pedido. A solicitação foi recusada.", "warning")
+            elif (order.responsible_id or order.seller_id) != item.previous_responsible_id:
                 flash("O responsável foi alterado desde a solicitação. A solicitação não foi aplicada.", "warning")
                 item.status = "rejected"
                 item.decision_note = item.decision_note or "Responsável alterado antes da análise."
