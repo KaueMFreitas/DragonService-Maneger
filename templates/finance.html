@@ -175,7 +175,6 @@
   <div class="section-heading"><div><p class="eyebrow">QUITAR COMISSÕES</p><h2>Comissões pendentes por funcionário</h2><p class="muted">Selecione um colaborador para quitar todas as comissões pendentes dele, somando todas as filiais e períodos. A filial selecionada nos filtros não limita a quitação; a origem de cada comissão aparece nos detalhes.</p></div></div>
   <form method="POST" action="{{ url_for('finance.mark_commissions_paid') }}" id="commission-payment-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input type="hidden" name="branch_id" value="{{ selected_branch_id or '' }}">
     <input type="hidden" name="period" value="{{ period }}">
     <input type="hidden" name="selected_date" value="{{ selected_date.isoformat() }}">
     <input type="hidden" name="selected_month" value="{{ selected_month }}">
