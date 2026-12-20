@@ -1,12 +1,5 @@
 {% extends "base.html" %}
 {% block title %}Painel | DragonServiceManeger
-<style>
-.dashboard-goals-panel,.dashboard-goals-access{margin:16px 0;display:grid;gap:14px}
-.dashboard-goals-access{grid-template-columns:1fr auto;align-items:center}
-.dashboard-goal-total{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
-.dashboard-goal-total strong{font-size:24px}.dashboard-goal-total span{color:var(--muted);font-size:12px}
-@media(max-width:640px){.dashboard-goals-access{grid-template-columns:1fr}}
-</style>
 {% endblock %}
 {% block content %}
 <header class="page-header">
@@ -110,4 +103,11 @@
   <section class="panel quick-links"><p class="eyebrow">ACESSO RÁPIDO</p><h2>O que deseja fazer?</h2><a class="button button-secondary full-width" href="{{ url_for('customers.new_customer') }}">Cadastrar cliente</a><a class="button button-secondary full-width" href="{{ url_for('sales.list_sales') }}">Consultar minhas vendas</a><a class="button button-secondary full-width" href="{{ url_for('profile.account') }}">Minha conta</a></section>
   {% endif %}
 </div>
+<style>
+.dashboard-goals-panel,.dashboard-goals-access{margin:16px 0;display:grid;gap:14px}
+.dashboard-goals-access{grid-template-columns:1fr auto;align-items:center}
+.dashboard-goal-total{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.dashboard-goal-total strong{font-size:24px}.dashboard-goal-total span{color:var(--muted);font-size:12px}
+@media(max-width:640px){.dashboard-goals-access{grid-template-columns:1fr}}
+</style>
 {% endblock %}
