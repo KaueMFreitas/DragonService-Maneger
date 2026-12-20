@@ -13,7 +13,7 @@ from models import (
 from services.financials import sale_amounts, build_monthly_chart_data
 from utils import money, admin_required
 from services.authorization import (
-    has_permission, permission_required,
+    has_permission, permission_required, report_export_required,
     branch_origin_scope_query, branch_movement_scope_query, branch_ids_for_user,
     goal_seller_scope_query,
 )
@@ -589,7 +589,7 @@ def index():
 
 
 @bp.route("/relatorios/financeiro.xlsx")
-@permission_required("reports.view_all")
+@report_export_required("reports.view_all")
 def export_financial_report():
     """Exporta vendas, recebimentos e estornos com atribuição financeira histórica."""
     start_value = request.args.get("start_date", "").strip()
@@ -675,7 +675,7 @@ def export_financial_report():
 
 
 @bp.route("/metas/relatorio.xlsx")
-@permission_required("goals.export")
+@report_export_required("goals.export")
 def export_goals_report():
     """Exporta o ciclo mensal selecionado, preservando os registros históricos encerrados."""
     current_role = role_slug(current_user)
