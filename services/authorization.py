@@ -47,7 +47,11 @@ def has_permission(code, user=None):
 
 def branch_ids_for_user(user=None):
     user = user or current_user
-    if is_platform_admin(user) or has_permission("branches.view_all", user):
+    if is_platform_admin(user):
+        return None
+    # A Gerência permanece restrita às filiais vinculadas, mesmo que receba
+    # uma permissão individual de consulta global por configuração legada.
+    if role_slug(user) != "gerencia" and has_permission("branches.view_all", user):
         return None
     ids = set()
     primary_branch = getattr(user, "primary_branch", None)
