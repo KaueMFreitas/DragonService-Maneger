@@ -18,7 +18,7 @@ from services.authorization import (
 )
 from services.settings import get_cycle_period
 from services.goals import sync_monthly_goals
-from services.authorization import is_platform_admin
+from services.authorization import is_platform_admin, role_slug
 
 bp = Blueprint("finance", __name__, url_prefix="/financeiro")
 
@@ -509,6 +509,19 @@ def index():
         (commission_page - 1) * commission_per_page:commission_page * commission_per_page
     ]
 
+    goal_role = role_slug(current_user)
+    goal_team_access = goal_role in ("admin", "gerencia")
+    all_seller_users = User.query.filter_by(role="vendedor").all() if goal_team_access else []
+    if goal_team_access:
+        goal_users = [user for user in all_seller_users if user.active]
+        goal_history_user_ids = [user.id for user in all_seller_users]
+    elif goal_role == "vendedor":
+        goal_users = [current_user] if current_user.active else []
+        goal_history_user_ids = [current_user.id]
+    else:
+        goal_users = []
+        goal_history_user_ids = []
+
     return render_template(
         "finance.html",
         sales=recent_sales, sales_page=sales_page, sales_pages=sales_pages,
@@ -544,17 +557,9 @@ def index():
         commission_paid=commission_paid,
         commission_pending=commission_pending,
         employee_count=employee_count,
-        goal_progress_rows=sync_monthly_goals(
-            User.query.filter(User.active.is_(True)).order_by(User.full_name, User.username).all()
-            if is_platform_admin(current_user) else [current_user]
-        )[0],
+        goal_progress_rows=sync_monthly_goals(goal_users)[0],
         goal_history_records=MonthlyGoalRecord.query.filter(
-            MonthlyGoalRecord.user_id.in_(
-                [user.id for user in (
-                    User.query.all()
-                    if is_platform_admin(current_user) else [current_user]
-                )]
-            ),
+            MonthlyGoalRecord.user_id.in_(goal_history_user_ids or [-1]),
             MonthlyGoalRecord.is_closed.is_(True),
         ).order_by(MonthlyGoalRecord.cycle_start.desc(), MonthlyGoalRecord.user_id.asc()).all(),
         finance_data_version=_finance_data_version(),
