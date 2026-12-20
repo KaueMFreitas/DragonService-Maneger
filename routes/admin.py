@@ -811,6 +811,8 @@ def goals_management():
 
     current_role = role_slug(current_user)
     is_seller = current_role == "vendedor"
+    if is_seller:
+        return redirect(url_for("dashboard.index"))
     can_edit = has_permission("goals.edit")
 
     if request.method == "POST":
@@ -866,16 +868,6 @@ def goals_management():
         else:
             flash("Ação inválida.", "warning")
         return redirect(url_for("admin.goals_management"))
-
-    if is_seller:
-        progress_rows, cycle_start, cycle_end = sync_monthly_goals([current_user])
-        return render_template(
-            "goals_personal.html",
-            progress=progress_rows[0] if progress_rows else None,
-            can_edit=can_edit,
-            cycle_start=cycle_start,
-            cycle_end=cycle_end,
-        )
 
     sellers = User.query.filter(
         User.role == "vendedor", User.active.is_(True)
