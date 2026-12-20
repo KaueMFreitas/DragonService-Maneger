@@ -761,6 +761,7 @@ def create_app():
         backup_service_catalog_database()
         migrate_legacy_database()
         db.create_all()
+        apply_monthly_goals_migration()
         migrate_sale_responsible_schema()
         migrate_operational_schema()
         migrate_courtesy_schema()
