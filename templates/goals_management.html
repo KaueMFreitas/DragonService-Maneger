@@ -60,7 +60,7 @@
         </div>
       </form>
       {% if item.override %}
-      <form method="POST" class="goal-reset-form" onsubmit="return confirm('Restaurar a meta universal para {{ item.user.display_name }}?')">
+      <form method="POST" class="goal-reset-form" onsubmit="return confirm('Restaurar a meta universal para este vendedor?')">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="action" value="reset">
         <input type="hidden" name="seller_id" value="{{ item.user.id }}">
