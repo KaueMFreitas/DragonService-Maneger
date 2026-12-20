@@ -40,7 +40,7 @@ def apply_monthly_goal_service_totals_migration():
 
     inspector = inspect(db.engine)
     tables = set(inspector.get_table_names())
-    required = {"monthly_goal_record", "sale", "sale_item", "app_setting"}
+    required = {"monthly_goal_record", "sale", "sale_item"}
     missing = required - tables
     if missing:
         raise RuntimeError(
