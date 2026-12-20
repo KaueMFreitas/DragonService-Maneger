@@ -2,7 +2,7 @@ from decimal import Decimal
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort, send_file
 from flask_login import login_required, current_user
 from sqlalchemy import func
 
@@ -18,6 +18,7 @@ from services.authorization import (
 )
 from services.settings import get_cycle_period
 from services.goals import sync_monthly_goals
+from services.excel_exporter import export_goals_xlsx
 from services.authorization import is_platform_admin, role_slug
 
 bp = Blueprint("finance", __name__, url_prefix="/financeiro")
@@ -510,12 +511,13 @@ def index():
     ]
 
     goal_role = role_slug(current_user)
+    can_view_goals = has_permission("goals.view")
     goal_team_access = goal_role in ("admin", "gerencia")
-    all_seller_users = User.query.filter_by(role="vendedor").all() if goal_team_access else []
-    if goal_team_access:
+    if can_view_goals and goal_team_access:
+        all_seller_users = User.query.filter_by(role="vendedor").all()
         goal_users = [user for user in all_seller_users if user.active]
         goal_history_user_ids = [user.id for user in all_seller_users]
-    elif goal_role == "vendedor":
+    elif can_view_goals and goal_role == "vendedor":
         goal_users = [current_user] if current_user.active else []
         goal_history_user_ids = [current_user.id]
     else:
@@ -557,12 +559,34 @@ def index():
         commission_paid=commission_paid,
         commission_pending=commission_pending,
         employee_count=employee_count,
-        goal_progress_rows=sync_monthly_goals(goal_users)[0],
+        goal_progress_rows=sync_monthly_goals(goal_users)[0] if can_view_goals else [],
         goal_history_records=MonthlyGoalRecord.query.filter(
             MonthlyGoalRecord.user_id.in_(goal_history_user_ids or [-1]),
             MonthlyGoalRecord.is_closed.is_(True),
         ).order_by(MonthlyGoalRecord.cycle_start.desc(), MonthlyGoalRecord.user_id.asc()).all(),
         finance_data_version=_finance_data_version(),
+    )
+
+
+@bp.route("/metas/relatorio.xlsx")
+@permission_required("goals.export")
+def export_goals_report():
+    """Exporta metas de todos os vendedores ou somente a meta do próprio vendedor."""
+    current_role = role_slug(current_user)
+    if current_role == "vendedor":
+        sellers = [current_user]
+    else:
+        sellers = User.query.filter_by(role="vendedor").order_by(
+            User.full_name, User.username
+        ).all()
+
+    rows, cycle_start, cycle_end = sync_monthly_goals(sellers)
+    output = export_goals_xlsx(rows, cycle_start, cycle_end)
+    return send_file(
+        output,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        as_attachment=True,
+        download_name=f"relatorio_metas_{cycle_start:%Y_%m}.xlsx",
     )
 
 
