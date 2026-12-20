@@ -7,7 +7,7 @@ from flask_login import login_required, current_user
 from sqlalchemy import func
 
 from models import (
-    db, Sale, SalePayment, SaleRefund, SaleItem, User, Branch, UserBranchAccess,
+    db, Sale, SalePayment, SaleRefund, SaleItem, User, Branch,
     CommissionPayment, CommissionPaymentItem, OperationalNotification, MonthlyGoalRecord,
 )
 from services.financials import sale_amounts, build_monthly_chart_data
@@ -15,6 +15,7 @@ from utils import money, admin_required
 from services.authorization import (
     has_permission, permission_required,
     branch_origin_scope_query, branch_movement_scope_query, branch_ids_for_user,
+    goal_seller_scope_query,
 )
 from services.settings import get_cycle_period
 from services.goals import sync_monthly_goals
@@ -690,18 +691,9 @@ def export_goals_report():
     if current_role == "vendedor":
         sellers = [current_user]
     else:
-        sellers_query = User.query.filter_by(role="vendedor")
-        accessible_branch_ids = branch_ids_for_user()
-        if accessible_branch_ids is not None:
-            if accessible_branch_ids:
-                sellers_query = sellers_query.filter(
-                    User.primary_branch_id.in_(accessible_branch_ids)
-                    | User.branch_accesses.any(
-                        UserBranchAccess.branch_id.in_(accessible_branch_ids)
-                    )
-                )
-            else:
-                sellers_query = sellers_query.filter(User.id == -1)
+        sellers_query = goal_seller_scope_query(
+            User.query.filter_by(role="vendedor")
+        )
         sellers = sellers_query.order_by(User.full_name, User.username).all()
     seller_ids = [seller.id for seller in sellers]
 
