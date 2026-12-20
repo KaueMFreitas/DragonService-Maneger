@@ -1,4 +1,4 @@
-"""Migração aditiva para metas individuais e data de quitação integral."""
+"""Migração aditiva para a data de quitação integral usada nas metas mensais."""
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -15,14 +15,9 @@ def apply_monthly_goals_migration():
         return
 
     sale_columns = {column["name"] for column in inspector.get_columns("sale")}
-    user_columns = {column["name"] for column in inspector.get_columns("user")}
-    missing_user_columns = [
-        name for name in ("monthly_goal_1", "monthly_goal_2", "monthly_goal_3")
-        if name not in user_columns
-    ]
     needs_sale_column = "paid_confirmed_at" not in sale_columns
 
-    if needs_sale_column or missing_user_columns:
+    if needs_sale_column:
         database_path = Path(db.engine.url.database)
         backup_dir = database_path.parent / "backups"
         backup_dir.mkdir(parents=True, exist_ok=True)
@@ -50,10 +45,6 @@ def apply_monthly_goals_migration():
             connection.execute(text(
                 "UPDATE sale SET paid_confirmed_at = " + fallback_expression
                 + " WHERE payment_confirmed = 1 AND paid_confirmed_at IS NULL"
-            ))
-        for column in missing_user_columns:
-            connection.execute(text(
-                f"ALTER TABLE user ADD COLUMN {column} NUMERIC(12, 2)"
             ))
         connection.execute(text(
             "CREATE INDEX IF NOT EXISTS ix_sale_paid_confirmed_at ON sale(paid_confirmed_at)"
