@@ -266,6 +266,9 @@ def edit_user(user_id):
             target.phone = phone
             target.email = email
             target.cpf = cpf
+            target.monthly_goal_1 = individual_goals[0] if individual_goals else None
+            target.monthly_goal_2 = individual_goals[1] if individual_goals else None
+            target.monthly_goal_3 = individual_goals[2] if individual_goals else None
             previous_role = target.role
             target.role = role
             target.role_id = role_record.id
