@@ -107,6 +107,11 @@ def refresh_sale_financial_state(sale):
         # cobrança; a quitação pode ser confirmada sem criar recebimento fictício.
         sale.payment_confirmed = True
 
+    if sale.payment_confirmed and sale.paid_confirmed_at is None:
+        sale.paid_confirmed_at = datetime.utcnow()
+    elif not sale.payment_confirmed:
+        sale.paid_confirmed_at = None
+
     current_month = _current_month_key()
     current_payments = [
         payment for payment in sale.payments
