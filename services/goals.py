@@ -4,7 +4,7 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 from sqlalchemy import func
 
-from models import db, MonthlyGoalRecord, Sale
+from models import db, MonthlyGoalRecord, MonthlyGoalOverride, Sale
 from services.settings import get_cycle_period, get_setting
 from utils import money
 
@@ -18,9 +18,11 @@ def _utc_boundary(day):
 
 
 def _targets_for_user(user):
-    individual = (user.monthly_goal_1, user.monthly_goal_2, user.monthly_goal_3)
-    if all(value is not None for value in individual):
-        return tuple(money(value) for value in individual), "individual"
+    individual = MonthlyGoalOverride.query.filter_by(user_id=user.id).first()
+    if individual:
+        return (
+            money(individual.goal_1), money(individual.goal_2), money(individual.goal_3)
+        ), "individual"
     defaults = (
         get_setting("monthly_goal_1") or "60000.00",
         get_setting("monthly_goal_2") or "65000.00",
@@ -43,6 +45,7 @@ def sync_monthly_goals(users, today=None):
     """Atualiza o ciclo atual e fecha registros anteriores sem reescrever seu histórico."""
     today = today or datetime.now(LOCAL_ZONE).date()
     cycle_start, cycle_end = get_cycle_period(today)
+    users = [user for user in users if getattr(user, "role", None) == "vendedor"]
     user_ids = [user.id for user in users]
     if not user_ids:
         return [], cycle_start, cycle_end
