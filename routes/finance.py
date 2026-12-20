@@ -695,6 +695,16 @@ def export_goals_report():
             User.query.filter_by(role="vendedor")
         )
         sellers = sellers_query.order_by(User.full_name, User.username).all()
+    selected_cycle_end = current_cycle_end if cycle_start == current_cycle_start else db.session.query(
+        func.max(MonthlyGoalRecord.cycle_end)
+    ).filter(MonthlyGoalRecord.cycle_start == cycle_start).scalar()
+    if selected_cycle_end is None:
+        abort(404)
+    if current_role != "vendedor":
+        sellers = goal_seller_scope_query(
+            User.query.filter_by(role="vendedor"),
+            cycle_start=cycle_start, cycle_end=selected_cycle_end,
+        ).order_by(User.full_name, User.username).all()
     seller_ids = [seller.id for seller in sellers]
 
     if cycle_start == current_cycle_start:
