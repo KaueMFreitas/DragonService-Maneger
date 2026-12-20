@@ -39,6 +39,7 @@ class Sale(db.Model):
     payment_method = db.Column(db.String(20), nullable=True)
     credit_installments = db.Column(db.Integer, nullable=True)
     paid_at = db.Column(db.DateTime, nullable=True)
+    paid_confirmed_at = db.Column(db.DateTime, nullable=True, index=True)
     commission_rate = db.Column(db.Numeric(6, 2), nullable=False, default=0)
     commission_amount = db.Column(db.Numeric(12, 2), nullable=False, default=0)
     commission_paid = db.Column(db.Boolean, nullable=False, default=False)
