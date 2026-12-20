@@ -82,6 +82,14 @@ class DataIntegrityTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.connection.execute("DELETE FROM sale WHERE id=1")
 
+    def test_sale_with_transfer_history_cannot_be_deleted(self):
+        self.connection.execute("INSERT INTO sale(id) VALUES (1)")
+        self.connection.execute(
+            "INSERT INTO sale_responsibility_request(id, sale_id) VALUES (1, 1)"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.connection.execute("DELETE FROM sale WHERE id=1")
+
     def test_operational_and_financial_audit_history_cannot_be_deleted(self):
         self.connection.execute("INSERT INTO sale(id) VALUES (1)")
         for table in (
