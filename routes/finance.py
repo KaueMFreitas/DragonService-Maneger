@@ -17,6 +17,8 @@ from services.authorization import (
     branch_origin_scope_query, branch_movement_scope_query, branch_ids_for_user,
 )
 from services.settings import get_cycle_period
+from services.goals import sync_monthly_goals
+from services.authorization import is_platform_admin
 
 bp = Blueprint("finance", __name__, url_prefix="/financeiro")
 
