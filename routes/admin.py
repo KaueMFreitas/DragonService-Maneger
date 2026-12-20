@@ -10,7 +10,10 @@ from sqlalchemy.exc import IntegrityError
 
 from models import db, User, Service, ServicePriceHistory, Sale, Branch, UserBranchAccess, UserBranchAccessHistory, BranchServicePrice, Role, Permission, RolePermission, UserPermissionOverride, PermissionAuditLog, MonthlyGoalOverride
 from utils import admin_required, money
-from services.authorization import permission_required, has_permission, can_access_branch, branch_ids_for_user, role_slug
+from services.authorization import (
+    permission_required, has_permission, can_access_branch,
+    branch_ids_for_user, goal_seller_scope_query, role_slug,
+)
 from services.catalog import (
     create_service_prices_for_all_branches, ensure_branch_service_prices,
     reset_branch_service_price, set_branch_service_price, update_service_default_price,
@@ -944,9 +947,9 @@ def goals_management():
         seller_id = request.form.get("seller_id", type=int)
         if is_seller and seller_id != current_user.id:
             abort(403)
-        seller = User.query.filter_by(
-            id=seller_id, role="vendedor", active=True
-        ).first()
+        seller = goal_seller_scope_query(
+            User.query.filter_by(role="vendedor", active=True)
+        ).filter_by(id=seller_id).first()
         if not seller:
             flash("Vendedor não encontrado ou cargo inválido.", "danger")
             return redirect(url_for("admin.goals_management"))
@@ -992,9 +995,9 @@ def goals_management():
             flash("Ação inválida.", "warning")
         return redirect(url_for("admin.goals_management"))
 
-    sellers = User.query.filter(
+    sellers = goal_seller_scope_query(User.query.filter(
         User.role == "vendedor", User.active.is_(True)
-    ).order_by(User.full_name, User.username).all()
+    )).order_by(User.full_name, User.username).all()
     progress_rows, cycle_start, cycle_end = sync_monthly_goals(sellers)
     progress_by_user = {row["user"].id: row for row in progress_rows}
     seller_rows = []
