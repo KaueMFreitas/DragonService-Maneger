@@ -172,7 +172,7 @@
 {% endif %}
 
 <section class="panel section-gap finance-section finance-settlement-section">
-  <div class="section-heading"><div><p class="eyebrow">QUITAR COMISSÕES</p><h2>Comissões pendentes por funcionário</h2><p class="muted">Selecione um funcionário para quitar todas as comissões pendentes da filial selecionada, inclusive valores de períodos anteriores. Esta fila é operacional e não é limitada pelo período dos indicadores.</p></div></div>
+  <div class="section-heading"><div><p class="eyebrow">QUITAR COMISSÕES</p><h2>Comissões pendentes por funcionário</h2><p class="muted">Selecione um colaborador para quitar todas as comissões pendentes dele, somando todas as filiais e períodos. A filial selecionada nos filtros não limita a quitação; a origem de cada comissão aparece nos detalhes.</p></div></div>
   <form method="POST" action="{{ url_for('finance.mark_commissions_paid') }}" id="commission-payment-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="branch_id" value="{{ selected_branch_id or '' }}">
