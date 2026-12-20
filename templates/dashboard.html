@@ -25,7 +25,7 @@
         <div><p class="eyebrow">MEU DESEMPENHO</p><h2>Minha meta mensal</h2>
           <p class="muted">{{ cycle_start|date_br }} a {{ cycle_end|date_br }} · Serviços de pedidos totalmente pagos.</p>
         </div>
-        {% if can_open_goals %}<a class="button button-secondary button-small" href="{{ url_for('admin.goals_management') }}">Ver detalhes</a>{% endif %}
+
       </div>
       <div class="dashboard-goal-total"><strong>{{ goal.total|brl }}</strong><span>{{ progress_pct }}% da terceira meta</span></div>
       <div class="goal-progress-track" role="progressbar" aria-valuenow="{{ [progress_pct, 100]|min }}" aria-valuemin="0" aria-valuemax="100">
