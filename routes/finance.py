@@ -584,8 +584,6 @@ def mark_commissions_paid():
         Sale.commission_paid.is_(False),
         Sale.commission_amount > 0,
     ))
-    if selected_branch_id:
-        orders_query = orders_query.filter(Sale.origin_branch_id == selected_branch_id)
     orders = orders_query.order_by(Sale.id).with_for_update().all()
     if not orders:
         flash("Este funcionário não possui comissões pendentes para quitar.", "warning")
