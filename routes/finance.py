@@ -633,7 +633,7 @@ def mark_commissions_paid():
 
 
 @bp.route("/comissoes/etr/<int:sale_id>/baixar", methods=["POST"])
-@permission_required("commissions.settle")
+@admin_required
 def mark_etr_commission_paid(sale_id):
     """Compatibilidade: direciona para a quitação integral do colaborador."""
     if not is_platform_admin(current_user):
