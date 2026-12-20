@@ -1336,7 +1336,7 @@ def transfer_sale(sale_id):
 @login_required
 def request_responsibility(sale_id):
     order = db.get_or_404(Sale, sale_id)
-    if not user_can_access_sale(order):
+    if not can_access_branch(order.responsible_branch_id or order.origin_branch_id):
         abort(403)
     if has_permission("sales.transfer") or current_user.is_operational or (order.responsible_id or order.seller_id) == current_user.id:
         abort(403)
