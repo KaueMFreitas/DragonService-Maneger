@@ -2,7 +2,8 @@
 from functools import wraps
 from flask import abort
 from flask_login import current_user, login_required
-from models import Permission, RolePermission, UserPermissionOverride, Sale
+from sqlalchemy import or_
+from models import Permission, RolePermission, UserPermissionOverride, Sale, User, UserBranchAccess
 
 
 def role_slug(user=None):
@@ -51,6 +52,33 @@ def branch_ids_for_user(user=None):
         if access.branch and access.branch.is_active:
             ids.add(access.branch_id)
     return ids
+
+
+def goal_seller_scope_query(query, user=None):
+    """Restringe vendedores para visões consolidadas de metas.
+
+    Como o total da meta agrega todas as filiais, um gerente só pode consultar
+    vendedores vinculados exclusivamente a filiais dentro do seu próprio escopo.
+    É necessário haver ao menos um vínculo autorizado; vínculos adicionais fora
+    do escopo impedem a exposição do total consolidado.
+    """
+    user = user or current_user
+    branch_ids = branch_ids_for_user(user)
+    if branch_ids is None:
+        return query
+    if not branch_ids:
+        return query.filter(User.id == -1)
+
+    query = query.filter(
+        User.primary_branch_id.in_(branch_ids)
+        | User.branch_accesses.any(UserBranchAccess.branch_id.in_(branch_ids))
+    )
+    query = query.filter(
+        or_(User.primary_branch_id.is_(None), User.primary_branch_id.in_(branch_ids))
+    )
+    return query.filter(
+        ~User.branch_accesses.any(UserBranchAccess.branch_id.notin_(branch_ids))
+    )
 
 
 def branch_scope_query(query, user=None):
