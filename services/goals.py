@@ -48,8 +48,8 @@ def sync_monthly_goals(users, today=None):
         return [], cycle_start, cycle_end
 
     now = datetime.utcnow()
+    # Fecha todos os registros anteriores, inclusive de colaboradores inativos.
     previous_records = MonthlyGoalRecord.query.filter(
-        MonthlyGoalRecord.user_id.in_(user_ids),
         MonthlyGoalRecord.cycle_start < cycle_start,
         MonthlyGoalRecord.is_closed.is_(False),
     ).all()
