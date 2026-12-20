@@ -256,6 +256,8 @@ def edit_user(user_id):
             flash("Esse nome de usuário já está sendo utilizado.", "danger")
         elif duplicate_cpf:
             flash("Esse CPF já está vinculado a outro usuário.", "danger")
+        elif goal_error:
+            flash(goal_error, "danger")
         elif target.id == current_user.id and role != target.role:
             flash("Por segurança, não é permitido alterar o próprio cargo.", "danger")
         else:
