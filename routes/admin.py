@@ -806,7 +806,7 @@ def goals_management():
     if request.method == "POST":
         action = request.form.get("action")
         seller_id = request.form.get("seller_id", type=int)
-        seller = User.query.filter_by(id=seller_id, role="vendedor").first()
+        seller = User.query.filter_by(id=seller_id, role="vendedor", active=True).first()
         if not seller:
             flash("Vendedor não encontrado ou cargo inválido.", "danger")
             return redirect(url_for("admin.goals_management"))
