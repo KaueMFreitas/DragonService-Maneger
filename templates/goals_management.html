@@ -12,7 +12,7 @@
     <div><p class="eyebrow">PADRÃO DA EQUIPE</p><h2>Meta universal</h2>
       <p class="muted">Vendedores sem personalização utilizam estes valores, definidos nas Configurações.</p>
     </div>
-    <a class="button button-secondary button-small" href="{{ url_for('admin.settings') }}">Editar meta universal</a>
+    {% if current_user.role == 'admin' %}<a class="button button-secondary button-small" href="{{ url_for('admin.settings') }}">Editar meta universal</a>{% else %}<small class="muted">A meta universal é alterada pelo administrador nas Configurações.</small>{% endif %}
   </div>
   <div class="goal-universal-values">
     <div><small>1ª meta</small><strong>{{ universal_goals[0]|brl }}</strong></div>
