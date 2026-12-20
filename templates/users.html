@@ -2,8 +2,7 @@
 {% block title %}Usuários | DragonServiceManeger{% endblock %}
 {% block content %}
 <header class="page-header"><p class="eyebrow">ADMINISTRAÇÃO</p><h1>Usuários</h1><p class="muted">Dados pessoais dos funcionários, perfis e permissões. Esta página é visível somente para administradores.</p></header>
-<section class="panel"><h2>Criar usuário</h2><p class="muted">Nome completo é obrigatório. Telefone, e-mail e CPF são opcionais. A senha inicial é 123456 e deverá ser trocada no primeiro acesso.</p><p class="field-help">As metas individuais também são opcionais: informe os três níveis em ordem crescente ou deixe todos vazios para aplicar as metas universais.</p>
-<form method="POST" class="user-create-form user-create-grid">
+<section class="panel"><h2>Criar usuário</h2><p class="muted">Nome completo é obrigatório. Telefone, e-mail e CPF são opcionais. A senha inicial é 123456 e deverá ser trocada no primeiro acesso.</p><form method="POST" class="user-create-form user-create-grid">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="create">
   <div class="field"><label>Nome completo *</label><input name="full_name" required maxlength="160"></div>
   <div class="field"><label>Usuário de acesso *</label><input name="username" required maxlength="80" placeholder="Ex.: joao.silva"></div>
@@ -11,9 +10,6 @@
   <div class="field"><label>E-mail <span class="optional-tag">(opcional)</span></label><input name="email" type="email"></div>
   <div class="field"><label>CPF <span class="optional-tag">(opcional)</span></label><input name="cpf" inputmode="numeric"></div>
   <div class="field"><label>Cargo *</label><select name="role">{% for role in roles %}<option value="{{ role.slug }}">{{ role.name }}</option>{% endfor %}</select></div>
-  <div class="field"><label>Primeira meta individual (R$) <span class="optional-tag">(opcional)</span></label><input type="number" name="monthly_goal_1" min="0.01" step="0.01"></div>
-  <div class="field"><label>Segunda meta individual (R$) <span class="optional-tag">(opcional)</span></label><input type="number" name="monthly_goal_2" min="0.01" step="0.01"></div>
-  <div class="field"><label>Terceira meta individual (R$) <span class="optional-tag">(opcional)</span></label><input type="number" name="monthly_goal_3" min="0.01" step="0.01"></div>
   <button class="button button-primary" type="submit">Criar usuário</button>
 </form></section>
 <section class="panel section-gap"><h2>Contas cadastradas</h2><div class="table-wrap"><table class="data-table"><thead><tr><th>Nome completo</th><th>Usuário</th><th>Telefone</th><th>E-mail</th><th>CPF</th><th>Perfil</th><th>Situação</th><th>Gerenciar</th></tr></thead><tbody>
