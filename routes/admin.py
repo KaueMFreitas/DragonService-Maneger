@@ -321,6 +321,8 @@ def branches():
             name = request.form.get("name", "").strip()
             if not item or not name:
                 flash("Filial e nome são obrigatórios.", "danger")
+            elif not can_access_branch(item.id):
+                abort(403)
             else:
                 before = item.name
                 item.name = name
@@ -331,6 +333,8 @@ def branches():
             item = db.session.get(Branch, request.form.get("branch_id", type=int))
             if not item:
                 flash("Filial não encontrada.", "danger")
+            elif not can_access_branch(item.id):
+                abort(403)
             elif item.is_active and Branch.query.filter_by(is_active=True).count() <= 1:
                 flash("Não é possível desativar a última filial ativa.", "danger")
             else:
@@ -341,7 +345,7 @@ def branches():
         return redirect(url_for("admin.branches"))
 
     items = Branch.query.order_by(Branch.name).all() if can_view else []
-    if can_view and not has_permission("branches.view_all"):
+    if can_view:
         items = [item for item in items if can_access_branch(item.id)]
     members_by_branch = {}
     for item in items:
@@ -520,9 +524,10 @@ def services():
             flash("Não foi possível salvar. Confira os dados informados.", "danger")
         return redirect(url_for("admin.services"))
 
-    branches = Branch.query.order_by(Branch.name).all()
-    if not has_permission("branches.view_all"):
-        branches = [branch for branch in branches if can_access_branch(branch.id)]
+    branches = [
+        branch for branch in Branch.query.order_by(Branch.name).all()
+        if can_access_branch(branch.id)
+    ]
     search_id = request.args.get("id", "").strip()
     search_name = request.args.get("name", "").strip()
     page = request.args.get("page", 1, type=int) or 1
