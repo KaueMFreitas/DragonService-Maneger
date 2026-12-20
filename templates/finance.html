@@ -130,7 +130,17 @@
       <p class="muted">Somente serviços de pedidos integralmente pagos entram na apuração. O resultado reúne todas as filiais e não é alterado pelo filtro de filial.</p>
     </div>
     {% if has_permission('goals.view') %}<a class="button button-secondary button-small" href="{{ url_for('admin.goals_management') }}">Ver metas</a>{% endif %}
-    {% if has_permission('goals.export') %}<a class="button button-secondary button-small" href="{{ url_for('finance.export_goals_report') }}">Exportar relatório</a>{% endif %}
+    {% if has_permission('goals.export') %}
+    <form method="GET" action="{{ url_for('finance.export_goals_report') }}" class="goal-report-export-form">
+      <label class="sr-only" for="goal-report-cycle">Ciclo do relatório</label>
+      <select id="goal-report-cycle" name="cycle_start" aria-label="Ciclo mensal do relatório">
+        {% for cycle_start, cycle_end in goal_cycle_options %}
+        <option value="{{ cycle_start.isoformat() }}" {% if cycle_start == goal_cycle_options[0][0] %}selected{% endif %}>{{ cycle_start|date_br }} a {{ cycle_end|date_br }}</option>
+        {% endfor %}
+      </select>
+      <button class="button button-secondary button-small" type="submit">Exportar Excel</button>
+    </form>
+    {% endif %}
   </div>
   <div class="goal-progress-list">
     {% for item in goal_progress_rows %}
