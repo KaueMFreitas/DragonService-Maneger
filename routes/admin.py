@@ -698,7 +698,13 @@ def export_sales():
         selected_seller = db.session.get(User, int(seller_value))
         if not selected_seller:
             abort(400)
-        query = query.filter(Sale.responsible_id == selected_seller.id)
+        query = query.filter(
+            (Sale.responsible_id == selected_seller.id)
+            | (
+                Sale.responsible_id.is_(None)
+                & (Sale.seller_id == selected_seller.id)
+            )
+        )
 
     status_filter = request.args.get("status", "active")
     finalized = Sale.delivered.is_(True) & Sale.payment_confirmed.is_(True)
