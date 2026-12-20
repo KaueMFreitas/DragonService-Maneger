@@ -539,6 +539,7 @@ def index():
         commission_history_rows=commission_history_rows,
         etr_notifications=etr_notifications,
         etr_notification_sales=etr_notification_sales,
+        can_settle_commissions=is_platform_admin(current_user),
         commission_acquired=commission_acquired,
         commission_paid=commission_paid,
         commission_pending=commission_pending,
