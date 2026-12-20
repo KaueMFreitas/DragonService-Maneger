@@ -144,7 +144,10 @@ def users():
                 user = User(
                     username=username, full_name=full_name, phone=phone,
                     email=email, cpf=cpf, role=role, role_id=role_record.id, must_change_password=True,
-                    primary_branch_id=santos.id if role not in ("admin", "gerencia") else None
+                    primary_branch_id=santos.id if role not in ("admin", "gerencia") else None,
+                    monthly_goal_1=individual_goals[0] if individual_goals else None,
+                    monthly_goal_2=individual_goals[1] if individual_goals else None,
+                    monthly_goal_3=individual_goals[2] if individual_goals else None
                 )
                 # Senha inicial definida no requisito atual; troca obrigatória no primeiro acesso.
                 user.set_password("123456")
