@@ -32,6 +32,7 @@ Executar somente no banco de testes, nunca no banco de produção.
 13. Tentar exportar dados de filial fora do escopo como gerente; não deve retornar registros dessa filial.
 14. Confirmar que notificações e ações de leitura/limpeza continuam limitadas ao próprio usuário.
 15. Confirmar que cargos sem a permissão exigida recebem HTTP 403 mesmo acessando a URL diretamente.
+16. Abrir diretamente o detalhe de um cliente com histórico apenas em outra filial e confirmar que o último pedido/vendedor exibido respeita o escopo autorizado.
 
 ## Critério de aprovação
 
