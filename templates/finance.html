@@ -147,7 +147,7 @@
 </section>
 {% endif %}
 
-{% if can_settle_commissions %}
+{% if current_user.is_admin %}
 {% if etr_notifications %}
 <section class="panel section-gap finance-section finance-etr-section">
   <div class="section-heading"><div><p class="eyebrow">ATENÇÃO</p><h2>ETR aguardando comissão</h2><p class="muted">A notificação permanece aqui até a quitação ser registrada. Apenas visualizar não encerra o lembrete.</p></div></div>
@@ -173,6 +173,7 @@
 </section>
 {% endif %}
 
+{% if can_settle_commissions %}
 <section class="panel section-gap finance-section finance-settlement-section">
   <div class="section-heading"><div><p class="eyebrow">QUITAR COMISSÕES</p><h2>Comissões pendentes por funcionário</h2><p class="muted">Selecione um colaborador para quitar todas as comissões pendentes dele, somando todas as filiais e períodos. A filial selecionada nos filtros não limita a quitação; a origem de cada comissão aparece nos detalhes.</p></div></div>
   <form method="POST" action="{{ url_for('finance.mark_commissions_paid') }}" id="commission-payment-form">
@@ -226,6 +227,7 @@
     </div>
   </form>
 </section>
+{% endif %}
 
 <section class="panel section-gap finance-section finance-history-section">
   <div class="section-heading"><div><p class="eyebrow">HISTÓRICO DE QUITAÇÕES</p><h2>Pagamentos registrados</h2><p class="muted">Cada registro identifica o funcionário, valor, data, responsável e pedidos contemplados.</p></div></div>
