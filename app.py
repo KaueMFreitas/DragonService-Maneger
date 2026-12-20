@@ -21,6 +21,7 @@ from migrations.sales_workflow import apply_sales_workflow_migration
 from migrations.monthly_goals import apply_monthly_goals_migration
 from migrations.monthly_goal_overrides import apply_monthly_goal_overrides_migration
 from migrations.goal_dashboard_permissions import apply_goal_dashboard_permissions_migration
+from migrations.recalculate_monthly_goal_service_totals import apply_monthly_goal_service_totals_migration
 from routes.auth import bp as auth_bp
 from routes.profile import bp as profile_bp
 from routes.dashboard import bp as dashboard_bp
@@ -776,6 +777,7 @@ def create_app():
         apply_role_permissions()
         apply_monthly_goal_overrides_migration()
         apply_goal_dashboard_permissions_migration()
+        apply_monthly_goal_service_totals_migration()
         apply_sales_workflow_migration()
         ensure_pending_etr_commission_notifications()
         # Índice parcial: CPF é opcional, mas não pode ser repetido quando informado.
