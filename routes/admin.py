@@ -4,6 +4,8 @@ import re
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash, send_file, abort
 from flask_login import current_user, login_required
+from sqlalchemy import or_
+from sqlalchemy.orm import selectinload
 from sqlalchemy.exc import IntegrityError
 
 from models import db, User, Service, ServicePriceHistory, Sale, Branch, UserBranchAccess, UserBranchAccessHistory, BranchServicePrice, Role, Permission, RolePermission, UserPermissionOverride, PermissionAuditLog, MonthlyGoalOverride
@@ -624,11 +626,126 @@ def settings():
 
 
 @bp.route("/relatorios/vendas.xlsx")
-@admin_required
+@permission_required("reports.view_all")
 def export_sales():
-    sales = Sale.query.order_by(Sale.purchase_date.desc(), Sale.id.desc()).all()
-    output = export_sales_xlsx(sales)
-    return send_file(output, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", as_attachment=True, download_name="relatorio_pedidos_dragonservice.xlsx")
+    """Exporta pedidos somente dentro do escopo de filiais e filtros autorizados."""
+    start_value = request.args.get("start_date", "").strip()
+    end_value = request.args.get("end_date", "").strip()
+    try:
+        start_date = date.fromisoformat(start_value) if start_value else None
+        end_date = date.fromisoformat(end_value) if end_value else None
+    except ValueError:
+        abort(400)
+
+    if start_date and end_date and start_date > end_date:
+        abort(400)
+
+    branch_ids = branch_ids_for_user()
+    query = Sale.query.options(
+        selectinload(Sale.customer),
+        selectinload(Sale.vehicle),
+        selectinload(Sale.seller),
+        selectinload(Sale.responsible),
+        selectinload(Sale.origin_branch),
+        selectinload(Sale.responsible_branch),
+        selectinload(Sale.items),
+        selectinload(Sale.payments),
+        selectinload(Sale.refunds),
+    )
+
+    # Escopo obrigatório: a filial responsável atual prevalece; pedidos antigos
+    # sem essa atribuição usam a filial de origem como fallback.
+    if branch_ids is not None:
+        if not branch_ids:
+            query = query.filter(Sale.id == -1)
+        else:
+            query = query.filter(
+                Sale.responsible_branch_id.in_(branch_ids)
+                | (
+                    Sale.responsible_branch_id.is_(None)
+                    & Sale.origin_branch_id.in_(branch_ids)
+                )
+            )
+
+    branch_value = request.args.get("branch", "").strip()
+    selected_branch = None
+    if branch_value:
+        if not branch_value.isdigit():
+            abort(400)
+        selected_branch = db.session.get(Branch, int(branch_value))
+        if not selected_branch:
+            abort(400)
+        if branch_ids is not None and selected_branch.id not in branch_ids:
+            abort(403)
+        query = query.filter(
+            (Sale.responsible_branch_id == selected_branch.id)
+            | (
+                Sale.responsible_branch_id.is_(None)
+                & (Sale.origin_branch_id == selected_branch.id)
+            )
+        )
+
+    if start_date:
+        query = query.filter(Sale.purchase_date >= start_date)
+    if end_date:
+        query = query.filter(Sale.purchase_date <= end_date)
+
+    seller_value = request.args.get("seller", "").strip()
+    selected_seller = None
+    if seller_value:
+        if not seller_value.isdigit():
+            abort(400)
+        selected_seller = db.session.get(User, int(seller_value))
+        if not selected_seller:
+            abort(400)
+        query = query.filter(Sale.responsible_id == selected_seller.id)
+
+    status_filter = request.args.get("status", "active")
+    finalized = Sale.delivered.is_(True) & Sale.payment_confirmed.is_(True)
+    if status_filter == "active":
+        query = query.filter(Sale.status != "cancelled")
+    elif status_filter == "created":
+        query = query.filter(Sale.status == "open")
+    elif status_filter in ("open", "sold"):
+        query = query.filter(Sale.status == "sold", ~finalized)
+    elif status_filter in ("finalized", "delivered"):
+        query = query.filter(Sale.status == "sold", finalized)
+    elif status_filter == "cancelled":
+        query = query.filter(Sale.status == "cancelled")
+    elif status_filter == "pending_payment":
+        query = query.filter(Sale.status == "sold", Sale.payment_confirmed.is_(False))
+    elif status_filter == "paid":
+        query = query.filter(Sale.status == "sold", Sale.payment_confirmed.is_(True))
+    elif status_filter != "all":
+        abort(400)
+
+    sales = query.order_by(Sale.purchase_date.desc(), Sale.id.desc()).all()
+    status_labels = {
+        "active": "Todos os ativos",
+        "created": "Pedido criado",
+        "open": "Aberto",
+        "sold": "Aberto",
+        "finalized": "Finalizado",
+        "delivered": "Finalizado",
+        "cancelled": "Cancelados",
+        "pending_payment": "Pagamento pendente",
+        "paid": "Pagamento quitado",
+        "all": "Todos",
+    }
+    filters = {
+        "start_date": start_date.strftime("%d/%m/%Y") if start_date else "Não informado",
+        "end_date": end_date.strftime("%d/%m/%Y") if end_date else "Não informado",
+        "branch": selected_branch.name if selected_branch else "Todas as filiais autorizadas",
+        "seller": selected_seller.display_name if selected_seller else "Todos os responsáveis",
+        "status": status_labels[status_filter],
+    }
+    output = export_sales_xlsx(sales, filters=filters)
+    return send_file(
+        output,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        as_attachment=True,
+        download_name="relatorio_vendas_dragonservice.xlsx",
+    )
 
 
 
