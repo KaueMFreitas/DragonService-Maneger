@@ -8,6 +8,13 @@ from extensions import db
 
 VERSION = "2026_12_20_data_integrity_v1"
 
+
+def enable_sqlite_foreign_keys(dbapi_connection, _connection_record):
+    """Ativa FKs em cada conexão física criada pelo pool SQLite."""
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.close()
+
 TRIGGERS = {
     "trg_sale_payment_no_delete": """
         CREATE TRIGGER IF NOT EXISTS trg_sale_payment_no_delete
