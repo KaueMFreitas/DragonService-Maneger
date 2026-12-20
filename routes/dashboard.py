@@ -9,6 +9,8 @@ from services.financials import sale_amounts, build_monthly_chart_data
 from utils import money
 from services.authorization import has_permission, branch_scope_query
 from services.settings import get_cycle_period
+from services.authorization import role_slug
+from services.goals import sync_monthly_goals
 
 bp = Blueprint("dashboard", __name__)
 
@@ -81,6 +83,14 @@ def index():
         ).limit(5))
         top_sellers = top_sellers.all()
 
+    show_dashboard_goals = has_permission("dashboard.goals.view")
+    dashboard_goal_progress = None
+    dashboard_goal_role = role_slug(current_user)
+    if show_dashboard_goals and dashboard_goal_role == "vendedor":
+        goal_rows, _, _ = sync_monthly_goals([current_user])
+        dashboard_goal_progress = goal_rows[0] if goal_rows else None
+    can_open_goals = has_permission("goals.view")
+
     chart_data = build_monthly_chart_data(
         seller_id=None if has_permission("dashboard.view_all") else current_user.id,
         month_count=6,
@@ -91,4 +101,7 @@ def index():
         commission_due=commission_due, commission_month=commission_month,
         deliveries=deliveries, top_sellers=top_sellers,
         sale_count=len(month_sales), chart_data=chart_data, cycle_start=cycle_start, cycle_end=cycle_end,
+        show_dashboard_goals=show_dashboard_goals,
+        dashboard_goal_progress=dashboard_goal_progress,
+        dashboard_goal_role=dashboard_goal_role, can_open_goals=can_open_goals,
     )
