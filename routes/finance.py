@@ -562,7 +562,7 @@ def index():
 
 
 @bp.route("/comissoes/baixar", methods=["POST"])
-@permission_required("commissions.settle")
+@admin_required
 def mark_commissions_paid():
     redirect_filters = {
         key: request.form.get(key)
