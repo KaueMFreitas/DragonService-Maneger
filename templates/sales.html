@@ -33,6 +33,8 @@
     <div class="field"><label for="order-search-phone">Telefone</label><input id="order-search-phone" type="search" name="phone" value="{{ search_phone }}" placeholder="Telefone"></div>
     <div class="field"><label for="order-search-document">Documentos</label><input id="order-search-document" type="search" name="document" value="{{ search_document }}" placeholder="CPF ou CNPJ"></div>
     <div class="field"><label for="order-search-vehicle">Veículo / placa</label><input id="order-search-vehicle" type="search" name="vehicle" value="{{ search_vehicle }}" placeholder="Modelo, placa ou chassi"></div>
+    <div class="field"><label for="order-start-date">Data inicial</label><input id="order-start-date" type="date" name="start_date" value="{{ start_date_filter }}"></div>
+    <div class="field"><label for="order-end-date">Data final</label><input id="order-end-date" type="date" name="end_date" value="{{ end_date_filter }}"></div>
     <div class="field"><label>Situação</label><select name="status">
       <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Todos os ativos</option>
       <option value="created" {% if status_filter == 'created' %}selected{% endif %}>Pedido criado</option>
@@ -49,6 +51,16 @@
       <a class="button button-quiet filter-submit" href="{{ url_for('sales.list_sales') }}">Limpar</a>
     </div>
   </form>
+  {% if has_permission('reports.view_all') %}
+  <form method="GET" action="{{ url_for('admin.export_sales') }}" class="filter-actions report-export-form">
+    <input type="hidden" name="start_date" value="{{ start_date_filter }}">
+    <input type="hidden" name="end_date" value="{{ end_date_filter }}">
+    <input type="hidden" name="status" value="{{ status_filter }}">
+    <input type="hidden" name="branch" value="{{ branch_filter }}">
+    <input type="hidden" name="seller" value="{{ seller_filter }}">
+    <button class="button button-primary filter-submit" type="submit">Exportar relatório de vendas (Excel)</button>
+  </form>
+  {% endif %}
   <div class="order-counts"><strong>{{ "Indicadores do vendedor selecionado" if current_user.is_admin and seller_filter else ("Indicadores gerais" if current_user.is_admin else "Seus indicadores") }}</strong><span>Pedido criado: <strong>{{ counts.created }}</strong></span><span>Aberto: <strong>{{ counts.open }}</strong></span><span>Finalizado: <strong>{{ counts.finalized }}</strong></span><span>Cancelado: <strong>{{ counts.cancelled }}</strong></span></div>
   <div class="table-wrap orders-table-wrap"><table class="data-table orders-table"><thead><tr><th>Pedido</th><th>Filial</th><th>Cliente</th><th>Veículo</th><th>Data</th><th>Categoria</th><th>Serviços</th><th>Total</th><th>Situação</th><th></th></tr></thead><tbody>
   {% for sale in sales %}
@@ -78,20 +90,20 @@
   {% if pagination.pages > 1 %}
   <nav class="orders-pagination" aria-label="Paginação dos pedidos">
     <a class="pagination-link {% if not pagination.has_prev %}is-disabled{% endif %}"
-       {% if pagination.has_prev %}href="{{ url_for('sales.list_sales', page=pagination.prev_num, id=search_id, customer=search_customer, phone=search_phone, document=search_document, vehicle=search_vehicle, status=status_filter, category=category_filter, seller=seller_filter, branch=branch_filter) }}"{% else %}aria-disabled="true"{% endif %}>Anterior</a>
+       {% if pagination.has_prev %}href="{{ url_for('sales.list_sales', page=pagination.prev_num, id=search_id, customer=search_customer, phone=search_phone, document=search_document, vehicle=search_vehicle, status=status_filter, category=category_filter, seller=seller_filter, branch=branch_filter, start_date=start_date_filter, end_date=end_date_filter) }}"{% else %}aria-disabled="true"{% endif %}>Anterior</a>
     {% for page_number in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
       {% if page_number %}
         {% if page_number == pagination.page %}
           <span class="pagination-link is-current" aria-current="page">{{ page_number }}</span>
         {% else %}
-          <a class="pagination-link" href="{{ url_for('sales.list_sales', page=page_number, id=search_id, customer=search_customer, phone=search_phone, document=search_document, vehicle=search_vehicle, status=status_filter, category=category_filter, seller=seller_filter, branch=branch_filter) }}">{{ page_number }}</a>
+          <a class="pagination-link" href="{{ url_for('sales.list_sales', page=page_number, id=search_id, customer=search_customer, phone=search_phone, document=search_document, vehicle=search_vehicle, status=status_filter, category=category_filter, seller=seller_filter, branch=branch_filter, start_date=start_date_filter, end_date=end_date_filter) }}">{{ page_number }}</a>
         {% endif %}
       {% else %}
         <span class="pagination-ellipsis" aria-hidden="true">…</span>
       {% endif %}
     {% endfor %}
     <a class="pagination-link {% if not pagination.has_next %}is-disabled{% endif %}"
-       {% if pagination.has_next %}href="{{ url_for('sales.list_sales', page=pagination.next_num, id=search_id, customer=search_customer, phone=search_phone, document=search_document, vehicle=search_vehicle, status=status_filter, category=category_filter, seller=seller_filter, branch=branch_filter) }}"{% else %}aria-disabled="true"{% endif %}>Próxima página</a>
+       {% if pagination.has_next %}href="{{ url_for('sales.list_sales', page=pagination.next_num, id=search_id, customer=search_customer, phone=search_phone, document=search_document, vehicle=search_vehicle, status=status_filter, category=category_filter, seller=seller_filter, branch=branch_filter, start_date=start_date_filter, end_date=end_date_filter) }}"{% else %}aria-disabled="true"{% endif %}>Próxima página</a>
   </nav>
   <p class="pagination-summary">Página {{ pagination.page }} de {{ pagination.pages }} · {{ pagination.total }} pedido(s)</p>
   {% endif %}
