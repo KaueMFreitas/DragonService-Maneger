@@ -89,7 +89,7 @@ def index():
     if show_dashboard_goals and dashboard_goal_role == "vendedor":
         goal_rows, _, _ = sync_monthly_goals([current_user])
         dashboard_goal_progress = goal_rows[0] if goal_rows else None
-    can_open_goals = has_permission("goals.view")
+    can_open_goals = has_permission("goals.view") or has_permission("goals.edit")
 
     chart_data = build_monthly_chart_data(
         seller_id=None if has_permission("dashboard.view_all") else current_user.id,
