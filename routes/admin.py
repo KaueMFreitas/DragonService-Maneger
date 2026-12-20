@@ -230,6 +230,24 @@ def edit_user(user_id):
 
         duplicate_username = User.query.filter(User.username == username, User.id != target.id).first()
         duplicate_cpf = User.query.filter(User.cpf == cpf, User.id != target.id).first() if cpf else None
+        goal_inputs = [
+            request.form.get("monthly_goal_1", "").strip(),
+            request.form.get("monthly_goal_2", "").strip(),
+            request.form.get("monthly_goal_3", "").strip(),
+        ]
+        individual_goals = None
+        goal_error = None
+        if any(goal_inputs):
+            try:
+                if not all(goal_inputs):
+                    raise ValueError
+                individual_goals = [Decimal(value.replace(",", ".")) for value in goal_inputs]
+                if any(value <= 0 for value in individual_goals) or not (
+                    individual_goals[0] < individual_goals[1] < individual_goals[2]
+                ):
+                    raise ValueError
+            except (InvalidOperation, ValueError):
+                goal_error = "Preencha as três metas individuais em ordem crescente, ou deixe todas vazias para usar as metas universais."
         if not full_name or not username:
             flash("Nome completo e usuário de acesso são obrigatórios.", "danger")
         elif not role_record:
