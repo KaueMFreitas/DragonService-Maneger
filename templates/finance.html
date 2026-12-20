@@ -10,7 +10,7 @@
     <p class="eyebrow">CONTROLE FINANCEIRO</p><h1>Financeiro</h1>
     <p class="muted">Indicadores conforme a filial de origem das vendas e a filial responsável por cada movimentação financeira.</p>
   </div>
-  {% if has_permission('reports.view_all') %}<div class="header-actions"><a class="button button-primary" href="{{ url_for('admin.export_sales') }}">Relatório de vendas</a></div>{% endif %}
+  {% if has_permission('reports.view_all') %}<div class="header-actions"><a class="button button-primary" href="{{ url_for('admin.export_sales') }}">Relatório de vendas</a><a class="button button-secondary" href="{{ url_for('finance.export_financial_report') }}">Relatório financeiro</a></div>{% endif %}
 </header>
 <section class="panel finance-global-filters">
   <div class="section-heading"><div><p class="eyebrow">FILTROS GERAIS</p><h2>Visão do Financeiro</h2><p class="muted">Filial, vendedor e período são aplicados a todos os indicadores, gráficos, recebimentos, estornos, comparativos e comissões.</p></div></div>
