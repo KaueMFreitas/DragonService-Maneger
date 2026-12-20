@@ -1930,3 +1930,30 @@ h2 { font-size: 18px; margin-bottom: 14px; }
   .order-search-form .order-filter-actions .filter-submit { flex: 1; }
   .report-export-form .filter-submit { width: 100%; }
 }
+
+
+/* Exportação de metas: seleção do ciclo mensal. */
+.goal-report-export-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+.goal-report-export-form select {
+  min-width: 190px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+.goal-report-export-form button { white-space: nowrap; }
+@media (max-width: 640px) {
+  .goal-report-export-form { width: 100%; }
+  .goal-report-export-form select,
+  .goal-report-export-form button { flex: 1; min-width: 0; }
+}
