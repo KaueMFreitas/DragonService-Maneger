@@ -134,6 +134,8 @@ def users():
                 flash("Esse nome de usuário já existe.", "danger")
             elif cpf and User.query.filter_by(cpf=cpf).first():
                 flash("Esse CPF já está vinculado a outro usuário.", "danger")
+            elif goal_error:
+                flash(goal_error, "danger")
             else:
                 santos = Branch.query.filter_by(code="SANTOS", is_active=True).first() or Branch.query.filter_by(is_active=True).order_by(Branch.id).first() or Branch.query.filter_by(is_active=True).order_by(Branch.id).first()
                 if role not in ("admin", "gerencia") and not santos:
