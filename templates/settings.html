@@ -21,7 +21,6 @@
 <label>ETN — Estética de Novos (%)</label><input type="number" name="commission_etn" min="0" max="100" step="0.01" required value="{{ commission_rates.ETN }}">
 <label>ETR — Estética da Rua (%)</label><input type="number" name="commission_etr" min="0" max="100" step="0.01" required value="{{ commission_rates.ETR }}">
 <button class="button button-primary" type="submit">Salvar comissões</button><p class="field-help">Os percentuais serão usados nos novos pedidos confirmados. A taxa aplicada fica registrada no pedido e não muda quando as configurações forem alteradas.</p></form></section>
-<section class="panel"><div class="section-heading"><div><p class="eyebrow">RELATÓRIOS</p><h2>Exportar vendas</h2></div></div><p class="muted">Baixe uma planilha Excel com cliente, veículo, serviços, descontos, valores, pagamento, vendedor e comissão.</p><a class="button button-primary" href="{{ url_for('admin.export_sales') }}">Exportar relatório .xlsx</a></section>
 </div>
 <div class="admin-shortcuts"><a class="button button-secondary" href="{{ url_for('admin.users') }}">Gerenciar usuários</a><a class="button button-secondary" href="{{ url_for('profile.account') }}">Minha conta</a></div>
 {% endblock %}
