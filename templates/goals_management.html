@@ -30,7 +30,11 @@
     {% set progress = item.progress %}
     <article class="panel goal-management-card">
       <div class="goal-management-heading">
-        <div><h3>{{ item.user.display_name }}</h3><span class="status {{ 'status-active' if item.override else 'status-pending' }}">{{ 'Personalizada' if item.override else 'Universal' }}</span></div>
+        <div><h3>{{ item.user.display_name }}</h3>
+          {% if progress and progress.record.goal_source == 'individual' %}<span class="status status-active">Meta individual ativa neste ciclo</span>
+          {% else %}<span class="status status-pending">Meta universal ativa neste ciclo</span>{% endif %}
+          {% if item.override and progress and progress.record.goal_source != 'individual' %}<small class="field-help">Personalização cadastrada para o próximo ciclo.</small>{% endif %}
+        </div>
         {% if progress %}<div class="goal-progress-total"><strong>{{ progress.total|brl }}</strong><small>Vendido em serviços pagos</small></div>{% endif %}
       </div>
       {% if progress %}
