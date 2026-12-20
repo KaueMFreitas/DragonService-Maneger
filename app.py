@@ -8,7 +8,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from flask import Flask, render_template, redirect, url_for, abort, request
 from flask_login import current_user, logout_user
-from sqlalchemy import and_, inspect, or_, text
+from sqlalchemy import and_, event, inspect, or_, text
 
 from extensions import db, login_manager, csrf
 from models import User, Sale, OperationalNotification
@@ -18,6 +18,7 @@ from migrations.finance_attribution import apply_finance_attribution_migration
 from migrations.role_permissions import apply_role_permissions
 from migrations.service_catalog import backup_service_catalog_database, apply_service_catalog_migration
 from migrations.sales_workflow import apply_sales_workflow_migration
+from migrations.data_integrity import apply_data_integrity_migration
 from migrations.monthly_goals import apply_monthly_goals_migration
 from migrations.monthly_goal_overrides import apply_monthly_goal_overrides_migration
 from migrations.goal_dashboard_permissions import apply_goal_dashboard_permissions_migration
@@ -647,6 +648,16 @@ def create_app():
     )
 
     db.init_app(app)
+    if db.engine.dialect.name == "sqlite":
+        def enable_sqlite_foreign_keys(_connection, dbapi_connection, _connection_record):
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
+
+        event.listen(db.engine, "connect", enable_sqlite_foreign_keys)
+        with db.engine.connect() as connection:
+            if connection.exec_driver_sql("PRAGMA foreign_keys").scalar_one() != 1:
+                raise RuntimeError("Não foi possível ativar as chaves estrangeiras do SQLite.")
     login_manager.init_app(app)
     csrf.init_app(app)
     login_manager.login_view = "auth.login"
@@ -779,6 +790,7 @@ def create_app():
         apply_goal_dashboard_permissions_migration()
         apply_monthly_goal_service_totals_migration()
         apply_sales_workflow_migration()
+        apply_data_integrity_migration()
         ensure_pending_etr_commission_notifications()
         # Índice parcial: CPF é opcional, mas não pode ser repetido quando informado.
         with db.engine.begin() as connection:
