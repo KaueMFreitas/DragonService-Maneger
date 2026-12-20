@@ -153,6 +153,7 @@ def start_new_payment_cycle(sale):
     """
     sale.payment_cycle = (getattr(sale, "payment_cycle", 1) or 1) + 1
     sale.payment_confirmed = False
+    sale.paid_confirmed_at = None
     sale.payment_status = "pending"
     sale.payment_method = None
     sale.credit_installments = None
