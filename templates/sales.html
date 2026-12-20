@@ -26,7 +26,6 @@
     </a>
   </div>
   {% endif %}
-  {% if has_permission('reports.view_all') %}
   <form method="GET" class="order-filter-form customer-search-form order-search-form">
     <input type="hidden" name="reset_page" value="1">
     <div class="field"><label for="order-search-id">ID do pedido</label><input id="order-search-id" type="number" min="1" name="id" value="{{ search_id }}" placeholder="Ex.: 125"></div>
@@ -54,6 +53,7 @@
       <a class="button button-quiet filter-submit" href="{{ url_for('sales.list_sales') }}">Limpar</a>
     </div>
   </form>
+  {% if has_permission('reports.view_all') %}
   <form method="GET" action="{{ url_for('admin.export_sales') }}" class="filter-actions report-export-form">
     <input type="hidden" name="start_date" value="{{ start_date_filter }}">
     <input type="hidden" name="end_date" value="{{ end_date_filter }}">
