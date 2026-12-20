@@ -36,6 +36,31 @@ TRIGGERS = {
         BEFORE DELETE ON commission_payment_item
         BEGIN SELECT RAISE(ABORT, 'Itens de quitação são históricos e não podem ser excluídos.'); END
     """,
+    "trg_sale_reopen_history_no_delete": """
+        CREATE TRIGGER IF NOT EXISTS trg_sale_reopen_history_no_delete
+        BEFORE DELETE ON sale_reopen_request
+        BEGIN SELECT RAISE(ABORT, 'Histórico de reabertura não pode ser excluído.'); END
+    """,
+    "trg_sale_commission_history_no_delete": """
+        CREATE TRIGGER IF NOT EXISTS trg_sale_commission_history_no_delete
+        BEFORE DELETE ON sale_commission_history
+        BEGIN SELECT RAISE(ABORT, 'Histórico de comissão não pode ser excluído.'); END
+    """,
+    "trg_sale_branch_assignment_no_delete": """
+        CREATE TRIGGER IF NOT EXISTS trg_sale_branch_assignment_no_delete
+        BEFORE DELETE ON sale_branch_assignment
+        BEGIN SELECT RAISE(ABORT, 'Histórico de filial não pode ser excluído.'); END
+    """,
+    "trg_sale_responsibility_request_no_delete": """
+        CREATE TRIGGER IF NOT EXISTS trg_sale_responsibility_request_no_delete
+        BEFORE DELETE ON sale_responsibility_request
+        BEGIN SELECT RAISE(ABORT, 'Histórico de responsabilidade não pode ser excluído.'); END
+    """,
+    "trg_sale_discount_no_delete": """
+        CREATE TRIGGER IF NOT EXISTS trg_sale_discount_no_delete
+        BEFORE DELETE ON sale_discount
+        BEGIN SELECT RAISE(ABORT, 'Histórico de descontos não pode ser excluído.'); END
+    """,
     "trg_sale_no_delete_with_history": """
         CREATE TRIGGER IF NOT EXISTS trg_sale_no_delete_with_history
         BEFORE DELETE ON sale
