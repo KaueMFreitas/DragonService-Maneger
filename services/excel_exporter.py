@@ -114,3 +114,58 @@ def export_sales_xlsx(sales):
     workbook.save(output)
     output.seek(0)
     return output
+
+
+def export_goals_xlsx(progress_rows, cycle_start, cycle_end):
+    """Gera relatório consolidado das metas no ciclo mensal informado."""
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Metas"
+    headers = [
+        "Vendedor", "Início do ciclo", "Fim do ciclo", "Origem da meta",
+        "Serviços pagos", "1ª meta", "2ª meta", "3ª meta",
+        "Nível alcançado", "Progresso da 3ª meta", "Falta para próxima meta",
+    ]
+    sheet.append(headers)
+    for cell in sheet[1]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill("solid", fgColor="25282D")
+        cell.alignment = Alignment(horizontal="center")
+
+    for item in progress_rows:
+        record = item["record"]
+        target = Decimal(str(record.goal_3 or 0))
+        total = Decimal(str(item["total"] or 0))
+        percentage = float((total / target * 100) if target > 0 else 0)
+        level = int(item.get("achieved_level", 0) or 0)
+        sheet.append([
+            item["user"].display_name,
+            cycle_start.strftime("%d/%m/%Y"),
+            cycle_end.strftime("%d/%m/%Y"),
+            "Individual" if record.goal_source == "individual" else "Universal",
+            float(total),
+            float(record.goal_1),
+            float(record.goal_2),
+            float(record.goal_3),
+            ("Nenhuma", "Primeira", "Segunda", "Terceira")[max(0, min(level, 3))],
+            percentage / 100,
+            float(item.get("remaining", 0) or 0),
+        ])
+
+    sheet.freeze_panes = "A2"
+    sheet.auto_filter.ref = sheet.dimensions
+    for col in sheet.columns:
+        max_length = max(len(str(cell.value or "")) for cell in col)
+        sheet.column_dimensions[get_column_letter(col[0].column)].width = min(
+            max(max_length + 2, 12), 34
+        )
+    for row in sheet.iter_rows(min_row=2):
+        for column in (5, 6, 7, 8, 11):
+            row[column - 1].number_format = '"R$" #,##0.00'
+        row[9].number_format = "0.0%"
+
+    output = __import__("io").BytesIO()
+    workbook.save(output)
+    output.seek(0)
+    return output
+
