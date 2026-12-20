@@ -551,7 +551,7 @@ def index():
         goal_history_records=MonthlyGoalRecord.query.filter(
             MonthlyGoalRecord.user_id.in_(
                 [user.id for user in (
-                    User.query.filter(User.active.is_(True)).all()
+                    User.query.all()
                     if is_platform_admin(current_user) else [current_user]
                 )]
             ),
