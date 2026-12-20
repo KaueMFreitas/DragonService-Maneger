@@ -127,7 +127,7 @@
 <section class="panel section-gap finance-section finance-goals-section">
   <div class="section-heading">
     <div><p class="eyebrow">DESEMPENHO MENSAL</p><h2>Metas dos vendedores</h2>
-      <p class="muted">Somente serviços de pedidos integralmente pagos entram na apuração. O resultado reúne todas as filiais e não é alterado pelo filtro de filial.</p>
+      <p class="muted">Somente serviços de pedidos integralmente pagos entram na apuração. Para a gerência, a consolidação considera apenas vendedores e filiais dentro do escopo autorizado. O filtro de filial não altera a apuração mensal.</p>
     </div>
     {% if has_permission('goals.view') %}<a class="button button-secondary button-small" href="{{ url_for('admin.goals_management') }}">Ver metas</a>{% endif %}
     {% if has_permission('goals.export') %}
