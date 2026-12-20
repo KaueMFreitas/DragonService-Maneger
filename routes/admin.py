@@ -105,6 +105,24 @@ def users():
             cpf = clean_cpf(request.form.get("cpf"))
             role = request.form.get("role", "vendedor")
             role_record = Role.query.filter_by(slug=role, is_active=True).first()
+            goal_inputs = [
+                request.form.get("monthly_goal_1", "").strip(),
+                request.form.get("monthly_goal_2", "").strip(),
+                request.form.get("monthly_goal_3", "").strip(),
+            ]
+            individual_goals = None
+            goal_error = None
+            if any(goal_inputs):
+                try:
+                    if not all(goal_inputs):
+                        raise ValueError
+                    individual_goals = [Decimal(value.replace(",", ".")) for value in goal_inputs]
+                    if any(not value.is_finite() or value <= 0 for value in individual_goals) or not (
+                        individual_goals[0] < individual_goals[1] < individual_goals[2]
+                    ):
+                        raise ValueError
+                except (InvalidOperation, ValueError):
+                    goal_error = "Preencha as três metas individuais em ordem crescente, ou deixe todas vazias para usar as metas universais."
 
             if not full_name:
                 flash("Informe o nome completo do funcionário.", "danger")
