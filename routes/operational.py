@@ -6,6 +6,7 @@ from flask_login import login_required, current_user
 from models import db, Sale, User, OperationalJob, OperationalTask, OperationalNotification
 from services.operational import ensure_operational_job, record_event, notify_user
 from services.settings import get_cycle_period
+from services.authorization import branch_scope_query, can_access_branch
 
 bp = Blueprint("operational", __name__, url_prefix="/operacional")
 
@@ -25,6 +26,9 @@ def get_job(sale_id):
 
 
 def assigned(job):
+    branch_id = job.sale.responsible_branch_id or job.sale.origin_branch_id
+    if not can_access_branch(branch_id):
+        abort(403)
     if current_user.is_operational and not current_user.is_admin and job.responsible_id not in (None, current_user.id):
         abort(403)
 
@@ -38,7 +42,7 @@ def operator_write_required():
 @login_required
 def index():
     guard()
-    sales_query = Sale.query.filter_by(status="sold")
+    sales_query = branch_scope_query(Sale.query.filter_by(status="sold"))
     if current_user.role == "vendedor":
         sales_query = sales_query.filter_by(seller_id=current_user.id)
     sales = sales_query.all()
@@ -61,13 +65,14 @@ def index():
         start = selected - timedelta(days=selected.weekday())
         end = start + timedelta(days=7)
 
-    query = OperationalJob.query.join(Sale).filter(
+    query = branch_scope_query(OperationalJob.query.join(Sale).filter(
         Sale.status == "sold",
         OperationalJob.scheduled_at >= datetime.combine(start, time.min),
-        OperationalJob.scheduled_at < datetime.combine(end, time.min))
-    pending_query = OperationalJob.query.join(Sale).filter(
-        Sale.status == "sold", OperationalJob.status.notin_(("ready", "delivered")))
-    ready_query = OperationalJob.query.join(Sale).filter(Sale.status == "sold", OperationalJob.status == "ready")
+        OperationalJob.scheduled_at < datetime.combine(end, time.min)))
+    pending_query = branch_scope_query(OperationalJob.query.join(Sale).filter(
+        Sale.status == "sold", OperationalJob.status.notin_(("ready", "delivered"))))
+    ready_query = branch_scope_query(OperationalJob.query.join(Sale).filter(
+        Sale.status == "sold", OperationalJob.status == "ready"))
     if current_user.role == "vendedor":
         query = query.filter(Sale.seller_id == current_user.id)
         pending_query = pending_query.filter(Sale.seller_id == current_user.id)
@@ -81,7 +86,9 @@ def index():
     ready_jobs = ready_query.order_by(Sale.delivery_date.asc(), OperationalJob.ready_at.asc()).all()
 
     operators = User.query.filter_by(role="operador", active=True).order_by(User.full_name).all()
-    metric_query = OperationalJob.query.join(Sale).filter(Sale.status == "sold")
+    metric_query = branch_scope_query(
+        OperationalJob.query.join(Sale).filter(Sale.status == "sold")
+    )
     if current_user.role == "vendedor":
         metric_query = metric_query.filter(Sale.seller_id == current_user.id)
     if current_user.is_operational and not current_user.is_admin:
