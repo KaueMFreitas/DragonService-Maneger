@@ -62,7 +62,7 @@ PERMISSION_DESCRIPTIONS = {
     "finance.view_own": "Consulta somente os próprios resultados financeiros.",
     "commissions.view_team": "Consulta as comissões da equipe dentro do escopo autorizado.",
     "commissions.view_own": "Consulta somente as próprias comissões.",
-    "commissions.settle": "Registra a quitação de comissões.",
+    "commissions.settle": "Permite ao Administrador registrar a quitação integral das comissões.",
     "users.view_team": "Consulta os funcionários da equipe, sem administrar suas contas.",
     "reports.view_all": "Acessa relatórios gerais dentro das permissões e filiais autorizadas.",
     "branches.view_all": "Consulta informações de todas as filiais permitidas.",
