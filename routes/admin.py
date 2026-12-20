@@ -1,5 +1,6 @@
 from decimal import Decimal, InvalidOperation
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 import re
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash, send_file, abort
@@ -18,7 +19,7 @@ from services.catalog import (
     create_service_prices_for_all_branches, ensure_branch_service_prices,
     reset_branch_service_price, set_branch_service_price, update_service_default_price,
 )
-from services.settings import get_setting, set_setting
+from services.settings import get_setting, set_setting, get_cycle_period
 from services.excel_exporter import export_sales_xlsx
 
 bp = Blueprint("admin", __name__)
@@ -995,9 +996,13 @@ def goals_management():
             flash("Ação inválida.", "warning")
         return redirect(url_for("admin.goals_management"))
 
-    sellers = goal_seller_scope_query(User.query.filter(
-        User.role == "vendedor", User.active.is_(True)
-    )).order_by(User.full_name, User.username).all()
+    cycle_start, cycle_end = get_cycle_period(
+        datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    )
+    sellers = goal_seller_scope_query(
+        User.query.filter(User.role == "vendedor", User.active.is_(True)),
+        cycle_start=cycle_start, cycle_end=cycle_end,
+    ).order_by(User.full_name, User.username).all()
     progress_rows, cycle_start, cycle_end = sync_monthly_goals(sellers)
     progress_by_user = {row["user"].id: row for row in progress_rows}
     seller_rows = []
