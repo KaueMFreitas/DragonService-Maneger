@@ -164,7 +164,7 @@
       <div class="etr-reminder-actions">
         {% if notification.sale_id %}
         <a class="button button-secondary button-small" href="{{ url_for('sales.detail', sale_id=notification.sale_id) }}">Ver pedido</a>
-        <a class="button button-primary button-small" href="{{ url_for('finance.index', seller_id=etr_order.seller_id) }}">Ver comissões do colaborador</a>
+        {% if etr_order %}<a class="button button-primary button-small" href="{{ url_for('finance.index', seller_id=etr_order.seller_id) }}">Ver comissões do colaborador</a>{% endif %}
         {% endif %}
       </div>
     </article>
