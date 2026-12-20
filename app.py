@@ -18,6 +18,7 @@ from migrations.finance_attribution import apply_finance_attribution_migration
 from migrations.role_permissions import apply_role_permissions
 from migrations.service_catalog import backup_service_catalog_database, apply_service_catalog_migration
 from migrations.sales_workflow import apply_sales_workflow_migration
+from migrations.monthly_goals import apply_monthly_goals_migration
 from routes.auth import bp as auth_bp
 from routes.profile import bp as profile_bp
 from routes.dashboard import bp as dashboard_bp
