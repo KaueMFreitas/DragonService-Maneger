@@ -43,6 +43,7 @@ __all__ = [
     "SaleDiscount",
     "CommissionPayment",
     "CommissionPaymentItem",
+    "MonthlyGoalRecord",
     "OperationalJob",
     "OperationalTask",
     "OperationalEvent",
