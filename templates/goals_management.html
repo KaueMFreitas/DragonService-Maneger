@@ -2,9 +2,11 @@
 {% block title %}Gestão de metas | DragonServiceManeger{% endblock %}
 {% block content %}
 <header class="page-header">
-  <p class="eyebrow">GESTÃO COMERCIAL</p>
-  <h1>Metas dos vendedores</h1>
-  <p class="muted">Personalize os três níveis de cada vendedor ou restaure a meta universal. Administradores e gerentes não participam da apuração.</p>
+  <div><p class="eyebrow">GESTÃO COMERCIAL</p>
+    <h1>Metas dos vendedores</h1>
+    <p class="muted">Acompanhe o desempenho e, quando autorizado, personalize os três níveis de cada vendedor. Administradores e gerentes não participam da apuração.</p>
+  </div>
+  {% if has_permission('goals.export') %}<a class="button button-secondary" href="{{ url_for('finance.export_goals_report') }}">Exportar relatório</a>{% endif %}
 </header>
 
 <section class="panel goal-universal-panel">
@@ -12,7 +14,7 @@
     <div><p class="eyebrow">PADRÃO DA EQUIPE</p><h2>Meta universal</h2>
       <p class="muted">Vendedores sem personalização utilizam estes valores, definidos nas Configurações.</p>
     </div>
-    {% if current_user.role == 'admin' %}<a class="button button-secondary button-small" href="{{ url_for('admin.settings') }}">Editar meta universal</a>{% else %}<small class="muted">A meta universal é alterada pelo administrador nas Configurações.</small>{% endif %}
+    {% if can_edit and current_user.role == 'admin' %}<a class="button button-secondary button-small" href="{{ url_for('admin.settings') }}">Editar meta universal</a>{% elif current_user.role != 'admin' %}<small class="muted">A meta universal é alterada pelo administrador nas Configurações.</small>{% endif %}
   </div>
   <div class="goal-universal-values">
     <div><small>1ª meta</small><strong>{{ universal_goals[0]|brl }}</strong></div>
@@ -51,7 +53,7 @@
       </div>
       {% endif %}
 
-      <form method="POST" class="goal-edit-form">
+      {% if can_edit %}<form method="POST" class="goal-edit-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="action" value="save">
         <input type="hidden" name="seller_id" value="{{ item.user.id }}">
@@ -70,7 +72,7 @@
         <input type="hidden" name="seller_id" value="{{ item.user.id }}">
         <button class="button button-quiet button-small" type="submit">Restaurar meta universal</button>
       </form>
-      {% endif %}
+      {% endif %}{% endif %}
     </article>
     {% else %}
     <section class="panel"><p class="empty-note">Nenhum vendedor ativo cadastrado.</p></section>
