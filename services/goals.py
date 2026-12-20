@@ -67,8 +67,8 @@ def sync_monthly_goals(users, today=None):
         record = MonthlyGoalRecord.query.filter_by(
             user_id=user.id, cycle_start=cycle_start
         ).first()
+        targets, source = _targets_for_user(user)
         if record is None:
-            targets, source = _targets_for_user(user)
             record = MonthlyGoalRecord(
                 user_id=user.id, cycle_start=cycle_start, cycle_end=cycle_end,
                 goal_1=targets[0], goal_2=targets[1], goal_3=targets[2],
@@ -78,6 +78,11 @@ def sync_monthly_goals(users, today=None):
             db.session.flush()
 
         if not record.is_closed:
+            # O ciclo atual acompanha imediatamente a meta individual ou universal vigente.
+            # Registros de ciclos encerrados permanecem como fotografia histórica.
+            record.goal_1, record.goal_2, record.goal_3 = targets
+            record.goal_source = source
+
             paid_total = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(
                 Sale.seller_id == user.id,
                 Sale.status == "sold",
