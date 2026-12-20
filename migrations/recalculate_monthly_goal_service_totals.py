@@ -1,7 +1,7 @@
 """Corrige uma única vez a apuração dos ciclos históricos de metas usando somente serviços pagos."""
 
 import sqlite3
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -109,7 +109,7 @@ def apply_monthly_goal_service_totals_migration():
         # SaleItem representa exclusivamente linhas de serviços no modelo atual.
         for record in records:
             start_utc = _utc_boundary(date.fromisoformat(record["cycle_start"]))
-            end_utc = _utc_boundary(date.fromisoformat(record["cycle_end"]) + __import__("datetime").timedelta(days=1))
+            end_utc = _utc_boundary(date.fromisoformat(record["cycle_end"]) + timedelta(days=1))
             total_value = connection.execute(text("""
                 SELECT COALESCE(SUM(
                     CASE
