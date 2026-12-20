@@ -47,7 +47,7 @@ MANAGER = {
     "customers.view", "customers.create", "customers.edit",
     "vehicles.view", "vehicles.create", "vehicles.edit",
     "services.view", "services.select", "finance.view_all",
-    "commissions.view_team", "commissions.settle", "users.view_team",
+    "commissions.view_team", "users.view_team",
     "reports.view_all", "branches.view_all", "branches.view", "profile.view",
 }
 SELLER = {
@@ -110,6 +110,12 @@ def apply_role_permissions():
                     permission = Permission.query.filter_by(code=code).first()
                     if permission and not RolePermission.query.filter_by(role_id=admin_role.id, permission_id=permission.id).first():
                         db.session.add(RolePermission(role_id=admin_role.id, permission_id=permission.id))
+            manager_role = Role.query.filter_by(slug="gerencia").first()
+            settle_permission = Permission.query.filter_by(code="commissions.settle").first()
+            if manager_role and settle_permission:
+                RolePermission.query.filter_by(
+                    role_id=manager_role.id, permission_id=settle_permission.id
+                ).delete(synchronize_session=False)
             db.session.commit()
             return False
     if "user" not in inspector.get_table_names():
