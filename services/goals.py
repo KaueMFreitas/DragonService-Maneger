@@ -4,7 +4,7 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 from sqlalchemy import func
 
-from models import db, MonthlyGoalRecord, MonthlyGoalOverride, Sale
+from models import db, MonthlyGoalRecord, MonthlyGoalOverride, Sale, SaleItem
 from services.settings import get_cycle_period, get_setting
 from utils import money
 
@@ -83,7 +83,9 @@ def sync_monthly_goals(users, today=None):
             record.goal_1, record.goal_2, record.goal_3 = targets
             record.goal_source = source
 
-            paid_total = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(
+            paid_total = db.session.query(func.coalesce(func.sum(SaleItem.line_total), 0)).join(
+                Sale, Sale.id == SaleItem.sale_id
+            ).filter(
                 Sale.seller_id == user.id,
                 Sale.status == "sold",
                 Sale.payment_confirmed.is_(True),
