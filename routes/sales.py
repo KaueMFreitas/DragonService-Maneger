@@ -11,10 +11,10 @@ from flask import (
 from flask_login import login_required, current_user
 from sqlalchemy import and_, or_, func
 
-from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, SaleDiscount, Customer, Vehicle, Service, User, OperationalNotification, Branch, BranchServicePrice, SaleBranchAssignment
+from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, SaleDiscount, Customer, Vehicle, Service, User, UserBranchAccess, OperationalNotification, Branch, BranchServicePrice, SaleBranchAssignment
 from services.financials import sale_amounts, refresh_sale_financial_state, start_new_payment_cycle
 from utils import money, admin_required
-from services.authorization import has_permission, is_platform_admin, permission_required, can_access_sale as user_can_access_sale, sale_scope_query, branch_scope_query, can_access_branch
+from services.authorization import has_permission, is_platform_admin, permission_required, can_access_sale as user_can_access_sale, sale_scope_query, branch_scope_query, branch_ids_for_user, can_access_branch
 from services.settings import get_setting
 from services.pdf_generator import create_sale_pdf
 
@@ -533,6 +533,16 @@ def list_sales():
     seller_filter = request.args.get("seller", "")
     branch_filter = request.args.get("branch", "").strip()
     category_filter = request.args.get("category", "").upper()
+    start_date_filter = request.args.get("start_date", "").strip()
+    end_date_filter = request.args.get("end_date", "").strip()
+    try:
+        start_date = parse_date(start_date_filter) if start_date_filter else None
+        end_date = parse_date(end_date_filter) if end_date_filter else None
+    except ValueError:
+        abort(400)
+    if start_date and end_date and start_date > end_date:
+        abort(400)
+
     branches = [
         branch for branch in Branch.query.filter_by(is_active=True).order_by(Branch.name).all()
         if can_access_branch(branch.id)
@@ -554,6 +564,10 @@ def list_sales():
         query = query.filter(Sale.customer_type == category_filter)
     else:
         category_filter = ""
+    if start_date:
+        query = query.filter(Sale.purchase_date >= start_date)
+    if end_date:
+        query = query.filter(Sale.purchase_date <= end_date)
 
     finalized = Sale.delivered.is_(True) & Sale.payment_confirmed.is_(True)
     if status_filter == "active":
@@ -643,13 +657,29 @@ def list_sales():
             page=pagination.pages, per_page=20, error_out=False
         )
     sales = pagination.items
-    sellers = User.query.filter(User.active.is_(True)).order_by(User.full_name, User.username).all()
+    sellers_query = User.query.filter(User.active.is_(True)).order_by(User.full_name, User.username)
+    accessible_branch_ids = branch_ids_for_user()
+    if accessible_branch_ids is not None:
+        if accessible_branch_ids:
+            sellers_query = sellers_query.filter(
+                User.primary_branch_id.in_(accessible_branch_ids)
+                | User.branch_accesses.any(
+                    UserBranchAccess.branch_id.in_(accessible_branch_ids)
+                )
+            )
+        else:
+            sellers_query = sellers_query.filter(User.id == -1)
+    sellers = sellers_query.all()
     count_query = sale_scope_query(Sale.query)
     if selected_branch_id is not None:
         count_query = count_query.filter(
             (Sale.responsible_branch_id == selected_branch_id)
             | ((Sale.responsible_branch_id.is_(None)) & (Sale.origin_branch_id == selected_branch_id))
         )
+    if start_date:
+        count_query = count_query.filter(Sale.purchase_date >= start_date)
+    if end_date:
+        count_query = count_query.filter(Sale.purchase_date <= end_date)
     if seller_filter.isdigit() and has_permission("sales.view_all"):
         count_query = count_query.filter(Sale.responsible_id == int(seller_filter))
     counts = {
@@ -688,6 +718,7 @@ def list_sales():
         search_id=search_id, search_customer=search_customer,
         search_phone=search_phone, search_document=search_document,
         search_vehicle=search_vehicle,
+        start_date_filter=start_date_filter, end_date_filter=end_date_filter,
         status_filter=status_filter, seller_filter=seller_filter,
         branch_filter=branch_filter, branches=branches,
         sellers=sellers, counts=counts, pending_reopen_count=pending_reopen_count,
