@@ -48,7 +48,7 @@ MANAGER = {
     "vehicles.view", "vehicles.create", "vehicles.edit",
     "services.view", "services.select", "finance.view_all",
     "commissions.view_team", "users.view_team",
-    "reports.view_all", "branches.view_all", "branches.view", "profile.view",
+    "reports.view_all", "branches.view", "profile.view",
 }
 SELLER = {
     "dashboard.view_own", "sales.view_own", "sales.create", "sales.manage_own",
@@ -115,6 +115,13 @@ def apply_role_permissions():
             if manager_role and settle_permission:
                 RolePermission.query.filter_by(
                     role_id=manager_role.id, permission_id=settle_permission.id
+                ).delete(synchronize_session=False)
+            # Corrige bancos que já receberam a migração original: a Gerência
+            # não ganha acesso global por uma permissão padrão antiga.
+            branches_view_all = Permission.query.filter_by(code="branches.view_all").first()
+            if manager_role and branches_view_all:
+                RolePermission.query.filter_by(
+                    role_id=manager_role.id, permission_id=branches_view_all.id
                 ).delete(synchronize_session=False)
             db.session.commit()
             return False
