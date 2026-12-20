@@ -8,7 +8,10 @@ DEFAULTS = {
     "commission_eto": "0.00",
     "commission_etn": "5.00",
     "commission_etr": "10.00",
-}
+    "monthly_goal_1": "60000.00",
+    "monthly_goal_2": "65000.00",
+    "monthly_goal_3": "70000.00",
+
 
 
 def get_setting(key):
