@@ -18,7 +18,7 @@ from services.authorization import (
 )
 from services.settings import get_cycle_period
 from services.goals import sync_monthly_goals
-from services.excel_exporter import export_goals_xlsx
+from services.excel_exporter import export_goals_xlsx, export_financial_xlsx
 from services.authorization import is_platform_admin, role_slug
 
 bp = Blueprint("finance", __name__, url_prefix="/financeiro")
