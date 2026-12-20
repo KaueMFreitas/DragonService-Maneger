@@ -27,6 +27,7 @@ class DataIntegrityTests(unittest.TestCase):
                 sale_id INTEGER REFERENCES sale(id), branch_id INTEGER REFERENCES branch(id)
             );
             CREATE TABLE sale_reopen_request (id INTEGER PRIMARY KEY, sale_id INTEGER);
+            CREATE TABLE sale_responsibility_request (id INTEGER PRIMARY KEY, sale_id INTEGER);
             CREATE TABLE sale_commission_history (id INTEGER PRIMARY KEY, sale_id INTEGER);
             CREATE TABLE sale_branch_assignment (id INTEGER PRIMARY KEY, sale_id INTEGER);
             CREATE TABLE sale_discount (id INTEGER PRIMARY KEY, sale_id INTEGER);
@@ -80,6 +81,18 @@ class DataIntegrityTests(unittest.TestCase):
         )
         with self.assertRaises(sqlite3.IntegrityError):
             self.connection.execute("DELETE FROM sale WHERE id=1")
+
+    def test_operational_and_financial_audit_history_cannot_be_deleted(self):
+        self.connection.execute("INSERT INTO sale(id) VALUES (1)")
+        for table in (
+            "sale_reopen_request", "sale_commission_history",
+            "sale_branch_assignment", "sale_responsibility_request", "sale_discount",
+        ):
+            self.connection.execute(
+                f"INSERT INTO {table}(id, sale_id) VALUES (1, 1)"
+            )
+            with self.assertRaises(sqlite3.IntegrityError):
+                self.connection.execute(f"DELETE FROM {table} WHERE id=1")
 
     def test_branch_attribution_is_immutable(self):
         self.connection.execute("INSERT INTO sale(id) VALUES (1)")
