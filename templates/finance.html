@@ -120,7 +120,32 @@
   {% endif %}
 </section>
 
-{% if current_user.is_admin %}
+{% if goal_progress_rows %}
+<section class="panel section-gap finance-section finance-goals-section">
+  <div class="section-heading"><div><p class="eyebrow">DESEMPENHO MENSAL</p><h2>Metas de serviços pagos</h2><p class="muted">Somente pedidos integralmente pagos entram na apuração. As metas são por colaborador e reúnem todas as filiais; o filtro de filial não altera estes valores.</p></div></div>
+  <div class="table-wrap"><table class="data-table">
+    <thead><tr><th>Colaborador</th><th>Serviços pagos</th><th>1ª meta</th><th>2ª meta</th><th>3ª meta</th><th>Progresso</th></tr></thead>
+    <tbody>
+    {% for item in goal_progress_rows %}
+      <tr><td><strong>{{ item.user.display_name }}</strong><small>{{ 'Metas individuais' if item.record.goal_source == 'individual' else 'Metas universais' }}</small></td>
+        <td><strong>{{ item.total|brl }}</strong></td><td>{{ item.record.goal_1|brl }}</td><td>{{ item.record.goal_2|brl }}</td><td>{{ item.record.goal_3|brl }}</td>
+        <td>{% if item.achieved_level %}<span class="status status-active">{{ item.achievement_label }}</span>{% else %}<span class="status status-pending">{{ item.achievement_label }}</span><small>Faltam {{ item.remaining|brl }} para a próxima meta</small>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="6" class="empty-cell">Nenhum colaborador disponível para apuração.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% if goal_history_records %}
+  <div class="section-heading section-gap"><div><p class="eyebrow">HISTÓRICO</p><h3>Ciclos mensais encerrados</h3><p class="muted">As metas e o total pago ficam preservados para cada ciclo.</p></div></div>
+  <div class="table-wrap"><table class="data-table">
+    <thead><tr><th>Colaborador</th><th>Período</th><th>Serviços pagos</th><th>Metas registradas</th><th>Resultado</th></tr></thead>
+    <tbody>{% for record in goal_history_records %}
+      <tr><td>{{ record.user.display_name }}</td><td>{{ record.cycle_start|date_br }} a {{ record.cycle_end|date_br }}</td><td>{{ record.services_paid_total|brl }}</td><td>{{ record.goal_1|brl }} · {{ record.goal_2|brl }} · {{ record.goal_3|brl }}</td><td>{{ 'Terceira' if record.achieved_level == 3 else 'Segunda' if record.achieved_level == 2 else 'Primeira' if record.achieved_level == 1 else 'Nenhuma' }} meta atingida</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if can_settle_commissions %}
 {% if etr_notifications %}
 <section class="panel section-gap finance-section finance-etr-section">
   <div class="section-heading"><div><p class="eyebrow">ATENÇÃO</p><h2>ETR aguardando comissão</h2><p class="muted">A notificação permanece aqui até a quitação ser registrada. Apenas visualizar não encerra o lembrete.</p></div></div>
