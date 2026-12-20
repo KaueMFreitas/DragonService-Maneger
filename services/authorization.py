@@ -19,6 +19,8 @@ def has_permission(code, user=None):
     user = user or current_user
     if not getattr(user, "is_authenticated", False) or not getattr(user, "active", False):
         return False
+    if code == "commissions.settle":
+        return is_platform_admin(user)
     if is_platform_admin(user):
         return True
     permission = Permission.query.filter_by(code=code).first()
