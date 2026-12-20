@@ -6,9 +6,9 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import current_user, login_required
 from sqlalchemy.exc import IntegrityError
 
-from models import db, User, Service, ServicePriceHistory, Sale, Branch, UserBranchAccess, UserBranchAccessHistory, BranchServicePrice, Role, Permission, RolePermission, UserPermissionOverride, PermissionAuditLog
+from models import db, User, Service, ServicePriceHistory, Sale, Branch, UserBranchAccess, UserBranchAccessHistory, BranchServicePrice, Role, Permission, RolePermission, UserPermissionOverride, PermissionAuditLog, MonthlyGoalOverride
 from utils import admin_required, money
-from services.authorization import permission_required, has_permission, can_access_branch, branch_ids_for_user
+from services.authorization import permission_required, has_permission, can_access_branch, branch_ids_for_user, role_slug
 from services.catalog import (
     create_service_prices_for_all_branches, ensure_branch_service_prices,
     reset_branch_service_price, set_branch_service_price, update_service_default_price,
@@ -105,24 +105,6 @@ def users():
             cpf = clean_cpf(request.form.get("cpf"))
             role = request.form.get("role", "vendedor")
             role_record = Role.query.filter_by(slug=role, is_active=True).first()
-            goal_inputs = [
-                request.form.get("monthly_goal_1", "").strip(),
-                request.form.get("monthly_goal_2", "").strip(),
-                request.form.get("monthly_goal_3", "").strip(),
-            ]
-            individual_goals = None
-            goal_error = None
-            if any(goal_inputs):
-                try:
-                    if not all(goal_inputs):
-                        raise ValueError
-                    individual_goals = [Decimal(value.replace(",", ".")) for value in goal_inputs]
-                    if any(not value.is_finite() or value <= 0 for value in individual_goals) or not (
-                        individual_goals[0] < individual_goals[1] < individual_goals[2]
-                    ):
-                        raise ValueError
-                except (InvalidOperation, ValueError):
-                    goal_error = "Preencha as três metas individuais em ordem crescente, ou deixe todas vazias para usar as metas universais."
 
             if not full_name:
                 flash("Informe o nome completo do funcionário.", "danger")
@@ -134,8 +116,6 @@ def users():
                 flash("Esse nome de usuário já existe.", "danger")
             elif cpf and User.query.filter_by(cpf=cpf).first():
                 flash("Esse CPF já está vinculado a outro usuário.", "danger")
-            elif goal_error:
-                flash(goal_error, "danger")
             else:
                 santos = Branch.query.filter_by(code="SANTOS", is_active=True).first() or Branch.query.filter_by(is_active=True).order_by(Branch.id).first() or Branch.query.filter_by(is_active=True).order_by(Branch.id).first()
                 if role not in ("admin", "gerencia") and not santos:
@@ -145,9 +125,6 @@ def users():
                     username=username, full_name=full_name, phone=phone,
                     email=email, cpf=cpf, role=role, role_id=role_record.id, must_change_password=True,
                     primary_branch_id=santos.id if role not in ("admin", "gerencia") else None,
-                    monthly_goal_1=individual_goals[0] if individual_goals else None,
-                    monthly_goal_2=individual_goals[1] if individual_goals else None,
-                    monthly_goal_3=individual_goals[2] if individual_goals else None
                 )
                 # Senha inicial definida no requisito atual; troca obrigatória no primeiro acesso.
                 user.set_password("123456")
@@ -253,24 +230,6 @@ def edit_user(user_id):
 
         duplicate_username = User.query.filter(User.username == username, User.id != target.id).first()
         duplicate_cpf = User.query.filter(User.cpf == cpf, User.id != target.id).first() if cpf else None
-        goal_inputs = [
-            request.form.get("monthly_goal_1", "").strip(),
-            request.form.get("monthly_goal_2", "").strip(),
-            request.form.get("monthly_goal_3", "").strip(),
-        ]
-        individual_goals = None
-        goal_error = None
-        if any(goal_inputs):
-            try:
-                if not all(goal_inputs):
-                    raise ValueError
-                individual_goals = [Decimal(value.replace(",", ".")) for value in goal_inputs]
-                if any(not value.is_finite() or value <= 0 for value in individual_goals) or not (
-                    individual_goals[0] < individual_goals[1] < individual_goals[2]
-                ):
-                    raise ValueError
-            except (InvalidOperation, ValueError):
-                goal_error = "Preencha as três metas individuais em ordem crescente, ou deixe todas vazias para usar as metas universais."
         if not full_name or not username:
             flash("Nome completo e usuário de acesso são obrigatórios.", "danger")
         elif not role_record:
@@ -279,8 +238,6 @@ def edit_user(user_id):
             flash("Esse nome de usuário já está sendo utilizado.", "danger")
         elif duplicate_cpf:
             flash("Esse CPF já está vinculado a outro usuário.", "danger")
-        elif goal_error:
-            flash(goal_error, "danger")
         elif target.id == current_user.id and role != target.role:
             flash("Por segurança, não é permitido alterar o próprio cargo.", "danger")
         else:
@@ -289,9 +246,6 @@ def edit_user(user_id):
             target.phone = phone
             target.email = email
             target.cpf = cpf
-            target.monthly_goal_1 = individual_goals[0] if individual_goals else None
-            target.monthly_goal_2 = individual_goals[1] if individual_goals else None
-            target.monthly_goal_3 = individual_goals[2] if individual_goals else None
             previous_role = target.role
             target.role = role
             target.role_id = role_record.id
@@ -838,4 +792,89 @@ def team():
     return render_template(
         "team.html", team_members=team_members,
         branch_options=branch_options, selected_branch_id=selected_branch_id,
+    )
+
+
+
+@bp.route("/metas", methods=["GET", "POST"])
+@login_required
+def goals_management():
+    """Gestão centralizada das metas mensais dos vendedores."""
+    if role_slug(current_user) not in ("admin", "gerencia"):
+        abort(403)
+
+    if request.method == "POST":
+        action = request.form.get("action")
+        seller_id = request.form.get("seller_id", type=int)
+        seller = User.query.filter_by(id=seller_id, role="vendedor").first()
+        if not seller:
+            flash("Vendedor não encontrado ou cargo inválido.", "danger")
+            return redirect(url_for("admin.goals_management"))
+
+        override = MonthlyGoalOverride.query.filter_by(user_id=seller.id).first()
+        if action == "save":
+            try:
+                values = [
+                    Decimal(request.form.get(f"goal_{index}", "").strip().replace(",", "."))
+                    for index in (1, 2, 3)
+                ]
+                if any(not value.is_finite() or value <= 0 for value in values):
+                    raise ValueError
+                if not (values[0] < values[1] < values[2]):
+                    raise ValueError
+                if override is None:
+                    override = MonthlyGoalOverride(user_id=seller.id)
+                    db.session.add(override)
+                override.goal_1, override.goal_2, override.goal_3 = [
+                    value.quantize(Decimal("0.01")) for value in values
+                ]
+                override.configured_by_id = current_user.id
+                db.session.commit()
+                flash(
+                    f"Metas personalizadas de {seller.display_name} salvas. "
+                    "Elas serão aplicadas a partir do próximo ciclo mensal.",
+                    "success",
+                )
+            except (InvalidOperation, ValueError):
+                db.session.rollback()
+                flash("Informe três valores positivos, em ordem crescente.", "danger")
+        elif action == "reset":
+            if override:
+                db.session.delete(override)
+                db.session.commit()
+            flash(
+                f"{seller.display_name} voltará a utilizar a meta universal "
+                "a partir do próximo ciclo mensal.",
+                "success",
+            )
+        else:
+            flash("Ação inválida.", "warning")
+        return redirect(url_for("admin.goals_management"))
+
+    sellers = User.query.filter(
+        User.role == "vendedor", User.active.is_(True)
+    ).order_by(User.full_name, User.username).all()
+    from services.goals import sync_monthly_goals
+    progress_rows, cycle_start, cycle_end = sync_monthly_goals(sellers)
+    progress_by_user = {row["user"].id: row for row in progress_rows}
+    seller_rows = []
+    for seller in sellers:
+        override = MonthlyGoalOverride.query.filter_by(user_id=seller.id).first()
+        seller_rows.append({
+            "user": seller,
+            "override": override,
+            "progress": progress_by_user.get(seller.id),
+        })
+
+    universal_goals = (
+        get_setting("monthly_goal_1") or "60000.00",
+        get_setting("monthly_goal_2") or "65000.00",
+        get_setting("monthly_goal_3") or "70000.00",
+    )
+    return render_template(
+        "goals_management.html",
+        seller_rows=seller_rows,
+        universal_goals=universal_goals,
+        cycle_start=cycle_start,
+        cycle_end=cycle_end,
     )
