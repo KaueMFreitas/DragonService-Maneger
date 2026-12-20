@@ -26,6 +26,7 @@ MODULE_LABELS = {
     "services": "Serviços",
     "finance": "Financeiro",
     "commissions": "Comissões",
+    "goals": "Metas",
     "users": "Funcionários",
     "reports": "Relatórios",
     "branches": "Filiais",
@@ -35,6 +36,10 @@ MODULE_LABELS = {
 PERMISSION_DESCRIPTIONS = {
     "dashboard.view_all": "Visualiza os indicadores gerais da operação dentro das filiais autorizadas.",
     "dashboard.view_own": "Visualiza somente os próprios resultados e indicadores.",
+    "dashboard.goals.view": "Exibe ou oculta a seção de metas na dashboard deste funcionário.",
+    "goals.view": "Permite acessar a aba de metas; vendedores visualizam somente a própria meta.",
+    "goals.edit": "Permite personalizar metas de vendedores autorizados.",
+    "goals.export": "Permite exportar o relatório de metas em Excel.",
     "sales.view_all": "Consulta os pedidos da equipe dentro do escopo de filiais permitido.",
     "sales.view_own": "Consulta pedidos criados pelo funcionário ou atribuídos a ele.",
     "sales.create": "Registra novos pedidos no sistema.",
@@ -797,21 +802,30 @@ def team():
 
 
 @bp.route("/metas", methods=["GET", "POST"])
-@login_required
+@permission_required("goals.view")
 def goals_management():
-    """Gestão centralizada das metas mensais dos vendedores."""
-    if role_slug(current_user) not in ("admin", "gerencia"):
-        abort(403)
+    """Aba de metas: visão individual para vendedores e gestão da equipe para os demais."""
+    from services.goals import sync_monthly_goals
+
+    current_role = role_slug(current_user)
+    is_seller = current_role == "vendedor"
+    can_edit = has_permission("goals.edit")
 
     if request.method == "POST":
-        action = request.form.get("action")
+        if not can_edit:
+            abort(403)
         seller_id = request.form.get("seller_id", type=int)
-        seller = User.query.filter_by(id=seller_id, role="vendedor", active=True).first()
+        if is_seller and seller_id != current_user.id:
+            abort(403)
+        seller = User.query.filter_by(
+            id=seller_id, role="vendedor", active=True
+        ).first()
         if not seller:
             flash("Vendedor não encontrado ou cargo inválido.", "danger")
             return redirect(url_for("admin.goals_management"))
 
         override = MonthlyGoalOverride.query.filter_by(user_id=seller.id).first()
+        action = request.form.get("action")
         if action == "save":
             try:
                 values = [
@@ -851,10 +865,19 @@ def goals_management():
             flash("Ação inválida.", "warning")
         return redirect(url_for("admin.goals_management"))
 
+    if is_seller:
+        progress_rows, cycle_start, cycle_end = sync_monthly_goals([current_user])
+        return render_template(
+            "goals_personal.html",
+            progress=progress_rows[0] if progress_rows else None,
+            can_edit=can_edit,
+            cycle_start=cycle_start,
+            cycle_end=cycle_end,
+        )
+
     sellers = User.query.filter(
         User.role == "vendedor", User.active.is_(True)
     ).order_by(User.full_name, User.username).all()
-    from services.goals import sync_monthly_goals
     progress_rows, cycle_start, cycle_end = sync_monthly_goals(sellers)
     progress_by_user = {row["user"].id: row for row in progress_rows}
     seller_rows = []
@@ -877,4 +900,5 @@ def goals_management():
         universal_goals=universal_goals,
         cycle_start=cycle_start,
         cycle_end=cycle_end,
+        can_edit=can_edit,
     )
