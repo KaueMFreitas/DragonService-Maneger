@@ -12,6 +12,7 @@ from .customer import Customer, Vehicle
 from .service import Service, ServicePriceHistory, AppSetting
 from .sale import Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, SaleDiscount
 from .commission import CommissionPayment, CommissionPaymentItem
+from .goals import MonthlyGoalRecord
 from .operational import OperationalJob, OperationalTask, OperationalEvent, OperationalNotification
 
 __all__ = [
