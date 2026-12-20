@@ -644,7 +644,14 @@ def list_sales():
         ))
 
     if seller_filter.isdigit() and has_permission("sales.view_all"):
-        query = query.filter(Sale.responsible_id == int(seller_filter))
+        selected_seller_id = int(seller_filter)
+        query = query.filter(
+            (Sale.responsible_id == selected_seller_id)
+            | (
+                Sale.responsible_id.is_(None)
+                & (Sale.seller_id == selected_seller_id)
+            )
+        )
 
     page = max(request.args.get("page", 1, type=int) or 1, 1)
     if request.args.get("reset_page") == "1":
@@ -681,7 +688,14 @@ def list_sales():
     if end_date:
         count_query = count_query.filter(Sale.purchase_date <= end_date)
     if seller_filter.isdigit() and has_permission("sales.view_all"):
-        count_query = count_query.filter(Sale.responsible_id == int(seller_filter))
+        selected_seller_id = int(seller_filter)
+        count_query = count_query.filter(
+            (Sale.responsible_id == selected_seller_id)
+            | (
+                Sale.responsible_id.is_(None)
+                & (Sale.seller_id == selected_seller_id)
+            )
+        )
     counts = {
         "created": count_query.filter(Sale.status == "open").count(),
         "open": count_query.filter(
