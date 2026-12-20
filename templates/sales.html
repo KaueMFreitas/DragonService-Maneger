@@ -28,14 +28,14 @@
   {% endif %}
   <form method="GET" class="order-filter-form customer-search-form order-search-form">
     <input type="hidden" name="reset_page" value="1">
-    <div class="field"><label for="order-search-id">ID do pedido</label><input id="order-search-id" type="number" min="1" name="id" value="{{ search_id }}" placeholder="Ex.: 125"></div>
-    <div class="field"><label for="order-search-customer">Cliente</label><input id="order-search-customer" type="search" name="customer" value="{{ search_customer }}" placeholder="Nome do cliente"></div>
-    <div class="field"><label for="order-search-phone">Telefone</label><input id="order-search-phone" type="search" name="phone" value="{{ search_phone }}" placeholder="Telefone"></div>
-    <div class="field"><label for="order-search-document">Documentos</label><input id="order-search-document" type="search" name="document" value="{{ search_document }}" placeholder="CPF ou CNPJ"></div>
-    <div class="field"><label for="order-search-vehicle">Veículo / placa</label><input id="order-search-vehicle" type="search" name="vehicle" value="{{ search_vehicle }}" placeholder="Modelo, placa ou chassi"></div>
-    <div class="field"><label for="order-start-date">Data inicial</label><input id="order-start-date" type="date" name="start_date" value="{{ start_date_filter }}"></div>
-    <div class="field"><label for="order-end-date">Data final</label><input id="order-end-date" type="date" name="end_date" value="{{ end_date_filter }}"></div>
-    <div class="field"><label>Situação</label><select name="status">
+    <div class="field order-filter-customer"><label for="order-search-customer">Cliente</label><input id="order-search-customer" type="search" name="customer" value="{{ search_customer }}" placeholder="Nome do cliente"></div>
+    <div class="field order-filter-phone"><label for="order-search-phone">Telefone</label><input id="order-search-phone" type="search" name="phone" value="{{ search_phone }}" placeholder="Telefone"></div>
+    <div class="field order-filter-document"><label for="order-search-document">CPF / CNPJ</label><input id="order-search-document" type="search" name="document" value="{{ search_document }}" placeholder="CPF ou CNPJ"></div>
+    <div class="field order-filter-id"><label for="order-search-id">ID do pedido</label><input id="order-search-id" type="number" min="1" name="id" value="{{ search_id }}" placeholder="Ex.: 125"></div>
+    <div class="field order-filter-vehicle"><label for="order-search-vehicle">Veículo / placa</label><input id="order-search-vehicle" type="search" name="vehicle" value="{{ search_vehicle }}" placeholder="Modelo, placa ou chassi"></div>
+    <div class="field order-filter-start"><label for="order-start-date">Data inicial</label><input id="order-start-date" type="date" name="start_date" value="{{ start_date_filter }}"></div>
+    <div class="field order-filter-end"><label for="order-end-date">Data final</label><input id="order-end-date" type="date" name="end_date" value="{{ end_date_filter }}"></div>
+    <div class="field order-filter-status"><label for="order-status-filter">Situação</label><select id="order-status-filter" name="status">
       <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Todos os ativos</option>
       <option value="created" {% if status_filter == 'created' %}selected{% endif %}>Pedido criado</option>
       <option value="open" {% if status_filter in ('open', 'sold') %}selected{% endif %}>Aberto</option>
@@ -45,10 +45,10 @@
       <option value="cancelled" {% if status_filter == 'cancelled' %}selected{% endif %}>Cancelados</option>
       <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Todos</option>
     </select></div>
-    <div class="field"><label for="category-filter">Categoria</label><select id="category-filter" name="category"><option value="">Todas as categorias</option>{% for code, label in customer_categories %}<option value="{{ code }}" {% if category_filter == code %}selected{% endif %}>{{ code }} — {{ label }}</option>{% endfor %}</select></div>
-    <div class="field"><label for="branch-filter">Filial</label><select id="branch-filter" name="branch"><option value="">Todas as filiais permitidas</option>{% for branch in branches %}<option value="{{ branch.id }}" {% if branch_filter == branch.id|string %}selected{% endif %}>{{ branch.name }}</option>{% endfor %}</select></div>
-    <div class="field seller-filter-field"><label for="seller-filter">Responsável pelo pedido</label><select id="seller-filter" name="seller"><option value="">Todos os vendedores</option>{% for seller in sellers %}<option value="{{ seller.id }}" {% if seller_filter == seller.id|string %}selected{% endif %}>{{ seller.display_name }}</option>{% endfor %}</select></div>
-    <div class="filter-actions">
+    <div class="field order-filter-category"><label for="category-filter">Categoria</label><select id="category-filter" name="category"><option value="">Todas as categorias</option>{% for code, label in customer_categories %}<option value="{{ code }}" {% if category_filter == code %}selected{% endif %}>{{ code }} — {{ label }}</option>{% endfor %}</select></div>
+    <div class="field order-filter-branch"><label for="branch-filter">Filial</label><select id="branch-filter" name="branch"><option value="">Todas as filiais permitidas</option>{% for branch in branches %}<option value="{{ branch.id }}" {% if branch_filter == branch.id|string %}selected{% endif %}>{{ branch.name }}</option>{% endfor %}</select></div>
+    <div class="field seller-filter-field order-filter-seller"><label for="seller-filter">Responsável pelo pedido</label><select id="seller-filter" name="seller"><option value="">Todos os vendedores</option>{% for seller in sellers %}<option value="{{ seller.id }}" {% if seller_filter == seller.id|string %}selected{% endif %}>{{ seller.display_name }}</option>{% endfor %}</select></div>
+    <div class="filter-actions order-filter-actions">
       <button class="button button-secondary filter-submit" type="submit">Procurar</button>
       <a class="button button-quiet filter-submit" href="{{ url_for('sales.list_sales') }}">Limpar</a>
     </div>
