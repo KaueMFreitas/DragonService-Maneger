@@ -345,7 +345,8 @@ def index():
 
     commission_employees = []
     if has_permission("commissions.view_team"):
-        pending_query = apply_sale_branch(Sale.query.filter(
+        # A quitação é global por colaborador; o filtro de filial não limita o pagamento.
+        pending_query = branch_origin_scope_query(Sale.query.filter(
             Sale.status.in_(("sold", "cancelled")),
             Sale.commission_paid.is_(False),
             Sale.commission_amount > 0,
@@ -355,11 +356,19 @@ def index():
         pending_by_employee = {}
         for order in pending_query.order_by(Sale.seller_id, Sale.id).all():
             bucket = pending_by_employee.setdefault(order.seller_id, {
-                "seller": order.seller, "amount": Decimal("0.00"), "count": 0, "orders": [],
+                "seller": order.seller, "amount": Decimal("0.00"), "count": 0,
+                "orders": [], "branch_totals": {},
             })
-            bucket["amount"] += money(order.commission_amount)
+            amount = money(order.commission_amount)
+            bucket["amount"] += amount
             bucket["count"] += 1
             bucket["orders"].append(order)
+            branch_name = order.origin_branch.name if order.origin_branch else "Filial não identificada"
+            bucket["branch_totals"][branch_name] = bucket["branch_totals"].get(
+                branch_name, Decimal("0.00")
+            ) + amount
+        for bucket in pending_by_employee.values():
+            bucket["branch_totals"] = sorted(bucket["branch_totals"].items(), key=lambda item: item[0].lower())
         commission_employees = sorted(
             pending_by_employee.values(),
             key=lambda item: (item["seller"].full_name or item["seller"].username or "").lower()
