@@ -201,6 +201,7 @@
                   <strong>Pedido #{{ order.id }} · {{ order.customer.full_name }}</strong>
                   <small>{{ order.vehicle.model }} · Placa: {{ order.vehicle.plate or 'Não informada' }}</small>
                   <small>Comissão pendente: {{ order.commission_amount|brl }}</small>
+                  <small>Filial de origem: {{ order.origin_branch.name if order.origin_branch else 'Não identificada' }}</small>
                 </div>
                 <a class="button button-primary button-small" href="{{ url_for('sales.detail', sale_id=order.id) }}">Ver pedido</a>
               </div>
