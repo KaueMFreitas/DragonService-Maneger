@@ -576,9 +576,7 @@ def mark_commissions_paid():
         flash("Selecione um funcionário para quitar as comissões.", "warning")
         return redirect(url_for("finance.index", **redirect_filters))
 
-    selected_branch_id = request.form.get("branch_id", type=int)
-    accessible_branch_ids = branch_ids_for_user()
-    if selected_branch_id and accessible_branch_ids is not None and selected_branch_id not in accessible_branch_ids:
+    if not is_platform_admin(current_user):
         abort(403)
     orders_query = branch_origin_scope_query(Sale.query.filter(
         Sale.seller_id == employee_id,
