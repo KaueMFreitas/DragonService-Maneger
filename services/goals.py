@@ -83,8 +83,14 @@ def sync_monthly_goals(users, today=None):
             record.goal_1, record.goal_2, record.goal_3 = targets
             record.goal_source = source
 
-            paid_total = db.session.query(func.coalesce(func.sum(SaleItem.line_total), 0)).join(
-                Sale, Sale.id == SaleItem.sale_id
+            service_totals = db.session.query(
+                SaleItem.sale_id.label("sale_id"),
+                func.sum(SaleItem.line_total).label("service_total"),
+            ).group_by(SaleItem.sale_id).subquery()
+            paid_total = db.session.query(func.coalesce(func.sum(
+                service_totals.c.service_total - func.coalesce(Sale.global_discount, 0)
+            ), 0)).join(
+                Sale, Sale.id == service_totals.c.sale_id
             ).filter(
                 Sale.seller_id == user.id,
                 Sale.status == "sold",
