@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Gestão de metas | DragonServiceManeger{% endblock %}
+{% block content %}
+<header class="page-header">
+  <p class="eyebrow">GESTÃO COMERCIAL</p>
+  <h1>Metas dos vendedores</h1>
+  <p class="muted">Personalize os três níveis de cada vendedor ou restaure a meta universal. Administradores e gerentes não participam da apuração.</p>
+</header>
+
+<section class="panel goal-universal-panel">
+  <div class="section-heading">
+    <div><p class="eyebrow">PADRÃO DA EQUIPE</p><h2>Meta universal</h2>
+      <p class="muted">Vendedores sem personalização utilizam estes valores, definidos nas Configurações.</p>
+    </div>
+    <a class="button button-secondary button-small" href="{{ url_for('admin.settings') }}">Editar meta universal</a>
+  </div>
+  <div class="goal-universal-values">
+    <div><small>1ª meta</small><strong>{{ universal_goals[0]|brl }}</strong></div>
+    <div><small>2ª meta</small><strong>{{ universal_goals[1]|brl }}</strong></div>
+    <div><small>3ª meta</small><strong>{{ universal_goals[2]|brl }}</strong></div>
+  </div>
+</section>
+
+<section class="section-gap">
+  <div class="section-heading"><div><p class="eyebrow">ACOMPANHAMENTO</p><h2>Desempenho no ciclo atual</h2>
+    <p class="muted">{{ cycle_start|date_br }} a {{ cycle_end|date_br }} · O valor apurado considera serviços de pedidos totalmente pagos em todas as filiais.</p>
+  </div></div>
+  <div class="goal-management-list">
+    {% for item in seller_rows %}
+    {% set progress = item.progress %}
+    <article class="panel goal-management-card">
+      <div class="goal-management-heading">
+        <div><h3>{{ item.user.display_name }}</h3><span class="status {{ 'status-active' if item.override else 'status-pending' }}">{{ 'Personalizada' if item.override else 'Universal' }}</span></div>
+        {% if progress %}<div class="goal-progress-total"><strong>{{ progress.total|brl }}</strong><small>Vendido em serviços pagos</small></div>{% endif %}
+      </div>
+      {% if progress %}
+      {% set progress_pct = ((progress.total / progress.record.goal_3) * 100)|round(1) if progress.record.goal_3 else 0 %}
+      <div class="goal-progress-track" role="progressbar" aria-valuenow="{{ [progress_pct, 100]|min }}" aria-valuemin="0" aria-valuemax="100">
+        <div class="goal-progress-fill" style="width: {{ [progress_pct, 100]|min }}%"></div>
+        <span class="goal-progress-marker" style="left: {{ (progress.record.goal_1 / progress.record.goal_3 * 100)|round(2) }}%"></span>
+        <span class="goal-progress-marker" style="left: {{ (progress.record.goal_2 / progress.record.goal_3 * 100)|round(2) }}%"></span>
+        <span class="goal-progress-marker goal-progress-marker-final"></span>
+      </div>
+      <div class="goal-progress-footer">
+        <span>{{ progress.achievement_label }}</span>
+        {% if progress.achieved_level < 3 %}<small>Faltam {{ progress.remaining|brl }} para a próxima meta</small>{% else %}<small>Todos os níveis atingidos.</small>{% endif %}
+      </div>
+      {% endif %}
+
+      <form method="POST" class="goal-edit-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="save">
+        <input type="hidden" name="seller_id" value="{{ item.user.id }}">
+        <div class="goal-edit-title"><strong>Metas individuais</strong><small>Os três valores devem ser crescentes.</small></div>
+        <div class="goal-edit-fields">
+          <div class="field"><label>1ª meta (R$)</label><input type="number" name="goal_1" min="0.01" step="0.01" value="{{ item.override.goal_1 if item.override else '' }}" placeholder="{{ universal_goals[0] }}" required></div>
+          <div class="field"><label>2ª meta (R$)</label><input type="number" name="goal_2" min="0.01" step="0.01" value="{{ item.override.goal_2 if item.override else '' }}" placeholder="{{ universal_goals[1] }}" required></div>
+          <div class="field"><label>3ª meta (R$)</label><input type="number" name="goal_3" min="0.01" step="0.01" value="{{ item.override.goal_3 if item.override else '' }}" placeholder="{{ universal_goals[2] }}" required></div>
+          <button class="button button-primary" type="submit">Salvar metas</button>
+        </div>
+      </form>
+      {% if item.override %}
+      <form method="POST" class="goal-reset-form" onsubmit="return confirm('Restaurar a meta universal para {{ item.user.display_name }}?')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="reset">
+        <input type="hidden" name="seller_id" value="{{ item.user.id }}">
+        <button class="button button-quiet button-small" type="submit">Restaurar meta universal</button>
+      </form>
+      {% endif %}
+    </article>
+    {% else %}
+    <section class="panel"><p class="empty-note">Nenhum vendedor ativo cadastrado.</p></section>
+    {% endfor %}
+  </div>
+</section>
+<p class="field-help section-gap">Importante: cada ciclo mensal mantém uma fotografia das metas utilizadas. Alterações feitas durante o ciclo atual passam a valer no próximo ciclo; o histórico já encerrado permanece preservado.</p>
+<style>
+.goal-universal-values,.goal-edit-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.goal-universal-values>div{padding:13px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px}
+.goal-universal-values small,.goal-universal-values strong{display:block}
+.goal-universal-values small,.goal-progress-total small{color:var(--muted);font-size:10px}
+.goal-universal-values strong{margin-top:5px;font-size:18px}
+.goal-management-list,.goal-progress-list{display:grid;gap:12px}
+.goal-management-card{display:grid;gap:13px}
+.goal-management-heading,.goal-progress-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.goal-management-heading h3{margin:0 0 6px;font-size:16px}
+.goal-progress-total{text-align:right}
+.goal-progress-total strong{display:block;font-size:18px}
+.goal-progress-track{height:13px;position:relative;overflow:visible;background:var(--surface-3);border-radius:99px;margin:8px 2px 12px}
+.goal-progress-fill{height:100%;background:var(--green);border-radius:99px;max-width:100%}
+.goal-progress-marker{position:absolute;top:-3px;width:3px;height:19px;background:#fff;border-radius:2px;transform:translateX(-50%)}
+.goal-progress-marker-final{right:0;left:auto}
+.goal-progress-milestones{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.goal-progress-milestones span small,.goal-progress-milestones span strong{display:block}
+.goal-progress-milestones small{color:var(--muted);font-size:10px}
+.goal-progress-milestones strong{font-size:11px;margin-top:3px}
+.goal-progress-footer{display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:11px}
+.goal-edit-form{border-top:1px solid var(--border);padding-top:12px}
+.goal-edit-title{display:flex;justify-content:space-between;gap:10px;margin-bottom:10px;font-size:12px}
+.goal-edit-title small{color:var(--muted)}
+.goal-edit-fields{align-items:end}
+.goal-reset-form{display:flex;justify-content:flex-end}
+@media(max-width:640px){.goal-universal-values,.goal-edit-fields{grid-template-columns:1fr}.goal-management-heading{align-items:flex-start}.goal-progress-footer{flex-direction:column}.goal-progress-milestones{gap:5px}}
+</style>
+{% endblock %}
