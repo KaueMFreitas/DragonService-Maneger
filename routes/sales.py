@@ -361,7 +361,9 @@ def _read_order_lines(form, order=None):
 
         # Quantidades históricas são preservadas; novos serviços recebem quantidade 1.
         quantity = existing.quantity if preserve_snapshot else 1
-        unit_price = money(price_text if price_text.strip() else unit_price)
+        # Novos itens usam sempre o preço cadastrado para a filial.
+        # Itens já existentes preservam o snapshot histórico do pedido.
+        unit_price = money(unit_price)
         if unit_price < 0:
             raise ValueError(f"Valor inválido para {service_name}.")
         discount = money(discount_text)
