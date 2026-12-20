@@ -263,3 +263,111 @@ def export_goals_xlsx(progress_rows, cycle_start, cycle_end):
     output.seek(0)
     return output
 
+
+
+def export_financial_xlsx(sales, payments, refunds, filters=None):
+    """Gera resumo e abas detalhadas respeitando a atribuição financeira de cada evento."""
+    from collections import defaultdict
+    sales, payments, refunds = list(sales), list(payments), list(refunds)
+    filters = filters or {}
+    workbook = Workbook()
+    summary = workbook.active
+    summary.title = "Resumo"
+    summary.append(["RELATÓRIO FINANCEIRO", ""])
+    summary.append(["Filtro", "Aplicado"])
+    for label, key in (("Data inicial", "start_date"), ("Data final", "end_date"), ("Filial", "branch"), ("Vendedor", "seller")):
+        summary.append([label, filters.get(key, "Não informado")])
+    gross_sales = sum((Decimal(str(sale.total or 0)) for sale in sales), Decimal("0.00"))
+    gross_received = sum((Decimal(str(item.amount or 0)) for item in payments), Decimal("0.00"))
+    refunded = sum((Decimal(str(item.amount or 0)) for item in refunds), Decimal("0.00"))
+    summary.append(["", ""])
+    summary.append(["Indicador", "Valor"])
+    summary.append(["Faturamento bruto", float(gross_sales)])
+    summary.append(["Recebimentos brutos", float(gross_received)])
+    summary.append(["Estornos", float(refunded)])
+    summary.append(["Total recebido líquido", float(gross_received - refunded)])
+    summary.append(["Pedidos vendidos", len(sales)])
+    summary.append(["Lançamentos de recebimento", len(payments)])
+    summary.append(["Lançamentos de estorno", len(refunds)])
+    for row_number in (1, 2, 8):
+        for cell in summary[row_number]:
+            cell.font = Font(bold=True, color="FFFFFF")
+            cell.fill = PatternFill("solid", fgColor="25282D")
+    summary.column_dimensions["A"].width = 34
+    summary.column_dimensions["B"].width = 38
+    for row_number in range(9, 13):
+        summary.cell(row=row_number, column=2).number_format = '"R$" #,##0.00'
+
+    def style_sheet(sheet, headers):
+        sheet.append(headers)
+        for cell in sheet[1]:
+            cell.font = Font(bold=True, color="FFFFFF")
+            cell.fill = PatternFill("solid", fgColor="25282D")
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+        sheet.freeze_panes = "A2"
+
+    sales_sheet = workbook.create_sheet("Vendas")
+    sales_headers = ["Pedido", "Data da venda", "Filial de origem", "Vendedor original", "Cliente", "Categoria", "Faturamento bruto"]
+    style_sheet(sales_sheet, sales_headers)
+    for sale in sales:
+        sold_date = sale.sold_at.strftime("%d/%m/%Y %H:%M") if sale.sold_at else (sale.purchase_date.strftime("%d/%m/%Y") if sale.purchase_date else "")
+        sales_sheet.append([sale.id, sold_date, sale.origin_branch.name if sale.origin_branch else "Não identificada", sale.seller.display_name if sale.seller else "Não identificado", sale.customer.full_name if sale.customer else "Não identificado", CATEGORY_LABELS.get(sale.customer_type, sale.customer_type or ""), float(sale.total or 0)])
+
+    payment_sheet = workbook.create_sheet("Recebimentos")
+    payment_headers = ["Recebimento", "Pedido", "Data do recebimento", "Filial que recebeu", "Vendedor original", "Cliente", "Forma", "Ciclo", "Valor recebido"]
+    style_sheet(payment_sheet, payment_headers)
+    for item in payments:
+        sale = item.sale
+        payment_sheet.append([item.id, sale.id if sale else "", item.paid_at.strftime("%d/%m/%Y %H:%M") if item.paid_at else "", item.branch.name if item.branch else "Filial não identificada", sale.seller.display_name if sale and sale.seller else "Não identificado", sale.customer.full_name if sale and sale.customer else "Não identificado", PAYMENT_LABELS.get(item.method, item.method or "Não informado"), item.payment_cycle, float(item.amount or 0)])
+
+    refund_sheet = workbook.create_sheet("Estornos")
+    refund_headers = ["Estorno", "Pagamento original", "Pedido", "Data do estorno", "Filial atribuída", "Vendedor original", "Cliente", "Forma original", "Motivo", "Valor estornado"]
+    style_sheet(refund_sheet, refund_headers)
+    for item in refunds:
+        sale = item.sale
+        refund_sheet.append([item.id, item.payment_id or "", sale.id if sale else "", item.refunded_at.strftime("%d/%m/%Y %H:%M") if item.refunded_at else "", item.branch.name if item.branch else "Filial não identificada", sale.seller.display_name if sale and sale.seller else "Não identificado", sale.customer.full_name if sale and sale.customer else "Não identificado", PAYMENT_LABELS.get(item.payment.method, item.payment.method or "Não informado") if item.payment else "Não informado", item.reason or "", float(item.amount or 0)])
+
+    seller_totals = defaultdict(lambda: {"name": "", "sales": Decimal("0.00"), "received": Decimal("0.00"), "refunds": Decimal("0.00"), "orders": 0})
+    for sale in sales:
+        row = seller_totals[sale.seller_id]
+        row["name"] = sale.seller.display_name if sale.seller else f"Vendedor #{sale.seller_id}"
+        row["sales"] += Decimal(str(sale.total or 0))
+        row["orders"] += 1
+    for item in payments:
+        sale = item.sale
+        if sale:
+            row = seller_totals[sale.seller_id]
+            row["name"] = sale.seller.display_name if sale.seller else f"Vendedor #{sale.seller_id}"
+            row["received"] += Decimal(str(item.amount or 0))
+    for item in refunds:
+        sale = item.sale
+        if sale:
+            row = seller_totals[sale.seller_id]
+            row["name"] = sale.seller.display_name if sale.seller else f"Vendedor #{sale.seller_id}"
+            row["refunds"] += Decimal(str(item.amount or 0))
+    seller_sheet = workbook.create_sheet("Por vendedor")
+    seller_headers = ["Vendedor original", "Pedidos vendidos", "Faturamento bruto", "Recebimentos brutos", "Estornos", "Total recebido líquido"]
+    style_sheet(seller_sheet, seller_headers)
+    for _, row in sorted(seller_totals.items(), key=lambda pair: str(pair[1]["name"]).casefold()):
+        seller_sheet.append([row["name"], row["orders"], float(row["sales"]), float(row["received"]), float(row["refunds"]), float(row["received"] - row["refunds"])])
+
+    currency_columns = {
+        "Vendas": ["Faturamento bruto"], "Recebimentos": ["Valor recebido"],
+        "Estornos": ["Valor estornado"],
+        "Por vendedor": ["Faturamento bruto", "Recebimentos brutos", "Estornos", "Total recebido líquido"],
+    }
+    for sheet_name, names in currency_columns.items():
+        sheet = workbook[sheet_name]
+        headers = [cell.value for cell in sheet[1]]
+        for row in sheet.iter_rows(min_row=2):
+            for name in names:
+                row[headers.index(name)].number_format = '"R$" #,##0.00'
+        for column in sheet.columns:
+            max_length = max((len(str(cell.value or "")) for cell in column), default=12)
+            sheet.column_dimensions[get_column_letter(column[0].column)].width = min(max(max_length + 2, 12), 38)
+        sheet.auto_filter.ref = sheet.dimensions
+    output = __import__("io").BytesIO()
+    workbook.save(output)
+    output.seek(0)
+    return output
+
