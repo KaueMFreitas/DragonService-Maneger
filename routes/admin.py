@@ -596,7 +596,7 @@ def settings():
                     Decimal(request.form.get("monthly_goal_2", "0").replace(",", ".")),
                     Decimal(request.form.get("monthly_goal_3", "0").replace(",", ".")),
                 ]
-                if any(value <= 0 for value in goals) or not (goals[0] < goals[1] < goals[2]):
+                if any(not value.is_finite() or value <= 0 for value in goals) or not (goals[0] < goals[1] < goals[2]):
                     raise ValueError
                 for index, value in enumerate(goals, start=1):
                     set_setting(f"monthly_goal_{index}", value.quantize(Decimal("0.01")))
