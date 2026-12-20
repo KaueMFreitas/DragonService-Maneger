@@ -8,7 +8,7 @@ from sqlalchemy import func
 
 from models import (
     db, Sale, SalePayment, SaleRefund, SaleItem, User, Branch,
-    CommissionPayment, CommissionPaymentItem, OperationalNotification,
+    CommissionPayment, CommissionPaymentItem, OperationalNotification, MonthlyGoalRecord,
 )
 from services.financials import sale_amounts, build_monthly_chart_data
 from utils import money, admin_required
