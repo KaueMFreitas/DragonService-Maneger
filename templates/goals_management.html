@@ -35,7 +35,6 @@
         <div><h3>{{ item.user.display_name }}</h3>
           {% if progress and progress.record.goal_source == 'individual' %}<span class="status status-active">Meta individual ativa neste ciclo</span>
           {% else %}<span class="status status-pending">Meta universal ativa neste ciclo</span>{% endif %}
-          {% if item.override and progress and progress.record.goal_source != 'individual' %}<small class="field-help">Personalização cadastrada para o próximo ciclo.</small>{% endif %}
         </div>
         {% if progress %}<div class="goal-progress-total"><strong>{{ progress.total|brl }}</strong><small>Vendido em serviços pagos</small></div>{% endif %}
       </div>
@@ -66,11 +65,11 @@
         </div>
       </form>
       {% if item.override %}
-      <form method="POST" class="goal-reset-form" onsubmit="return confirm('Restaurar a meta universal para este vendedor?')">
+      <form method="POST" class="goal-reset-form" onsubmit="return confirm('Voltar imediatamente para a meta universal neste ciclo?')">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="action" value="reset">
         <input type="hidden" name="seller_id" value="{{ item.user.id }}">
-        <button class="button button-quiet button-small" type="submit">Restaurar meta universal</button>
+        <button class="button button-quiet button-small" type="submit">Meta padrão</button>
       </form>
       {% endif %}{% endif %}
     </article>
@@ -79,7 +78,7 @@
     {% endfor %}
   </div>
 </section>
-<p class="field-help section-gap">Importante: cada ciclo mensal mantém uma fotografia das metas utilizadas. Alterações feitas durante o ciclo atual passam a valer no próximo ciclo; o histórico já encerrado permanece preservado.</p>
+<p class="field-help section-gap">As alterações nas metas individuais e na meta universal são aplicadas imediatamente ao ciclo mensal em andamento. Os ciclos já encerrados permanecem preservados no histórico.</p>
 <style>
 .goal-universal-values,.goal-edit-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .goal-universal-values>div{padding:13px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px}
