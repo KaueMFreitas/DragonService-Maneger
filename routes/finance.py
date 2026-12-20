@@ -568,6 +568,93 @@ def index():
     )
 
 
+
+@bp.route("/relatorios/financeiro.xlsx")
+@permission_required("reports.view_all")
+def export_financial_report():
+    """Exporta vendas, recebimentos e estornos com atribuição financeira histórica."""
+    start_value = request.args.get("start_date", "").strip()
+    end_value = request.args.get("end_date", "").strip()
+    try:
+        start_date = date.fromisoformat(start_value) if start_value else None
+        end_date = date.fromisoformat(end_value) if end_value else None
+    except ValueError:
+        abort(400)
+    if start_date and end_date and start_date > end_date:
+        abort(400)
+    if start_date and end_date and (end_date - start_date).days > 1825:
+        abort(400)
+
+    selected_branch_id = request.args.get("branch_id", type=int)
+    selected_seller_id = request.args.get("seller_id", type=int)
+    branch_ids = branch_ids_for_user()
+    selected_branch = db.session.get(Branch, selected_branch_id) if selected_branch_id else None
+    if selected_branch_id and (
+        not selected_branch or (branch_ids is not None and selected_branch_id not in branch_ids)
+    ):
+        abort(403)
+    selected_seller = db.session.get(User, selected_seller_id) if selected_seller_id else None
+    if selected_seller_id and not selected_seller:
+        abort(400)
+    if branch_ids is not None and not branch_ids:
+        abort(403)
+
+    start_dt = _local_day_start_utc(start_date) if start_date else None
+    until_dt = _local_day_start_utc(end_date + timedelta(days=1)) if end_date else None
+
+    # Faturamento pertence à filial de origem da venda.
+    sales_query = branch_origin_scope_query(Sale.query.filter(Sale.status == "sold"))
+    if selected_branch_id:
+        sales_query = sales_query.filter(Sale.origin_branch_id == selected_branch_id)
+    if selected_seller_id:
+        sales_query = sales_query.filter(Sale.seller_id == selected_seller_id)
+    if start_date:
+        sales_query = sales_query.filter(
+            (Sale.sold_at >= start_dt)
+            | ((Sale.sold_at.is_(None)) & (Sale.purchase_date >= start_date))
+        )
+    if end_date:
+        sales_query = sales_query.filter(
+            (Sale.sold_at < until_dt)
+            | ((Sale.sold_at.is_(None)) & (Sale.purchase_date <= end_date))
+        )
+    sales = sales_query.order_by(Sale.sold_at, Sale.id).all()
+
+    # Recebimentos e estornos pertencem à filial imutável do lançamento.
+    payments_query = branch_movement_scope_query(
+        SalePayment.query.join(Sale).filter(SalePayment.status != "cancelled"), SalePayment
+    )
+    refunds_query = branch_movement_scope_query(SaleRefund.query.join(Sale), SaleRefund)
+    if start_dt:
+        payments_query = payments_query.filter(SalePayment.paid_at >= start_dt)
+        refunds_query = refunds_query.filter(SaleRefund.refunded_at >= start_dt)
+    if until_dt:
+        payments_query = payments_query.filter(SalePayment.paid_at < until_dt)
+        refunds_query = refunds_query.filter(SaleRefund.refunded_at < until_dt)
+    if selected_branch_id:
+        payments_query = payments_query.filter(SalePayment.branch_id == selected_branch_id)
+        refunds_query = refunds_query.filter(SaleRefund.branch_id == selected_branch_id)
+    if selected_seller_id:
+        payments_query = payments_query.filter(Sale.seller_id == selected_seller_id)
+        refunds_query = refunds_query.filter(Sale.seller_id == selected_seller_id)
+
+    payments = payments_query.order_by(SalePayment.paid_at, SalePayment.id).all()
+    refunds = refunds_query.order_by(SaleRefund.refunded_at, SaleRefund.id).all()
+    filters = {
+        "start_date": start_date.strftime("%d/%m/%Y") if start_date else "Todo o período",
+        "end_date": end_date.strftime("%d/%m/%Y") if end_date else "Todo o período",
+        "branch": selected_branch.name if selected_branch else "Todas as filiais autorizadas",
+        "seller": selected_seller.display_name if selected_seller else "Todos os vendedores",
+    }
+    output = export_financial_xlsx(sales, payments, refunds, filters=filters)
+    return send_file(
+        output,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        as_attachment=True,
+        download_name="relatorio_financeiro_dragonservice.xlsx",
+    )
+
+
 @bp.route("/metas/relatorio.xlsx")
 @permission_required("goals.export")
 def export_goals_report():
