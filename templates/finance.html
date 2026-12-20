@@ -126,7 +126,8 @@
     <div><p class="eyebrow">DESEMPENHO MENSAL</p><h2>Metas dos vendedores</h2>
       <p class="muted">Somente serviços de pedidos integralmente pagos entram na apuração. O resultado reúne todas as filiais e não é alterado pelo filtro de filial.</p>
     </div>
-    {% if current_user.role in ('admin', 'gerencia') %}<a class="button button-secondary button-small" href="{{ url_for('admin.goals_management') }}">Gerenciar metas</a>{% endif %}
+    {% if has_permission('goals.view') %}<a class="button button-secondary button-small" href="{{ url_for('admin.goals_management') }}">Ver metas</a>{% endif %}
+    {% if has_permission('goals.export') %}<a class="button button-secondary button-small" href="{{ url_for('finance.export_goals_report') }}">Exportar relatório</a>{% endif %}
   </div>
   <div class="goal-progress-list">
     {% for item in goal_progress_rows %}
