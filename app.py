@@ -18,7 +18,7 @@ from migrations.finance_attribution import apply_finance_attribution_migration
 from migrations.role_permissions import apply_role_permissions
 from migrations.service_catalog import backup_service_catalog_database, apply_service_catalog_migration
 from migrations.sales_workflow import apply_sales_workflow_migration
-from migrations.data_integrity import apply_data_integrity_migration
+from migrations.data_integrity import apply_data_integrity_migration, enable_sqlite_foreign_keys
 from migrations.monthly_goals import apply_monthly_goals_migration
 from migrations.monthly_goal_overrides import apply_monthly_goal_overrides_migration
 from migrations.goal_dashboard_permissions import apply_goal_dashboard_permissions_migration
@@ -649,11 +649,6 @@ def create_app():
 
     db.init_app(app)
     if db.engine.dialect.name == "sqlite":
-        def enable_sqlite_foreign_keys(dbapi_connection, _connection_record):
-            cursor = dbapi_connection.cursor()
-            cursor.execute("PRAGMA foreign_keys=ON")
-            cursor.close()
-
         event.listen(db.engine, "connect", enable_sqlite_foreign_keys)
         with db.engine.connect() as connection:
             if connection.exec_driver_sql("PRAGMA foreign_keys").scalar_one() != 1:
