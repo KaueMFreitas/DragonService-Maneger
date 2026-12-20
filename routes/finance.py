@@ -514,17 +514,24 @@ def index():
     goal_role = role_slug(current_user)
     can_view_goals = has_permission("goals.view")
     goal_team_access = goal_role in ("admin", "gerencia")
+    current_cycle_start, current_cycle_end = get_cycle_period(today_local)
+
     if can_view_goals and goal_team_access:
-        all_seller_users = User.query.filter_by(role="vendedor").all()
-        goal_users = [user for user in all_seller_users if user.active]
-        goal_history_user_ids = [user.id for user in all_seller_users]
+        current_goal_users_query = goal_seller_scope_query(
+            User.query.filter_by(role="vendedor"),
+            cycle_start=current_cycle_start,
+            cycle_end=current_cycle_end,
+        )
+        goal_users = [
+            user for user in current_goal_users_query.all() if user.active
+        ]
     elif can_view_goals and goal_role == "vendedor":
         goal_users = [current_user] if current_user.active else []
-        goal_history_user_ids = [current_user.id]
     else:
         goal_users = []
-        goal_history_user_ids = []
 
+    goal_cycle_options = []
+    goal_history_records = []
     if can_view_goals:
         goal_cycle_query = db.session.query(
             MonthlyGoalRecord.cycle_start, func.max(MonthlyGoalRecord.cycle_end)
@@ -532,15 +539,48 @@ def index():
             User.role == "vendedor"
         )
         if goal_role == "vendedor":
-            goal_cycle_query = goal_cycle_query.filter(MonthlyGoalRecord.user_id == current_user.id)
-        goal_cycle_options = goal_cycle_query.group_by(
+            goal_cycle_query = goal_cycle_query.filter(
+                MonthlyGoalRecord.user_id == current_user.id
+            )
+        available_cycles = goal_cycle_query.group_by(
             MonthlyGoalRecord.cycle_start
         ).order_by(MonthlyGoalRecord.cycle_start.desc()).all()
-        current_cycle_start, current_cycle_end = get_cycle_period(today_local)
-        if not any(start == current_cycle_start for start, _ in goal_cycle_options):
+
+        for cycle_start, cycle_end in available_cycles:
+            if goal_team_access:
+                cycle_user_ids = {
+                    user_id for (user_id,) in goal_seller_scope_query(
+                        User.query.filter_by(role="vendedor"),
+                        cycle_start=cycle_start,
+                        cycle_end=cycle_end,
+                    ).with_entities(User.id).all()
+                }
+            elif goal_role == "vendedor":
+                cycle_user_ids = {current_user.id}
+            else:
+                cycle_user_ids = set()
+
+            if not cycle_user_ids:
+                continue
+
+            goal_cycle_options.append((cycle_start, cycle_end))
+            goal_history_records.extend(
+                MonthlyGoalRecord.query.filter(
+                    MonthlyGoalRecord.cycle_start == cycle_start,
+                    MonthlyGoalRecord.is_closed.is_(True),
+                    MonthlyGoalRecord.user_id.in_(cycle_user_ids),
+                ).all()
+            )
+
+        if goal_users and not any(
+            start == current_cycle_start for start, _ in goal_cycle_options
+        ):
             goal_cycle_options.insert(0, (current_cycle_start, current_cycle_end))
-    else:
-        goal_cycle_options = []
+
+        goal_history_records.sort(
+            key=lambda record: (record.cycle_start, record.user_id),
+            reverse=True,
+        )
 
     return render_template(
         "finance.html",
@@ -579,10 +619,7 @@ def index():
         employee_count=employee_count,
         goal_progress_rows=sync_monthly_goals(goal_users)[0] if can_view_goals else [],
         goal_cycle_options=goal_cycle_options,
-        goal_history_records=MonthlyGoalRecord.query.filter(
-            MonthlyGoalRecord.user_id.in_(goal_history_user_ids or [-1]),
-            MonthlyGoalRecord.is_closed.is_(True),
-        ).order_by(MonthlyGoalRecord.cycle_start.desc(), MonthlyGoalRecord.user_id.asc()).all(),
+        goal_history_records=goal_history_records,
         finance_data_version=_finance_data_version(),
     )
 
