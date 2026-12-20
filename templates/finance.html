@@ -129,7 +129,9 @@
     {% for item in goal_progress_rows %}
       <tr><td><strong>{{ item.user.display_name }}</strong><small>{{ 'Metas individuais' if item.record.goal_source == 'individual' else 'Metas universais' }}</small></td>
         <td><strong>{{ item.total|brl }}</strong></td><td>{{ item.record.goal_1|brl }}</td><td>{{ item.record.goal_2|brl }}</td><td>{{ item.record.goal_3|brl }}</td>
-        <td>{% if item.achieved_level %}<span class="status status-active">{{ item.achievement_label }}</span>{% else %}<span class="status status-pending">{{ item.achievement_label }}</span><small>Faltam {{ item.remaining|brl }} para a próxima meta</small>{% endif %}</td></tr>
+        <td>{% if item.achieved_level %}<span class="status status-active">{{ item.achievement_label }}</span>{% else %}<span class="status status-pending">{{ item.achievement_label }}</span>{% endif %}
+          {% if item.achieved_level < 3 %}<small>Faltam {{ item.remaining|brl }} para a próxima meta</small>{% else %}<small>Todas as metas atingidas neste ciclo.</small>{% endif %}
+        </td></tr>
     {% else %}<tr><td colspan="6" class="empty-cell">Nenhum colaborador disponível para apuração.</td></tr>{% endfor %}
     </tbody>
   </table></div>
