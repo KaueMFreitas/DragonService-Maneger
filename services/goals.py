@@ -78,7 +78,7 @@ def sync_monthly_goals(users, today=None):
             db.session.flush()
 
         if not record.is_closed:
-            # O ciclo atual acompanha imediatamente a meta individual ou universal vigente.
+            # O ciclo atual acompanha imediatamente a meta individual ou universal.
             # Registros de ciclos encerrados permanecem como fotografia histórica.
             record.goal_1, record.goal_2, record.goal_3 = targets
             record.goal_source = source
@@ -89,7 +89,7 @@ def sync_monthly_goals(users, today=None):
             ).group_by(SaleItem.sale_id).subquery()
             paid_total = db.session.query(func.coalesce(func.sum(
                 service_totals.c.service_total - func.coalesce(Sale.global_discount, 0)
-            ), 0)).join(
+            ), 0)).select_from(service_totals).join(
                 Sale, Sale.id == service_totals.c.sale_id
             ).filter(
                 Sale.seller_id == user.id,
