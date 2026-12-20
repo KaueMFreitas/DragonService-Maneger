@@ -524,6 +524,23 @@ def index():
         goal_users = []
         goal_history_user_ids = []
 
+    if can_view_goals:
+        goal_cycle_query = db.session.query(
+            MonthlyGoalRecord.cycle_start, func.max(MonthlyGoalRecord.cycle_end)
+        ).join(User, User.id == MonthlyGoalRecord.user_id).filter(
+            User.role == "vendedor"
+        )
+        if goal_role == "vendedor":
+            goal_cycle_query = goal_cycle_query.filter(MonthlyGoalRecord.user_id == current_user.id)
+        goal_cycle_options = goal_cycle_query.group_by(
+            MonthlyGoalRecord.cycle_start
+        ).order_by(MonthlyGoalRecord.cycle_start.desc()).all()
+        current_cycle_start, current_cycle_end = get_cycle_period(today_local)
+        if not any(start == current_cycle_start for start, _ in goal_cycle_options):
+            goal_cycle_options.insert(0, (current_cycle_start, current_cycle_end))
+    else:
+        goal_cycle_options = []
+
     return render_template(
         "finance.html",
         sales=recent_sales, sales_page=sales_page, sales_pages=sales_pages,
@@ -560,6 +577,7 @@ def index():
         commission_pending=commission_pending,
         employee_count=employee_count,
         goal_progress_rows=sync_monthly_goals(goal_users)[0] if can_view_goals else [],
+        goal_cycle_options=goal_cycle_options,
         goal_history_records=MonthlyGoalRecord.query.filter(
             MonthlyGoalRecord.user_id.in_(goal_history_user_ids or [-1]),
             MonthlyGoalRecord.is_closed.is_(True),
@@ -658,22 +676,56 @@ def export_financial_report():
 @bp.route("/metas/relatorio.xlsx")
 @permission_required("goals.export")
 def export_goals_report():
-    """Exporta metas de todos os vendedores ou somente a meta do próprio vendedor."""
+    """Exporta o ciclo mensal selecionado, preservando os registros históricos encerrados."""
     current_role = role_slug(current_user)
+    current_cycle_start, current_cycle_end = get_cycle_period(
+        datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    )
+    selected_value = request.args.get("cycle_start", "").strip()
+    try:
+        cycle_start = date.fromisoformat(selected_value) if selected_value else current_cycle_start
+    except ValueError:
+        abort(400)
+
     if current_role == "vendedor":
         sellers = [current_user]
     else:
         sellers = User.query.filter_by(role="vendedor").order_by(
             User.full_name, User.username
         ).all()
+    seller_ids = [seller.id for seller in sellers]
 
-    rows, cycle_start, cycle_end = sync_monthly_goals(sellers)
+    if cycle_start == current_cycle_start:
+        sync_monthly_goals(sellers)
+    records = MonthlyGoalRecord.query.filter(
+        MonthlyGoalRecord.cycle_start == cycle_start,
+        MonthlyGoalRecord.user_id.in_(seller_ids or [-1]),
+    ).order_by(MonthlyGoalRecord.user_id.asc()).all()
+    if not records:
+        abort(404)
+
+    rows = []
+    for record in records:
+        total = money(record.services_paid_total)
+        targets = (money(record.goal_1), money(record.goal_2), money(record.goal_3))
+        level = max(
+            (index + 1 for index, target in enumerate(targets) if total >= target),
+            default=0,
+        )
+        next_target = targets[level] if level < 3 else None
+        remaining = max(money(next_target - total), Decimal("0.00")) if next_target is not None else Decimal("0.00")
+        rows.append({
+            "user": record.user, "record": record, "total": total,
+            "achieved_level": level,
+            "remaining": remaining,
+        })
+    cycle_end = records[0].cycle_end
     output = export_goals_xlsx(rows, cycle_start, cycle_end)
     return send_file(
         output,
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         as_attachment=True,
-        download_name=f"relatorio_metas_{cycle_start:%Y_%m}.xlsx",
+        download_name=f"relatorio_metas_{cycle_start:%Y_%m_%d}.xlsx",
     )
 
 
