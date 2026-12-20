@@ -11,7 +11,7 @@ DEFAULTS = {
     "monthly_goal_1": "60000.00",
     "monthly_goal_2": "65000.00",
     "monthly_goal_3": "70000.00",
-
+}
 
 
 def get_setting(key):
