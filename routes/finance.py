@@ -556,7 +556,7 @@ def index():
                 )]
             ),
             MonthlyGoalRecord.is_closed.is_(True),
-        ).order_by(MonthlyGoalRecord.cycle_start.desc(), MonthlyGoalRecord.user_id.asc()).limit(24).all(),
+        ).order_by(MonthlyGoalRecord.cycle_start.desc(), MonthlyGoalRecord.user_id.asc()).all(),
         finance_data_version=_finance_data_version(),
     )
 
