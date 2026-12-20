@@ -190,6 +190,19 @@ def sale_scope_query(query, user=None):
     return query.filter(Sale.id == -1)
 
 
+def report_export_required(code):
+    """Permite exportações somente a perfis não vendedores com a permissão exigida."""
+    def decorator(view):
+        @wraps(view)
+        @login_required
+        def wrapped(*args, **kwargs):
+            if role_slug() == "vendedor" or not has_permission(code):
+                abort(403)
+            return view(*args, **kwargs)
+        return wrapped
+    return decorator
+
+
 def permission_required(code):
     def decorator(view):
         @wraps(view)
