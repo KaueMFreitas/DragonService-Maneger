@@ -67,6 +67,7 @@ TRIGGERS = {
         WHEN EXISTS (SELECT 1 FROM sale_payment WHERE sale_id=OLD.id)
           OR EXISTS (SELECT 1 FROM sale_refund WHERE sale_id=OLD.id)
           OR EXISTS (SELECT 1 FROM sale_reopen_request WHERE sale_id=OLD.id)
+          OR EXISTS (SELECT 1 FROM sale_responsibility_request WHERE sale_id=OLD.id)
           OR EXISTS (SELECT 1 FROM sale_commission_history WHERE sale_id=OLD.id)
           OR EXISTS (SELECT 1 FROM sale_branch_assignment WHERE sale_id=OLD.id)
           OR EXISTS (SELECT 1 FROM sale_discount WHERE sale_id=OLD.id)
