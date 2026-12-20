@@ -242,7 +242,7 @@ def edit_user(user_id):
                 if not all(goal_inputs):
                     raise ValueError
                 individual_goals = [Decimal(value.replace(",", ".")) for value in goal_inputs]
-                if any(value <= 0 for value in individual_goals) or not (
+                if any(not value.is_finite() or value <= 0 for value in individual_goals) or not (
                     individual_goals[0] < individual_goals[1] < individual_goals[2]
                 ):
                     raise ValueError
