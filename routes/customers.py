@@ -186,7 +186,11 @@ def new_customer():
 def detail(customer_id):
     customer = db.get_or_404(Customer, customer_id)
     last_sale = (
-        Sale.query.filter(Sale.customer_id == customer.id, Sale.status != "cancelled", or_(Sale.status == "sold", Sale.sold_at.isnot(None)))
+        branch_scope_query(Sale.query.filter(
+            Sale.customer_id == customer.id,
+            Sale.status != "cancelled",
+            or_(Sale.status == "sold", Sale.sold_at.isnot(None)),
+        ))
         .order_by(func.coalesce(Sale.sold_at, Sale.created_at).desc(), Sale.created_at.desc(), Sale.id.desc())
         .first()
     )
