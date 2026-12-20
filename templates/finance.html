@@ -5,9 +5,12 @@
      data-api="{{ url_for('finance.data_version') }}"
      data-version="{{ finance_data_version }}">
 <p class="muted" id="dsm-finance-update-pending" hidden>Há movimentações novas. Conclua ou envie o formulário em edição para atualizar os dados financeiros.</p>
-<header class="page-header finance-header">
-  <p class="eyebrow">CONTROLE FINANCEIRO</p><h1>Financeiro</h1>
-  <p class="muted">Indicadores conforme a filial de origem das vendas e a filial responsável por cada movimentação financeira.</p>
+<header class="page-header page-header-wrap finance-header">
+  <div>
+    <p class="eyebrow">CONTROLE FINANCEIRO</p><h1>Financeiro</h1>
+    <p class="muted">Indicadores conforme a filial de origem das vendas e a filial responsável por cada movimentação financeira.</p>
+  </div>
+  {% if has_permission('reports.view_all') %}<div class="header-actions"><a class="button button-primary" href="{{ url_for('admin.export_sales') }}">Relatório de vendas</a></div>{% endif %}
 </header>
 <section class="panel finance-global-filters">
   <div class="section-heading"><div><p class="eyebrow">FILTROS GERAIS</p><h2>Visão do Financeiro</h2><p class="muted">Filial, vendedor e período são aplicados a todos os indicadores, gráficos, recebimentos, estornos, comparativos e comissões.</p></div></div>
