@@ -195,6 +195,9 @@
           <dialog class="finance-orders-dialog" id="pending-commission-orders-{{ item.seller.id }}">
             <div class="finance-dialog-header"><div><p class="eyebrow">COMISSÕES PENDENTES</p><h3>Pedidos de {{ item.seller.display_name }}</h3><small>{{ item.count }} pedido(s) · Total de comissão: {{ item.amount|brl }}</small></div><button type="button" class="button button-secondary button-small" data-dialog-close>Fechar</button></div>
             <div class="finance-dialog-orders">
+              {% for branch_name, branch_amount in item.branch_totals %}
+              <div class="finance-dialog-order"><strong>{{ branch_name }}</strong><strong>{{ branch_amount|brl }}</strong></div>
+              {% endfor %}
               {% for order in item.orders %}
               <div class="finance-dialog-order">
                 <div>
