@@ -162,10 +162,7 @@
       <div class="etr-reminder-actions">
         {% if notification.sale_id %}
         <a class="button button-secondary button-small" href="{{ url_for('sales.detail', sale_id=notification.sale_id) }}">Ver pedido</a>
-        <form method="POST" action="{{ url_for('finance.mark_etr_commission_paid', sale_id=notification.sale_id) }}" onsubmit="return confirm('Registrar somente a quitação da comissão ETR do pedido #{{ notification.sale_id }}?')">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button class="button button-primary button-small" type="submit">Marcar como paga</button>
-        </form>
+        <a class="button button-primary button-small" href="{{ url_for('finance.index', seller_id=etr_order.seller_id) }}">Ver comissões do colaborador</a>
         {% endif %}
       </div>
     </article>
