@@ -132,7 +132,7 @@ def apply_data_integrity_migration():
     required = {
         "sale", "sale_payment", "sale_refund", "branch", "commission_payment",
         "commission_payment_item", "sale_reopen_request", "sale_commission_history",
-        "sale_branch_assignment", "sale_discount", "operational_job",
+        "sale_branch_assignment", "sale_responsibility_request", "sale_discount", "operational_job",
     }
     missing = required - tables
     if missing:
