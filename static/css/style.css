@@ -1855,3 +1855,29 @@ h2 { font-size: 18px; margin-bottom: 14px; }
   .finance-global-filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .finance-global-filter-form .field:last-child { grid-column: 1 / -1; }
 }
+
+
+/* Progresso visual das metas mensais dos vendedores. */
+.goal-progress-list { display: grid; gap: 12px; }
+.goal-progress-card { padding: 14px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-2); }
+.goal-progress-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.goal-progress-heading > div:first-child strong,
+.goal-progress-heading > div:first-child small { display: block; }
+.goal-progress-heading > div:first-child small { margin-top: 4px; color: var(--muted); font-size: 10px; }
+.goal-progress-total { text-align: right; }
+.goal-progress-total strong { display: block; font-size: 18px; }
+.goal-progress-total small { color: var(--muted); font-size: 10px; }
+.goal-progress-track { height: 13px; position: relative; overflow: visible; background: var(--surface-3); border-radius: 99px; margin: 12px 2px; }
+.goal-progress-fill { height: 100%; background: var(--green); border-radius: 99px; max-width: 100%; }
+.goal-progress-marker { position: absolute; top: -3px; width: 3px; height: 19px; background: #fff; border-radius: 2px; transform: translateX(-50%); }
+.goal-progress-marker-final { right: 0; left: auto; }
+.goal-progress-milestones { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.goal-progress-milestones span small,.goal-progress-milestones span strong { display: block; }
+.goal-progress-milestones small { color: var(--muted); font-size: 10px; }
+.goal-progress-milestones strong { margin-top: 3px; font-size: 11px; }
+.goal-progress-footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; color: var(--muted); font-size: 11px; }
+@media(max-width:640px) {
+  .goal-progress-heading { align-items: flex-start; }
+  .goal-progress-footer { align-items: flex-start; flex-direction: column; }
+  .goal-progress-milestones { gap: 5px; }
+}
