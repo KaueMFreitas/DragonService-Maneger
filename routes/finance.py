@@ -688,13 +688,7 @@ def export_goals_report():
     except ValueError:
         abort(400)
 
-    if current_role == "vendedor":
-        sellers = [current_user]
-    else:
-        sellers_query = goal_seller_scope_query(
-            User.query.filter_by(role="vendedor")
-        )
-        sellers = sellers_query.order_by(User.full_name, User.username).all()
+    sellers = [current_user] if current_role == "vendedor" else []
     selected_cycle_end = current_cycle_end if cycle_start == current_cycle_start else db.session.query(
         func.max(MonthlyGoalRecord.cycle_end)
     ).filter(MonthlyGoalRecord.cycle_start == cycle_start).scalar()
