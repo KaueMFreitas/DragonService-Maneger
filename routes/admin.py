@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from models import db, User, Service, ServicePriceHistory, Sale, Branch, UserBranchAccess, UserBranchAccessHistory, BranchServicePrice, Role, Permission, RolePermission, UserPermissionOverride, PermissionAuditLog, MonthlyGoalOverride
 from utils import admin_required, money
 from services.authorization import (
-    permission_required, has_permission, can_access_branch,
+    permission_required, report_export_required, has_permission, can_access_branch,
     branch_ids_for_user, goal_seller_scope_query, role_slug,
 )
 from services.catalog import (
@@ -630,7 +630,7 @@ def settings():
 
 
 @bp.route("/relatorios/vendas.xlsx")
-@permission_required("reports.view_all")
+@report_export_required("reports.view_all")
 def export_sales():
     """Exporta pedidos somente dentro do escopo de filiais e filtros autorizados."""
     start_value = request.args.get("start_date", "").strip()
