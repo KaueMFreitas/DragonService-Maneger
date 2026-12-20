@@ -849,8 +849,8 @@ def goals_management():
                 override.configured_by_id = current_user.id
                 db.session.commit()
                 flash(
-                    f"Metas personalizadas de {seller.display_name} salvas. "
-                    "Elas serão aplicadas a partir do próximo ciclo mensal.",
+                    f"Metas personalizadas de {seller.display_name} atualizadas imediatamente "
+                    "no ciclo atual.",
                     "success",
                 )
             except (InvalidOperation, ValueError):
@@ -861,8 +861,8 @@ def goals_management():
                 db.session.delete(override)
                 db.session.commit()
             flash(
-                f"{seller.display_name} voltará a utilizar a meta universal "
-                "a partir do próximo ciclo mensal.",
+                f"{seller.display_name} voltou a utilizar a meta universal imediatamente "
+                "no ciclo atual.",
                 "success",
             )
         else:
