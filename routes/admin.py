@@ -633,6 +633,11 @@ def settings():
             "ETR": get_setting("commission_etr"),
         },
         cycle_start_day=get_setting("cycle_start_day") or "1",
+        monthly_goals={
+            "goal_1": get_setting("monthly_goal_1") or "60000.00",
+            "goal_2": get_setting("monthly_goal_2") or "65000.00",
+            "goal_3": get_setting("monthly_goal_3") or "70000.00",
+        },
     )
 
 
