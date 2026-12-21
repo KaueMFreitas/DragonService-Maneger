@@ -27,7 +27,7 @@ Executar somente no banco de testes. Não utilizar o banco de produção.
 1. Solicitar transferência A → B por usuário autorizado em A sem vínculo em B.
 2. Confirmar que Administrador global vê a fila e Gerente B vê somente solicitações para B.
 3. Aprovar transferência; responsável/filial atual mudam para B, origem continua A.
-4. Conferir que pagamentos anteriores permanecem na filial de recebimento e comissão na origem.
+4. Conferir que pagamentos anteriores permanecem na filial de recebimento; o titular e o valor da comissão permanecem preservados, e o histórico de comissão acompanha a filial atual do vendedor.
 5. Conferir liberação da atribuição operacional para nova equipe em B.
 6. Rejeitar outra transferência e confirmar que pedido/responsável não mudam.
 
@@ -58,7 +58,7 @@ Executar somente no banco de testes. Não utilizar o banco de produção.
 6. Ciclo anterior deve fechar mesmo sem vendedores ativos.
 
 ## 7.4.7 — Relatórios financeiros e indicadores
-1. Faturamento/comissão na filial de origem.
+1. Faturamento na filial de origem; histórico de comissões na filial principal atual do titular, preservando a origem da venda.
 2. Recebimentos na filial do movimento; estornos na filial do pagamento original.
 3. Saldo a receber na filial atualmente responsável.
 4. Comparar painel financeiro, dashboard e exportações com filtros de filial/vendedor/período.
