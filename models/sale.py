@@ -78,6 +78,23 @@ class Sale(db.Model):
         "SaleCommissionHistory", back_populates="sale", cascade="all, delete-orphan",
         order_by="SaleCommissionHistory.created_at.desc()"
     )
+    delivery_confirmations = db.relationship(
+        "SaleDeliveryConfirmation", back_populates="sale", cascade="all, delete-orphan",
+        order_by="SaleDeliveryConfirmation.confirmed_at.desc()"
+    )
+
+
+class SaleDeliveryConfirmation(db.Model):
+    """Registro histórico de cada confirmação de entrega do veículo."""
+    __tablename__ = "sale_delivery_confirmation"
+
+    id = db.Column(db.Integer, primary_key=True)
+    sale_id = db.Column(db.Integer, db.ForeignKey("sale.id", ondelete="CASCADE"), nullable=False, index=True)
+    confirmed_by_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
+    confirmed_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    sale = db.relationship("Sale", back_populates="delivery_confirmations")
+    confirmed_by = db.relationship("User")
 
 
 class SaleItem(db.Model):
