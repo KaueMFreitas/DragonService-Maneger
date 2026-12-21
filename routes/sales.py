@@ -775,7 +775,10 @@ def open_notification(notification_id):
         return redirect(url_for("sales.detail", sale_id=notification.sale_id) + "#discount-management-panel")
     if notification.kind in ("sale_discount_approved", "sale_discount_rejected") and notification.sale_id:
         return redirect(url_for("sales.detail", sale_id=notification.sale_id) + "#discount-management-panel")
-    if notification.kind in ("branch_transfer_approved", "branch_transfer_rejected") and notification.sale_id:
+    if notification.kind == "branch_transfer_approved":
+        # O solicitante pode não ter acesso à filial de destino após a aprovação.
+        return redirect(url_for("sales.list_sales"))
+    if notification.kind == "branch_transfer_rejected" and notification.sale_id:
         return redirect(url_for("sales.detail", sale_id=notification.sale_id) + "#branch-transfer-history")
     if notification.kind == "responsibility_requested" and notification.sale_id:
         return redirect(url_for("sales.detail", sale_id=notification.sale_id) + "#responsibility-history")

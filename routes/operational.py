@@ -9,12 +9,19 @@ from services.operational import (
     user_can_access_operational_sale,
 )
 from services.settings import get_cycle_period
-from services.authorization import branch_scope_query, can_access_branch
+from services.authorization import branch_scope_query, can_access_branch, has_permission
 
 bp = Blueprint("operational", __name__, url_prefix="/operacional")
 
 def guard():
-    if not (current_user.is_admin or current_user.is_operational or current_user.role == "vendedor"):
+    seller_access = (
+        current_user.role == "vendedor"
+        and (
+            has_permission("sales.view_own")
+            or has_permission("sales.view_all")
+        )
+    )
+    if not (current_user.is_admin or current_user.is_operational or seller_access):
         abort(403)
 
 
@@ -22,7 +29,11 @@ def get_job(sale_id):
     sale = db.get_or_404(Sale, sale_id)
     if sale.status != "sold":
         abort(404)
-    if not user_can_access_operational_sale(current_user, sale):
+    if (
+        current_user.role == "vendedor"
+        and not has_permission("sales.view_all")
+        and not user_can_access_operational_sale(current_user, sale)
+    ):
         abort(403)
     job = ensure_operational_job(sale, current_user.id)
     return sale, job
@@ -79,7 +90,7 @@ def index():
         Sale.status == "sold", OperationalJob.status.notin_(("ready", "delivered"))))
     ready_query = branch_scope_query(OperationalJob.query.join(Sale).filter(
         Sale.status == "sold", OperationalJob.status == "ready"))
-    if current_user.role == "vendedor":
+    if current_user.role == "vendedor" and not has_permission("sales.view_all"):
         seller_scope = or_(
             Sale.seller_id == current_user.id,
             Sale.responsible_id == current_user.id,
@@ -99,7 +110,7 @@ def index():
     metric_query = branch_scope_query(
         OperationalJob.query.join(Sale).filter(Sale.status == "sold")
     )
-    if current_user.role == "vendedor":
+    if current_user.role == "vendedor" and not has_permission("sales.view_all"):
         metric_query = metric_query.filter(or_(
             Sale.seller_id == current_user.id,
             Sale.responsible_id == current_user.id,
