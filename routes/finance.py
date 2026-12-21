@@ -83,7 +83,7 @@ def _finance_data_version():
         sales_query = sales_query.filter(Sale.seller_id == current_user.id)
         payments_query = payments_query.filter(Sale.seller_id == current_user.id)
         refunds_query = refunds_query.filter(Sale.seller_id == current_user.id)
-        commission_items_query = commission_items_query.filter(Sale.seller_id == current_user.id)
+        commission_items_query = commission_items_query.filter(Sale.commission_user_id == current_user.id)
 
     sales = sales_query.with_entities(
         func.count(Sale.id), func.max(Sale.id),
@@ -348,10 +348,10 @@ def index():
         commission_query = commission_query.filter(Sale.origin_branch_id == selected_branch_id)
     if has_permission("commissions.view_team"):
         if selected_seller_id:
-            commission_query = commission_query.filter(Sale.seller_id == selected_seller_id)
+            commission_query = commission_query.filter(Sale.commission_user_id == selected_seller_id)
     else:
-        commission_query = commission_query.filter(Sale.seller_id == current_user.id)
-    commission_sales = commission_query.order_by(Sale.seller_id, Sale.id).all()
+        commission_query = commission_query.filter(Sale.commission_user_id == current_user.id)
+    commission_sales = commission_query.order_by(Sale.commission_user_id, Sale.id).all()
 
     def commission_in_period(sale):
         if period_mode == "payment" and sale.commission_paid:
@@ -363,12 +363,12 @@ def index():
 
 
     if selected_seller_id and has_permission("commissions.view_team"):
-        commission_sales = [sale for sale in commission_sales if sale.seller_id == selected_seller_id]
+        commission_sales = [sale for sale in commission_sales if sale.commission_user_id == selected_seller_id]
     filtered_sales = [sale for sale in commission_sales if commission_in_period(sale)]
     commission_acquired = sum((money(sale.commission_amount) for sale in filtered_sales), Decimal("0.00"))
     commission_paid = sum((money(sale.commission_amount) for sale in filtered_sales if sale.commission_paid), Decimal("0.00"))
     commission_pending = sum((money(sale.commission_amount) for sale in filtered_sales if not sale.commission_paid), Decimal("0.00"))
-    employee_count = len({sale.seller_id for sale in filtered_sales if money(sale.commission_amount) > 0})
+    employee_count = len({sale.commission_user_id for sale in filtered_sales if sale.commission_user_id and money(sale.commission_amount) > 0})
 
     commission_employees = []
     if has_permission("commissions.view_team"):
@@ -379,11 +379,11 @@ def index():
             Sale.commission_amount > 0,
         ))
         if selected_seller_id:
-            pending_query = pending_query.filter(Sale.seller_id == selected_seller_id)
+            pending_query = pending_query.filter(Sale.commission_user_id == selected_seller_id)
         pending_by_employee = {}
-        for order in pending_query.order_by(Sale.seller_id, Sale.id).all():
-            bucket = pending_by_employee.setdefault(order.seller_id, {
-                "seller": order.seller, "amount": Decimal("0.00"), "count": 0,
+        for order in pending_query.order_by(Sale.commission_user_id, Sale.id).all():
+            bucket = pending_by_employee.setdefault(order.commission_user_id, {
+                "seller": order.commission_recipient, "amount": Decimal("0.00"), "count": 0,
                 "orders": [], "branch_totals": {},
             })
             amount = money(order.commission_amount)
@@ -815,7 +815,7 @@ def mark_commissions_paid():
     if not is_platform_admin(current_user):
         abort(403)
     orders_query = branch_origin_scope_query(Sale.query.filter(
-        Sale.seller_id == employee_id,
+        Sale.commission_user_id == employee_id,
         Sale.status.in_(("sold", "cancelled")),
         Sale.commission_paid.is_(False),
         Sale.commission_amount > 0,
@@ -861,7 +861,7 @@ def mark_commissions_paid():
 
     db.session.commit()
     flash(
-        f"Quitação integral registrada para {orders[0].seller.display_name}. "
+        f"Quitação integral registrada para {orders[0].commission_recipient.display_name if orders[0].commission_recipient else "colaborador"}. "
         f"{len(orders)} comissão(ões), total de R$ {total:.2f}.",
         "success",
     )
