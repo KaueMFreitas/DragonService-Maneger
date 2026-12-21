@@ -41,8 +41,8 @@ class Stage74WorkflowRuleTests(unittest.TestCase):
         actor = SimpleNamespace(id=30)
         assignment = SimpleNamespace()
 
-        with patch("routes.sales.OperationalJob") as operational_job, \\
-             patch("routes.sales.SaleBranchAssignment", return_value=assignment) as assignment_model, \\
+        with patch("routes.sales.OperationalJob") as operational_job, \
+             patch("routes.sales.SaleBranchAssignment", return_value=assignment) as assignment_model, \
              patch("routes.sales.db.session.add") as add:
             operational_job.query.filter_by.return_value.first.return_value = None
             _apply_branch_transfer(item, actor, "approved")
