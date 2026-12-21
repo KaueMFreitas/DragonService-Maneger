@@ -541,10 +541,9 @@ def _save_order_from_form(order=None, commit=True):
         # Recalcula pela regra da nova categoria (ex.: ETN), sem manter a taxa ETR.
         new_commission_rate = money(get_setting(f"commission_{customer_type.lower()}"))
         order.commission_rate = new_commission_rate
-        new_commission_amount = (
-            money(order.total * new_commission_rate / Decimal("100"))
-            if order.payment_confirmed else Decimal("0.00")
-        )
+        # A alteração de categoria não antecipa a aquisição: o novo valor
+        # só será calculado quando pagamento e entrega estiverem confirmados.
+        new_commission_amount = Decimal("0.00")
         order.commission_amount = new_commission_amount
 
         resolved_at = datetime.utcnow()
