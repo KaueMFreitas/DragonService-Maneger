@@ -22,12 +22,12 @@ class Stage74WorkflowRuleTests(unittest.TestCase):
     def test_receivable_uses_origin_as_legacy_fallback(self):
         self.assertEqual(sale_responsible_branch_id(SimpleNamespace(responsible_branch_id=None,origin_branch_id=1)),1)
 
-    def _commission_sale(self, role="vendedor", delivered=False, creator_role="vendedor"):
+    def _commission_sale(self, role="vendedor", delivered=False, creator_role="vendedor", paid_amount="100.00"):
         now = datetime.utcnow()
         responsible = SimpleNamespace(id=20, role=role, access_role=None)
         creator = SimpleNamespace(id=10, role=creator_role, access_role=None)
         payment = SimpleNamespace(
-            amount=Decimal("100.00"), status="active",
+            amount=Decimal(paid_amount), status="active",
             paid_at=now, created_at=now, method="pix", credit_installments=None,
         )
         return SimpleNamespace(
@@ -47,6 +47,19 @@ class Stage74WorkflowRuleTests(unittest.TestCase):
         self.assertEqual(sale.commission_amount, Decimal("0.00"))
         self.assertIsNone(sale.commission_user_id)
         self.assertIsNone(sale.commission_finalized_at)
+
+    def test_commission_waits_for_full_payment_even_when_delivered(self):
+        sale = self._commission_sale(delivered=True, paid_amount="50.00")
+        refresh_sale_financial_state(sale)
+        self.assertEqual(sale.commission_amount, Decimal("0.00"))
+        self.assertIsNone(sale.commission_user_id)
+        self.assertIsNone(sale.commission_finalized_at)
+
+    def test_admin_completion_does_not_create_commission(self):
+        sale = self._commission_sale(role="admin", delivered=True)
+        refresh_sale_financial_state(sale)
+        self.assertIsNone(sale.commission_user_id)
+        self.assertEqual(sale.commission_amount, Decimal("0.00"))
 
     def test_seller_receives_commission_only_after_payment_and_delivery(self):
         sale = self._commission_sale(delivered=True)
