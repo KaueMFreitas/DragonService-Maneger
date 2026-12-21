@@ -2,7 +2,7 @@
 {% block title %}Pedido #{{ sale.id }} | DragonServiceManeger{% endblock %}
 {% block content %}
 
-<div class="order-detail-page">
+<div class="order-detail-page {% if sale.status == 'open' %}order-state-created{% elif sale.status == 'sold' %}order-state-active{% elif sale.status == 'cancelled' %}order-state-cancelled{% endif %}">
 <header class="page-header page-header-wrap order-detail-header">
   <div>
     <p class="eyebrow">DETALHES DO PEDIDO</p>
