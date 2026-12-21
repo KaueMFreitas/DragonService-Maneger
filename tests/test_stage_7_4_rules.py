@@ -3,6 +3,11 @@ import unittest
 from datetime import datetime
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import Mock, patch
+from models import User
+from services.authorization import (
+    commission_branch_scope_query, commission_payment_branch_scope_query,
+)
 from services.operational import user_can_access_operational_sale
 from services.financials import sale_responsible_branch_id, refresh_sale_financial_state
 
@@ -93,6 +98,28 @@ class Stage74WorkflowRuleTests(unittest.TestCase):
         sale.responsible = SimpleNamespace(id=30, role="vendedor", access_role=None)
         refresh_sale_financial_state(sale)
         self.assertEqual(sale.commission_user_id, 20)
+
+    def test_pending_commissions_follow_recipients_current_branch(self):
+        query = Mock()
+        query.join.return_value = query
+        query.filter.return_value = query
+        with patch("services.authorization.branch_ids_for_user", return_value={2}):
+            result = commission_branch_scope_query(query, user=SimpleNamespace(id=99))
+        self.assertIs(result, query)
+        self.assertEqual(query.join.call_args.args[0], User)
+        self.assertIn("commission_user_id", str(query.join.call_args.args[1]))
+        self.assertIn("primary_branch_id", str(query.filter.call_args.args[0]))
+
+    def test_paid_commission_history_follows_employees_current_branch(self):
+        query = Mock()
+        query.join.return_value = query
+        query.filter.return_value = query
+        with patch("services.authorization.branch_ids_for_user", return_value={2}):
+            result = commission_payment_branch_scope_query(query, user=SimpleNamespace(id=99))
+        self.assertIs(result, query)
+        self.assertEqual(query.join.call_args.args[0], User)
+        self.assertIn("employee_id", str(query.join.call_args.args[1]))
+        self.assertIn("primary_branch_id", str(query.filter.call_args.args[0]))
 
 if __name__=="__main__":
     unittest.main()
