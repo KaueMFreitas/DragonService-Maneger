@@ -18,6 +18,7 @@ from services.authorization import (
     has_permission, permission_required, report_export_required,
     branch_origin_scope_query, branch_movement_scope_query, branch_scope_query,
     branch_ids_for_user, goal_seller_scope_query,
+    commission_branch_scope_query, commission_payment_branch_scope_query,
 )
 from services.settings import get_cycle_period
 from services.goals import sync_monthly_goals
@@ -76,10 +77,10 @@ def _finance_data_version():
         SalePayment.query.join(Sale).filter(SalePayment.status != "cancelled"), SalePayment
     )
     refunds_query = branch_movement_scope_query(SaleRefund.query.join(Sale), SaleRefund)
-    commission_items_query = branch_movement_scope_query(
-        CommissionPaymentItem.query.join(Sale), CommissionPaymentItem
+    commission_items_query = commission_payment_branch_scope_query(
+        CommissionPaymentItem.query.join(CommissionPayment).join(Sale)
     )
-    commission_sales_query = branch_origin_scope_query(Sale.query.filter(
+    commission_sales_query = commission_branch_scope_query(Sale.query.filter(
         Sale.status.in_(("sold", "cancelled")),
         Sale.commission_amount > 0,
         Sale.commission_user_id.isnot(None),
@@ -210,6 +211,20 @@ def index():
         seller_id for (seller_id,) in seller_source_query.with_entities(Sale.seller_id).distinct().all()
         if seller_id
     }
+    commission_seller_source_query = commission_branch_scope_query(Sale.query.filter(
+        Sale.status.in_(("sold", "cancelled")),
+        Sale.commission_user_id.isnot(None),
+        Sale.commission_amount > 0,
+    ))
+    if selected_branch_id:
+        commission_seller_source_query = commission_seller_source_query.filter(
+            Sale.commission_recipient.has(User.primary_branch_id == selected_branch_id)
+        )
+    available_seller_ids.update(
+        seller_id for (seller_id,) in commission_seller_source_query.with_entities(
+            Sale.commission_user_id
+        ).distinct().all() if seller_id
+    )
     if has_permission("finance.view_all"):
         seller_options = User.query.filter(
             User.id.in_(available_seller_ids)
@@ -350,17 +365,20 @@ def index():
     top_services = service_rows[:5]
     all_services = service_rows
 
-    # Comissões seguem a filial de origem e o mesmo intervalo global.
+    # O histórico de comissões acompanha a filial principal atual do titular;
+    # a filial de origem da venda permanece preservada no pedido.
     period_mode = request.args.get("period_mode", "competence")
     if period_mode not in ("competence", "payment"):
         period_mode = "competence"
-    commission_query = branch_origin_scope_query(Sale.query.filter(
+    commission_query = commission_branch_scope_query(Sale.query.filter(
         Sale.status.in_(("sold", "cancelled")),
         Sale.commission_amount > 0,
         Sale.commission_user_id.isnot(None),
     ))
     if selected_branch_id:
-        commission_query = commission_query.filter(Sale.origin_branch_id == selected_branch_id)
+        commission_query = commission_query.filter(
+            Sale.commission_recipient.has(User.primary_branch_id == selected_branch_id)
+        )
     if has_permission("commissions.view_team"):
         if selected_seller_id:
             commission_query = commission_query.filter(Sale.commission_user_id == selected_seller_id)
@@ -388,7 +406,7 @@ def index():
     commission_employees = []
     if has_permission("commissions.view_team"):
         # A quitação é global por colaborador; o filtro de filial não limita o pagamento.
-        pending_query = branch_origin_scope_query(Sale.query.filter(
+        pending_query = commission_branch_scope_query(Sale.query.filter(
             Sale.status.in_(("sold", "cancelled")),
             Sale.commission_paid.is_(False),
             Sale.commission_amount > 0,
@@ -440,17 +458,20 @@ def index():
     if has_permission("commissions.view_team"):
         history_from = max(history_date_from, period_start)
         history_until = min(history_date_until, period_until)
-        history_query = branch_movement_scope_query(
+        history_query = commission_payment_branch_scope_query(
             CommissionPayment.query.join(CommissionPaymentItem).join(Sale).filter(
                 CommissionPayment.paid_at >= _local_day_start_utc(history_from),
                 CommissionPayment.paid_at < _local_day_start_utc(history_until),
-            ),
-            CommissionPaymentItem,
+            )
         )
         if selected_branch_id:
-            history_query = history_query.filter(CommissionPaymentItem.branch_id == selected_branch_id)
+            history_query = history_query.filter(
+                CommissionPayment.employee.has(User.primary_branch_id == selected_branch_id)
+            )
         elif history_branch_id:
-            history_query = history_query.filter(CommissionPaymentItem.branch_id == history_branch_id)
+            history_query = history_query.filter(
+                CommissionPayment.employee.has(User.primary_branch_id == history_branch_id)
+            )
         if selected_seller_id:
             history_query = history_query.filter(CommissionPayment.employee_id == selected_seller_id)
         if history_type == "etr":
