@@ -11,7 +11,7 @@ from services.financials import sale_amounts, build_monthly_chart_data
 from utils import money
 from services.authorization import (
     has_permission, branch_scope_query, branch_origin_scope_query,
-    branch_movement_scope_query, role_slug,
+    branch_movement_scope_query, role_slug, commission_branch_scope_query,
 )
 from services.settings import get_cycle_period
 from services.goals import sync_monthly_goals
@@ -32,7 +32,7 @@ def index():
     today_local = datetime.now(local_zone).date()
     cycle_start, cycle_end = get_cycle_period(today=today_local)
 
-    # Vendas e comissões permanecem atribuídas à filial de origem.
+    # As vendas permanecem atribuídas à filial de origem.
     origin_sales_query = branch_origin_scope_query(
         Sale.query.filter(Sale.status == "sold")
     )
@@ -119,7 +119,7 @@ def index():
         (sale_amounts(sale)["balance"] for sale in active_sales),
         Decimal("0.00"),
     )
-    commission_query = branch_origin_scope_query(
+    commission_query = commission_branch_scope_query(
         Sale.query.filter(
             Sale.status.in_(("sold", "cancelled")),
             Sale.commission_amount > 0,
