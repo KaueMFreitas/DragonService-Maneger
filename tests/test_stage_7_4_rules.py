@@ -1,8 +1,10 @@
 """Testes unitários das regras compartilhadas da etapa 7.4."""
 import unittest
+from datetime import datetime
+from decimal import Decimal
 from types import SimpleNamespace
 from services.operational import user_can_access_operational_sale
-from services.financials import sale_responsible_branch_id
+from services.financials import sale_responsible_branch_id, refresh_sale_financial_state
 
 class Stage74WorkflowRuleTests(unittest.TestCase):
     def setUp(self):
@@ -19,6 +21,55 @@ class Stage74WorkflowRuleTests(unittest.TestCase):
         self.assertEqual(sale_responsible_branch_id(self.sale),2)
     def test_receivable_uses_origin_as_legacy_fallback(self):
         self.assertEqual(sale_responsible_branch_id(SimpleNamespace(responsible_branch_id=None,origin_branch_id=1)),1)
+
+    def _commission_sale(self, role="vendedor", delivered=False):
+        now = datetime.utcnow()
+        responsible = SimpleNamespace(id=20, role=role, access_role=None)
+        payment = SimpleNamespace(
+            amount=Decimal("100.00"), status="active",
+            paid_at=now, created_at=now, method="pix", credit_installments=None,
+        )
+        return SimpleNamespace(
+            total=Decimal("100.00"), payments=[payment], refunds=[],
+            status="sold", delivered=delivered, payment_confirmed=True,
+            paid_confirmed_at=None, payment_status="pending",
+            payment_method=None, credit_installments=None, paid_at=None,
+            commission_rate=Decimal("10.00"), commission_amount=Decimal("0.00"),
+            commission_paid=False, commission_user_id=None,
+            commission_finalized_at=None, commission_earned_at=None,
+            responsible=responsible, seller=responsible,
+        )
+
+    def test_commission_waits_for_delivery_even_when_fully_paid(self):
+        sale = self._commission_sale(delivered=False)
+        refresh_sale_financial_state(sale)
+        self.assertEqual(sale.commission_amount, Decimal("0.00"))
+        self.assertIsNone(sale.commission_user_id)
+        self.assertIsNone(sale.commission_finalized_at)
+
+    def test_seller_receives_commission_only_after_payment_and_delivery(self):
+        sale = self._commission_sale(delivered=True)
+        refresh_sale_financial_state(sale)
+        self.assertEqual(sale.commission_user_id, 20)
+        self.assertEqual(sale.commission_amount, Decimal("10.00"))
+        self.assertIsNotNone(sale.commission_finalized_at)
+
+    def test_manager_completion_freezes_without_commission(self):
+        sale = self._commission_sale(role="gerencia", delivered=True)
+        refresh_sale_financial_state(sale)
+        self.assertIsNone(sale.commission_user_id)
+        self.assertEqual(sale.commission_amount, Decimal("0.00"))
+        sale.responsible = SimpleNamespace(id=30, role="vendedor", access_role=None)
+        refresh_sale_financial_state(sale)
+        self.assertIsNone(sale.commission_user_id)
+        self.assertEqual(sale.commission_amount, Decimal("0.00"))
+
+    def test_transfer_after_commission_acquisition_does_not_change_recipient(self):
+        sale = self._commission_sale(delivered=True)
+        refresh_sale_financial_state(sale)
+        sale.responsible = SimpleNamespace(id=30, role="vendedor", access_role=None)
+        refresh_sale_financial_state(sale)
+        self.assertEqual(sale.commission_user_id, 20)
 
 if __name__=="__main__":
     unittest.main()
