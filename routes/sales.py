@@ -1277,7 +1277,7 @@ def decide_branch_transfer(request_id):
                 recipient_id=item.requested_by_id,
                 sale_id=order.id,
                 title="Transferência de filial aprovada",
-                message=f"A transferência do pedido #{order.id} foi aprovada para a filial {item.destination_branch.name}. A responsabilidade inicial foi assumida por {actor.display_name}.",
+                message=f"A transferência do pedido #{order.id} foi aprovada para a filial {item.destination_branch.name}. A responsabilidade inicial foi assumida por {current_user.display_name}.",
                 kind="branch_transfer_approved",
             ))
             flash("Transferência aprovada. A filial e o responsável pelo pedido foram atualizados.", "success")
