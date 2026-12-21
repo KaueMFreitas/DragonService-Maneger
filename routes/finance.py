@@ -79,11 +79,19 @@ def _finance_data_version():
     commission_items_query = branch_movement_scope_query(
         CommissionPaymentItem.query.join(Sale), CommissionPaymentItem
     )
+    commission_sales_query = branch_origin_scope_query(Sale.query.filter(
+        Sale.status.in_(("sold", "cancelled")),
+        Sale.commission_amount > 0,
+        Sale.commission_user_id.isnot(None),
+    ))
     if not has_permission("finance.view_all"):
         sales_query = sales_query.filter(Sale.seller_id == current_user.id)
         payments_query = payments_query.filter(Sale.seller_id == current_user.id)
         refunds_query = refunds_query.filter(Sale.seller_id == current_user.id)
         commission_items_query = commission_items_query.filter(Sale.commission_user_id == current_user.id)
+        commission_sales_query = commission_sales_query.filter(
+            Sale.commission_user_id == current_user.id
+        )
 
     sales = sales_query.with_entities(
         func.count(Sale.id), func.max(Sale.id),
@@ -112,10 +120,16 @@ def _finance_data_version():
         func.count(CommissionPaymentItem.id), func.max(CommissionPaymentItem.id),
         func.coalesce(func.sum(CommissionPaymentItem.amount), 0),
     ).first()
+    commission_sales = commission_sales_query.with_entities(
+        func.count(Sale.id), func.max(Sale.id),
+        func.coalesce(func.sum(Sale.commission_amount), 0),
+        func.max(Sale.commission_earned_at), func.max(Sale.commission_paid_at),
+    ).first()
 
     values = (
         tuple(sales or ()) + tuple(sold_sales or ()) + tuple(cancelled_sales or ())
-        + tuple(payments or ()) + tuple(refunds or ()) + tuple(commission_items or ())
+        + tuple(payments or ()) + tuple(refunds or ())
+        + tuple(commission_items or ()) + tuple(commission_sales or ())
     )
     return "|".join(str(value or "") for value in values)
 
