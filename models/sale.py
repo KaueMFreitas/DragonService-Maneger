@@ -8,7 +8,7 @@ class Sale(db.Model):
     customer_id = db.Column(db.Integer, db.ForeignKey("customer.id"), nullable=False)
     vehicle_id = db.Column(db.Integer, db.ForeignKey("vehicle.id"), nullable=False)
     seller_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
-    # Responsável atual pode mudar sem alterar a autoria financeira/comissão original.
+    # Responsável atual pode mudar; seller_id preserva somente o criador original.
     responsible_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True, index=True)
     origin_branch_id = db.Column(
         db.Integer, db.ForeignKey("branch.id", ondelete="RESTRICT"), nullable=True, index=True
