@@ -99,7 +99,7 @@ class BranchAuthorizationTests(TestCase):
 
         authorization.sale_scope_query(query, user)
 
-        branch_filter = query.filter.call_args[0][0]
+        branch_filter = query.filter.call_args_list[0][0][0]
         sql = str(branch_filter)
         self.assertIn("sales.responsible_id", sql)
         self.assertIn(" OR ", sql)
