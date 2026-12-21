@@ -3498,3 +3498,78 @@ a.users-manage-option:hover {
     padding: 15px!important;
   }
 }
+
+
+/* Ações administrativas do pedido em uma única janela contextual. */
+.order-management-launcher {
+  display:flex; align-items:center; justify-content:space-between; gap:18px;
+  padding:17px 20px; border:1px solid rgba(145,157,169,.22); border-radius:13px;
+  background:linear-gradient(120deg,rgba(32,38,43,.98),rgba(25,29,33,.98));
+}
+.order-management-launcher .eyebrow { margin:0 0 5px; }
+.order-management-launcher h2 { margin:0 0 4px; font-size:15px; }
+.order-management-launcher .muted { margin:0; font-size:10px; }
+.order-management-launcher .button { flex:0 0 auto; min-height:39px; }
+.order-management-dialog {
+  width:min(760px,calc(100vw - 30px)); max-width:760px; max-height:min(88vh,850px);
+  padding:0; overflow:auto; border:1px solid #414952; border-radius:17px;
+  background:linear-gradient(155deg,#22272d 0%,#191d21 82%); color:var(--text);
+  box-shadow:0 24px 80px rgba(0,0,0,.58);
+}
+.order-management-dialog::backdrop { background:rgba(5,7,10,.78); backdrop-filter:blur(5px); }
+.order-management-dialog-header {
+  display:flex; align-items:flex-start; justify-content:space-between; gap:18px;
+  padding:22px 24px 18px; border-bottom:1px solid rgba(255,255,255,.08);
+}
+.order-management-dialog-header .eyebrow { margin:0 0 7px; }
+.order-management-dialog-header h2 { margin:0 0 5px; font-size:21px; letter-spacing:-.4px; }
+.order-management-dialog-header .muted { margin:0; font-size:11px; }
+.order-management-dialog-header .dialog-close {
+  display:grid; place-items:center; width:35px; height:35px; flex:0 0 35px;
+  border:1px solid #414952; border-radius:9px; background:#292f36;
+  color:#e5e7e9; font-size:23px; line-height:1; cursor:pointer;
+}
+.order-management-dialog-content { display:grid; gap:10px; padding:17px 20px; }
+.order-management-group { overflow:hidden; border:1px solid #39414a; border-radius:12px; background:rgba(255,255,255,.025); }
+.order-management-group>summary {
+  display:grid; grid-template-columns:39px minmax(0,1fr) 20px; align-items:center;
+  gap:12px; padding:14px 15px; cursor:pointer; list-style:none;
+}
+.order-management-group>summary::-webkit-details-marker { display:none; }
+.order-management-group>summary>span:nth-child(2) { display:flex; flex-direction:column; gap:4px; }
+.order-management-group>summary strong { color:#f1f2f3; font-size:12px; }
+.order-management-group>summary small { color:#9ca5ad; font-size:10px; }
+.order-management-icon {
+  display:grid; place-items:center; width:37px; height:37px; border:1px solid rgba(233,101,50,.23);
+  border-radius:10px; background:rgba(233,101,50,.09); color:var(--orange-light); font-size:14px; font-weight:850;
+}
+.order-management-chevron { color:#aab1b8; font-size:22px; transition:transform .16s ease; }
+.order-management-group[open]>summary { border-bottom:1px solid rgba(255,255,255,.07); background:rgba(255,255,255,.025); }
+.order-management-group[open]>summary .order-management-chevron { transform:rotate(90deg); color:var(--orange-light); }
+.order-management-group-content { display:grid; gap:12px; padding:15px; }
+.order-management-group-content>.panel,
+.order-management-group-content>.section-gap { margin:0; }
+.order-management-group-content .discount-management-panel,
+.order-management-group-content .branch-transfer-inbox-link,
+.order-management-group-content .branch-transfer-panel,
+.order-management-group-content .transfer-owner-panel,
+.order-management-group-content #responsibility-history { padding:0!important; border:0; background:transparent; box-shadow:none; }
+.order-management-group-content .discount-management-panel .section-heading,
+.order-management-group-content .branch-transfer-panel .section-heading,
+.order-management-group-content .transfer-owner-panel .section-heading { margin-bottom:12px; }
+.order-management-group-content .branch-transfer-inbox-link { padding:0!important; }
+.order-management-group-content .branch-transfer-panel form,
+.order-management-group-content .transfer-owner-form { max-width:none; }
+.order-management-dialog-footer {
+  display:flex; justify-content:flex-end; padding:13px 20px 18px;
+  border-top:1px solid rgba(255,255,255,.08);
+}
+@media (max-width:600px) {
+  .order-management-launcher { align-items:flex-start; flex-direction:column; padding:15px; }
+  .order-management-launcher .button { width:100%; }
+  .order-management-dialog { width:calc(100vw - 18px); max-height:92vh; border-radius:14px; }
+  .order-management-dialog-header { padding:18px 16px 14px; }
+  .order-management-dialog-content { padding:13px 11px; }
+  .order-management-group-content { padding:12px; }
+  .order-management-dialog-footer { padding:12px 14px 15px; }
+}
