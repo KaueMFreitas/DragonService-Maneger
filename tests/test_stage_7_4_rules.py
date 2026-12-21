@@ -22,9 +22,10 @@ class Stage74WorkflowRuleTests(unittest.TestCase):
     def test_receivable_uses_origin_as_legacy_fallback(self):
         self.assertEqual(sale_responsible_branch_id(SimpleNamespace(responsible_branch_id=None,origin_branch_id=1)),1)
 
-    def _commission_sale(self, role="vendedor", delivered=False):
+    def _commission_sale(self, role="vendedor", delivered=False, creator_role="vendedor"):
         now = datetime.utcnow()
         responsible = SimpleNamespace(id=20, role=role, access_role=None)
+        creator = SimpleNamespace(id=10, role=creator_role, access_role=None)
         payment = SimpleNamespace(
             amount=Decimal("100.00"), status="active",
             paid_at=now, created_at=now, method="pix", credit_installments=None,
@@ -37,7 +38,7 @@ class Stage74WorkflowRuleTests(unittest.TestCase):
             commission_rate=Decimal("10.00"), commission_amount=Decimal("0.00"),
             commission_paid=False, commission_user_id=None,
             commission_finalized_at=None, commission_earned_at=None,
-            responsible=responsible, seller=responsible,
+            responsible=responsible, seller=creator, seller_id=10,
         )
 
     def test_commission_waits_for_delivery_even_when_fully_paid(self):
@@ -53,6 +54,15 @@ class Stage74WorkflowRuleTests(unittest.TestCase):
         self.assertEqual(sale.commission_user_id, 20)
         self.assertEqual(sale.commission_amount, Decimal("10.00"))
         self.assertIsNotNone(sale.commission_finalized_at)
+
+    def test_admin_created_order_assigned_to_seller_before_completion(self):
+        sale = self._commission_sale(
+            role="vendedor", creator_role="admin", delivered=True
+        )
+        refresh_sale_financial_state(sale)
+        self.assertEqual(sale.seller_id, 10)
+        self.assertEqual(sale.commission_user_id, 20)
+        self.assertEqual(sale.commission_amount, Decimal("10.00"))
 
     def test_manager_completion_freezes_without_commission(self):
         sale = self._commission_sale(role="gerencia", delivered=True)
