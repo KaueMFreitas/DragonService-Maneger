@@ -1957,3 +1957,64 @@ h2 { font-size: 18px; margin-bottom: 14px; }
   .goal-report-export-form select,
   .goal-report-export-form button { flex: 1; min-width: 0; }
 }
+
+
+/* Menu lateral — submenu administrativo recolhível. */
+.navigation { flex-wrap: wrap; overflow: visible; }
+.navigation-menu { position: relative; flex: 0 0 auto; min-width: 0; }
+.navigation-menu > summary { list-style: none; }
+.navigation-menu > summary::-webkit-details-marker { display: none; }
+.navigation-menu-trigger {
+  min-height: 39px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: #24282d;
+  color: #d6d7d8;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.navigation-menu-trigger:hover,
+.navigation-menu-trigger:focus-visible,
+.navigation-menu[open] > .navigation-menu-trigger {
+  border-color: var(--orange);
+  color: #fff;
+  outline: none;
+}
+.navigation-menu-icon { width: 15px; display: grid; gap: 3px; }
+.navigation-menu-icon i { display: block; width: 15px; height: 2px; border-radius: 2px; background: currentColor; }
+.navigation-menu-chevron { margin-left: 2px; color: var(--muted); font-size: 15px; transition: transform .15s ease; }
+.navigation-menu[open] .navigation-menu-chevron { transform: rotate(180deg); }
+.navigation-submenu { display: none; grid-template-columns: minmax(0,1fr); gap: 5px; width: 100%; padding: 7px 0 0 12px; }
+.navigation-menu[open] { flex-basis: 100%; }
+.navigation-menu[open] .navigation-submenu { display: grid; }
+.navigation .navigation-submenu a {
+  display: block;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid rgba(255,255,255,.045);
+  border-radius: 8px;
+  background: #1e2227;
+  color: #c9cbce;
+  font-size: 11px;
+}
+.navigation .navigation-submenu a:hover,
+.navigation .navigation-submenu a:focus-visible {
+  border-color: var(--orange);
+  color: #fff;
+}
+@media (min-width: 600px) {
+  .navigation-menu-trigger { font-size: 13px; padding: 11px 14px; }
+}
+@media (min-width: 1050px) {
+  .navigation-menu { width: 100%; }
+  .navigation-menu-trigger { width: 100%; padding: 12px 13px; font-size: 13px; }
+  .navigation-menu[open] { flex-basis: auto; }
+  .navigation-submenu { padding: 7px 0 0 11px; }
+  .navigation .navigation-submenu a { padding: 10px 12px; }
+}
