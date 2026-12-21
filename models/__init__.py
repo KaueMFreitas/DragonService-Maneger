@@ -10,7 +10,7 @@ from .user import User
 from .permissions import Role, Permission, RolePermission, UserPermissionOverride, PermissionAuditLog
 from .customer import Customer, Vehicle
 from .service import Service, ServicePriceHistory, AppSetting
-from .sale import Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, SaleDiscount
+from .sale import Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, SaleDiscount, SaleDeliveryConfirmation
 from .commission import CommissionPayment, CommissionPaymentItem
 from .goals import MonthlyGoalRecord, MonthlyGoalOverride
 from .operational import OperationalJob, OperationalTask, OperationalEvent, OperationalNotification
@@ -41,6 +41,7 @@ __all__ = [
     "SaleCommissionHistory",
     "SaleResponsibilityRequest",
     "SaleDiscount",
+    "SaleDeliveryConfirmation",
     "CommissionPayment",
     "CommissionPaymentItem",
     "MonthlyGoalRecord",
