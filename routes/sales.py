@@ -114,7 +114,9 @@ def _apply_branch_transfer(item, actor, final_status):
     previous_branch_id = order.responsible_branch_id or order.origin_branch_id
     destination_id = item.destination_branch_id
     order.responsible_branch_id = destination_id
-    order.responsible_id = item.requested_by_id
+    # O aprovador vinculado ao destino assume a responsabilidade inicial.
+    # Em transferência direta, o ator é o próprio solicitante.
+    order.responsible_id = actor.id
     # Libera a atribuição operacional da filial anterior para nova distribuição.
     operational_job = OperationalJob.query.filter_by(sale_id=order.id).first()
     if operational_job:
@@ -126,7 +128,7 @@ def _apply_branch_transfer(item, actor, final_status):
             description=f"Pedido transferido da filial #{previous_branch_id or 'não identificada'} para a filial #{destination_id}. A responsabilidade operacional foi liberada para nova atribuição.",
         ))
     item.previous_branch_id = previous_branch_id
-    item.new_responsible_id = item.requested_by_id
+    item.new_responsible_id = actor.id
     item.reviewed_by_id = actor.id
     item.reviewed_at = datetime.utcnow()
     item.status = final_status
@@ -1272,7 +1274,7 @@ def decide_branch_transfer(request_id):
                 recipient_id=item.requested_by_id,
                 sale_id=order.id,
                 title="Transferência de filial aprovada",
-                message=f"A transferência do pedido #{order.id} foi aprovada. Você agora é o responsável pela filial {item.destination_branch.name}.",
+                message=f"A transferência do pedido #{order.id} foi aprovada para a filial {item.destination_branch.name}. A responsabilidade inicial foi assumida por {actor.display_name}.",
                 kind="branch_transfer_approved",
             ))
             flash("Transferência aprovada. A filial e o responsável pelo pedido foram atualizados.", "success")

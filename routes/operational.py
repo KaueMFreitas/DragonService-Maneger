@@ -47,7 +47,10 @@ def index():
     guard()
     sales_query = branch_scope_query(Sale.query.filter_by(status="sold"))
     if current_user.role == "vendedor":
-        sales_query = sales_query.filter_by(seller_id=current_user.id)
+        sales_query = sales_query.filter(or_(
+            Sale.seller_id == current_user.id,
+            Sale.responsible_id == current_user.id,
+        ))
     sales = sales_query.all()
     for sale in sales:
         ensure_operational_job(sale, current_user.id)
