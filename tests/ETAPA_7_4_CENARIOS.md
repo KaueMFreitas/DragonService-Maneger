@@ -69,14 +69,15 @@ Executar somente no banco de testes. Não utilizar o banco de produção.
 ## 7.4.9 — Fluxos ponta a ponta com perfis diferentes
 1. Vendedor A cria pedido e Gerente A acompanha.
 2. Pedido é transferido para B; Gerente B aprova e responsável de B assume.
-3. Operacional conclui tarefas; responsável comercial confirma entrega.
-4. Financeiro registra/estorna movimentos e quita comissão; validar histórico.
-5. Gerências A/B, vendedor e Administrador conferem somente informações permitidas.
+3. Vendedor responsável confirma a entrega diretamente no pedido, sem ficha ou liberação operacional; conferir usuário, data e horário registrados.
+4. Gerente B e Administrador também conseguem confirmar entregas dentro do próprio escopo; Gerente A e vendedor que deixou de ser responsável não conseguem confirmar pedido de B (HTTP 403).
+5. Financeiro registra/estorna movimentos e quita comissão; validar histórico.
+6. Gerências A/B, vendedor e Administrador conferem somente informações permitidas.
 
 ## Critérios de aprovação
 - Os nove fluxos funcionam em conjunto sem erros inesperados.
 - Valores, pagamentos, estornos, comissões e históricos permanecem consistentes.
 - Origem, filial responsável e filial de cada movimento respeitam regras próprias.
-- Nenhum usuário ultrapassa permissões ou escopo de filial.
+- Nenhum usuário ultrapassa permissões ou escopo de filiais.
 - Dashboard, financeiro e relatórios são consistentes com as regras de atribuição.
-- Confirmação comercial de entrega atualiza também a ficha operacional.
+- A confirmação da entrega ocorre diretamente no pedido, sem dependência do setor Operacional, e mantém o histórico de cada confirmação.
