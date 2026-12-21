@@ -7,7 +7,7 @@ from sqlalchemy import inspect, text
 from extensions import db
 from models import Permission, Role, RolePermission
 
-VERSION = "2026_12_19_sales_workflow_v1"
+VERSION = "2026_12_20_sales_workflow_v2"
 PERMISSIONS = [
     ("sales.branch_transfer.request", "Solicitar transferência entre filiais", "sales"),
     ("sales.branch_transfer.approve", "Aprovar transferências entre filiais", "sales"),
@@ -95,7 +95,8 @@ def apply_sales_workflow_migration():
                 {"version": VERSION},
             ).first() is not None
 
-    has_schema_changes = any(missing.values())
+    delivery_history_missing = "sale_delivery_confirmation" not in tables
+    has_schema_changes = any(missing.values()) or delivery_history_missing
     if has_schema_changes:
         _backup_database()
         with db.engine.begin() as connection:
@@ -128,6 +129,18 @@ def apply_sales_workflow_migration():
             connection.execute(text(
                 "CREATE INDEX IF NOT EXISTS ix_sale_responsibility_request_destination_branch_id "
                 "ON sale_responsibility_request(destination_branch_id)"
+            ))
+            connection.execute(text("""
+                CREATE TABLE IF NOT EXISTS sale_delivery_confirmation (
+                    id INTEGER PRIMARY KEY,
+                    sale_id INTEGER NOT NULL REFERENCES sale(id) ON DELETE CASCADE,
+                    confirmed_by_id INTEGER REFERENCES user(id) ON DELETE SET NULL,
+                    confirmed_at DATETIME NOT NULL
+                )
+            """))
+            connection.execute(text(
+                "CREATE INDEX IF NOT EXISTS ix_sale_delivery_confirmation_sale_id "
+                "ON sale_delivery_confirmation(sale_id)"
             ))
 
     if "schema_migration" not in tables:
