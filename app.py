@@ -648,11 +648,12 @@ def create_app():
     )
 
     db.init_app(app)
-    if db.engine.dialect.name == "sqlite":
-        event.listen(db.engine, "connect", enable_sqlite_foreign_keys)
-        with db.engine.connect() as connection:
-            if connection.exec_driver_sql("PRAGMA foreign_keys").scalar_one() != 1:
-                raise RuntimeError("Não foi possível ativar as chaves estrangeiras do SQLite.")
+    with app.app_context():
+        if db.engine.dialect.name == "sqlite":
+            event.listen(db.engine, "connect", enable_sqlite_foreign_keys)
+            with db.engine.connect() as connection:
+                if connection.exec_driver_sql("PRAGMA foreign_keys").scalar_one() != 1:
+                    raise RuntimeError("Não foi possível ativar as chaves estrangeiras do SQLite.")
     login_manager.init_app(app)
     csrf.init_app(app)
     login_manager.login_view = "auth.login"
