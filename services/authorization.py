@@ -191,7 +191,13 @@ def can_access_sale(sale, user=None):
     branch_ids = branch_ids_for_user(user)
     current_branch = sale.responsible_branch_id or sale.origin_branch_id
     if branch_ids is not None and current_branch not in branch_ids:
-        return False
+        is_responsible_seller = (
+            role_slug(user) == "vendedor"
+            and has_permission("sales.view_own", user)
+            and sale.responsible_id == user.id
+        )
+        if not is_responsible_seller:
+            return False
     if has_permission("sales.view_all", user):
         return True
     return has_permission("sales.view_own", user) and user.id in {
@@ -206,11 +212,16 @@ def sale_scope_query(query, user=None):
     branch_ids = branch_ids_for_user(user)
     if branch_ids is not None:
         if not branch_ids:
+            if role_slug(user) == "vendedor" and has_permission("sales.view_own", user):
+                return query.filter(Sale.responsible_id == user.id)
             return query.filter(Sale.id == -1)
-        query = query.filter(
+        branch_filter = (
             Sale.responsible_branch_id.in_(branch_ids)
             | ((Sale.responsible_branch_id.is_(None)) & Sale.origin_branch_id.in_(branch_ids))
         )
+        if role_slug(user) == "vendedor" and has_permission("sales.view_own", user):
+            branch_filter = branch_filter | (Sale.responsible_id == user.id)
+        query = query.filter(branch_filter)
     if has_permission("sales.view_all", user):
         return query
     if has_permission("sales.view_own", user):
