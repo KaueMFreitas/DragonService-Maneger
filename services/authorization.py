@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from flask import abort
 from flask_login import current_user, login_required
 from sqlalchemy import or_
-from models import Permission, RolePermission, UserPermissionOverride, Sale, User, UserBranchAccess
+from models import Permission, RolePermission, UserPermissionOverride, Sale, User, UserBranchAccess, CommissionPayment
 
 LOCAL_ZONE = ZoneInfo("America/Sao_Paulo")
 
@@ -136,6 +136,32 @@ def branch_origin_scope_query(query, user=None):
     if not branch_ids:
         return query.filter(Sale.id == -1)
     return query.filter(Sale.origin_branch_id.in_(branch_ids))
+
+
+def commission_branch_scope_query(query, user=None):
+    """Limita comissões pela filial principal atual do titular, sem alterar a origem da venda."""
+    user = user or current_user
+    branch_ids = branch_ids_for_user(user)
+    if branch_ids is None:
+        return query
+    if not branch_ids:
+        return query.filter(Sale.id == -1)
+    return query.join(User, Sale.commission_user_id == User.id).filter(
+        User.primary_branch_id.in_(branch_ids)
+    )
+
+
+def commission_payment_branch_scope_query(query, user=None):
+    """Limita quitações pela filial atual do funcionário, preservando a filial histórica dos itens."""
+    user = user or current_user
+    branch_ids = branch_ids_for_user(user)
+    if branch_ids is None:
+        return query
+    if not branch_ids:
+        return query.filter(CommissionPayment.id == -1)
+    return query.join(User, CommissionPayment.employee_id == User.id).filter(
+        User.primary_branch_id.in_(branch_ids)
+    )
 
 
 def branch_movement_scope_query(query, movement_model, user=None):
