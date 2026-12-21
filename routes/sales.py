@@ -130,9 +130,10 @@ def _apply_branch_transfer(item, actor, final_status):
     previous_branch_id = order.responsible_branch_id or order.origin_branch_id
     destination_id = item.destination_branch_id
     order.responsible_branch_id = destination_id
-    # O aprovador vinculado ao destino assume a responsabilidade inicial.
-    # Em transferência direta, o ator é o próprio solicitante.
-    order.responsible_id = actor.id
+    # A pessoa que solicitou a transferência continua responsável pelo pedido.
+    # O aprovador registra a decisão, mas não toma a responsabilidade do solicitante.
+    requester_id = item.requested_by_id or actor.id
+    order.responsible_id = requester_id
     # Libera a atribuição operacional da filial anterior para nova distribuição.
     operational_job = OperationalJob.query.filter_by(sale_id=order.id).first()
     if operational_job:
@@ -144,7 +145,7 @@ def _apply_branch_transfer(item, actor, final_status):
             description=f"Pedido transferido da filial #{previous_branch_id or 'não identificada'} para a filial #{destination_id}. A responsabilidade operacional foi liberada para nova atribuição.",
         ))
     item.previous_branch_id = previous_branch_id
-    item.new_responsible_id = actor.id
+    item.new_responsible_id = requester_id
     item.reviewed_by_id = actor.id
     item.reviewed_at = datetime.utcnow()
     item.status = final_status
