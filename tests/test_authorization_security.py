@@ -101,7 +101,7 @@ class BranchAuthorizationTests(TestCase):
 
         branch_filter = query.filter.call_args_list[0][0][0]
         sql = str(branch_filter)
-        self.assertIn("sales.responsible_id", sql)
+        self.assertIn("sale.responsible_id", sql)
         self.assertIn(" OR ", sql)
 
     @patch.object(authorization, "has_permission", return_value=False)
