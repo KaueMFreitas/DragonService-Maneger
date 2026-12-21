@@ -137,16 +137,32 @@ def refresh_sale_financial_state(sale):
         sale.credit_installments = None
         sale.paid_at = None
 
-    if not sale.commission_paid:
-        previous_amount = money(sale.commission_amount)
-        calculated_amount = (
-            money(total * money(sale.commission_rate) / Decimal("100"))
-            if amounts["lifetime_net_received"] >= total and total > 0
-            else Decimal("0.00")
-        )
-        sale.commission_amount = calculated_amount
-        if calculated_amount > 0 and previous_amount <= 0:
-            sale.commission_earned_at = datetime.utcnow()
+    if not sale.commission_paid and sale.commission_finalized_at is None:
+        # A comissão só é adquirida quando pagamento e entrega estão confirmados.
+        # O resultado é congelado mesmo se o responsável for Admin/Gerência.
+        if (
+            sale.status == "sold"
+            and sale.delivered
+            and sale.payment_confirmed
+            and total > 0
+            and amounts["lifetime_net_received"] >= total
+        ):
+            from services.authorization import role_slug
+            responsible = sale.responsible or sale.seller
+            sale.commission_user_id = (
+                responsible.id
+                if responsible and role_slug(responsible) == "vendedor"
+                else None
+            )
+            sale.commission_finalized_at = datetime.utcnow()
+            if sale.commission_user_id:
+                sale.commission_amount = money(
+                    total * money(sale.commission_rate) / Decimal("100")
+                )
+                if money(sale.commission_amount) > 0:
+                    sale.commission_earned_at = sale.commission_finalized_at
+            else:
+                sale.commission_amount = Decimal("0.00")
     return amounts
 
 
@@ -164,6 +180,12 @@ def start_new_payment_cycle(sale):
     sale.credit_installments = None
     sale.paid_at = None
     sale.commission_amount = Decimal("0.00")
+    if not sale.commission_paid:
+        # A comissão do ciclo anterior permanece na auditoria; o novo ciclo
+        # poderá adquirir outra comissão somente após pagamento + entrega.
+        sale.commission_user_id = None
+        sale.commission_finalized_at = None
+        sale.commission_earned_at = None
 
 
 def build_monthly_chart_data(seller_id=None, month_count=6, start_period=None, end_period=None, branch_id=None, start_date=None, end_date=None):
