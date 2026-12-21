@@ -56,7 +56,7 @@
       {% for user in users %}
       <tr class="users-data-row">
         <td>
-          <strong>{{ user.display_name }}</strong>
+          <button class="users-name-trigger" type="button" data-open-dialog="manage-user-{{ user.id }}">{{ user.display_name }}</button>
           {% if user.id == current_user.id %}<small class="table-sub">Sua conta</small>{% endif %}
           <small class="users-mobile-contact">{{ user.phone or 'Telefone não informado' }} · {{ user.email or 'E-mail não informado' }}</small>
         </td>
