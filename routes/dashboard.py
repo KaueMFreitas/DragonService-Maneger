@@ -119,12 +119,19 @@ def index():
         (sale_amounts(sale)["balance"] for sale in active_sales),
         Decimal("0.00"),
     )
+    commission_query = branch_origin_scope_query(
+        Sale.query.filter(
+            Sale.status.in_(("sold", "cancelled")),
+            Sale.commission_amount > 0,
+            Sale.commission_paid.is_(False),
+        )
+    )
+    if not has_permission("dashboard.view_all"):
+        commission_query = commission_query.filter(
+            Sale.commission_user_id == current_user.id
+        )
     commission_due = sum(
-        (
-            money(sale.commission_amount)
-            for sale in all_financial_sales
-            if not sale.commission_paid
-        ),
+        (money(sale.commission_amount) for sale in commission_query.all()),
         Decimal("0.00"),
     )
     # Vendas canceladas após a quitação continuam compondo a comissão do vendedor.
