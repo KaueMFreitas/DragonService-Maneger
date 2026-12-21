@@ -584,6 +584,16 @@ def migrate_commission_schema():
                 WHERE (commission_amount > 0 OR commission_paid = 1)
                   AND commission_user_id IS NULL
             """))
+            # Pedidos antigos já concluídos sem comissão também ficam congelados:
+            # uma transferência posterior não pode criar direito retroativo.
+            connection.execute(text("""
+                UPDATE sale
+                SET commission_finalized_at = COALESCE(
+                    paid_confirmed_at, paid_at, sold_at, created_at
+                )
+                WHERE status='sold' AND delivered=1 AND payment_confirmed=1
+                  AND commission_finalized_at IS NULL
+            """))
         if "operational_notification" in tables:
             notification_columns = {column["name"] for column in inspector.get_columns("operational_notification")}
             if "resolved_at" not in notification_columns:
