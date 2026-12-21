@@ -476,7 +476,7 @@ def index():
             if order and (
                 (accessible_branch_ids is not None and order.origin_branch_id not in accessible_branch_ids)
                 or (selected_branch_id and order.origin_branch_id != selected_branch_id)
-                or (selected_seller_id and order.seller_id != selected_seller_id)
+                or (selected_seller_id and order.commission_user_id != selected_seller_id)
             ):
                 continue
             eligible = bool(
