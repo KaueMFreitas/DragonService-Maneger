@@ -2207,3 +2207,238 @@ h2 { font-size: 18px; margin-bottom: 14px; }
   .settings-page-footer .admin-shortcuts { width: 100%; }
   .settings-page-footer .admin-shortcuts .button { flex: 1; }
 }
+
+
+/* Gestão de usuários — identidade alinhada à tela de configurações. */
+.users-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding-bottom: 18px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.users-page-header .eyebrow { margin-bottom: 7px; }
+.users-page-header h1 { margin-bottom: 6px; letter-spacing: -.7px; }
+.users-header-mark {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(233,101,50,.35);
+  border-radius: 15px;
+  background: linear-gradient(145deg,rgba(233,101,50,.16),rgba(233,101,50,.035));
+  color: var(--orange-light);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+}
+.users-create-card,
+.users-list-card {
+  padding: 20px;
+  border-color: #343a41;
+  border-radius: 15px;
+  background: linear-gradient(155deg,#202429 0%,#191c20 78%);
+  box-shadow: 0 9px 24px rgba(0,0,0,.12);
+}
+.users-section-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.users-section-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border: 1px solid rgba(233,101,50,.28);
+  border-radius: 10px;
+  background: rgba(233,101,50,.10);
+  color: var(--orange-light);
+  font-size: 23px;
+  font-weight: 400;
+  line-height: 1;
+}
+.users-section-heading .eyebrow {
+  margin: 1px 0 5px;
+  font-size: 9px;
+  letter-spacing: 1.35px;
+}
+.users-section-heading h2 {
+  margin: 0 0 5px;
+  font-size: 17px;
+  letter-spacing: -.2px;
+}
+.users-section-heading .muted {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.users-password-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 17px 0 18px;
+  padding: 11px 13px;
+  border: 1px solid rgba(233,101,50,.18);
+  border-radius: 9px;
+  background: rgba(233,101,50,.055);
+  color: #c5c7ca;
+  font-size: 11px;
+  line-height: 1.55;
+}
+.users-password-note strong { color: #f0a17e; }
+.users-note-symbol {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  border: 1px solid rgba(233,101,50,.55);
+  border-radius: 50%;
+  color: var(--orange-light);
+  font-size: 10px;
+  font-weight: 800;
+}
+.users-create-form {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 14px;
+  align-items: end;
+}
+.users-create-form .field { gap: 7px; }
+.users-create-form .field label {
+  color: #e7e5e2;
+  font-size: 10px;
+}
+.users-create-form .field input,
+.users-create-form .field select {
+  min-height: 42px;
+  padding: 10px 12px;
+  border-color: #3a4149;
+  border-radius: 9px;
+  background-color: #121519;
+  font-size: 12px;
+}
+.users-create-form .field input:focus,
+.users-create-form .field select:focus {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 3px rgba(233,101,50,.11);
+}
+.users-create-form .optional-tag { color: var(--muted); }
+.users-create-submit {
+  display: flex;
+  align-items: end;
+  min-height: 42px;
+}
+.users-create-submit .button {
+  width: 100%;
+  min-height: 42px;
+  border-radius: 9px;
+  font-size: 11px;
+}
+.users-list-card { margin-top: 17px; }
+.users-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 17px;
+}
+.users-list-icon { font-size: 19px; }
+.users-list-count {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border: 1px solid #3a4149;
+  border-radius: 20px;
+  background: #171b1f;
+  color: #d4d6d8;
+  font-size: 10px;
+  font-weight: 700;
+}
+.users-table-wrap {
+  overflow-x: auto;
+  border-top: 1px solid rgba(255,255,255,.07);
+}
+.users-data-table {
+  width: 100%;
+  min-width: 1160px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.users-data-table thead th {
+  padding: 12px 10px;
+  background: #1b1f23;
+  color: #9da3aa;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .65px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.users-data-table tbody td {
+  padding: 13px 10px;
+  border-bottom: 1px solid rgba(255,255,255,.075);
+  color: #d5d7d9;
+  font-size: 11px;
+  vertical-align: middle;
+}
+.users-data-table tbody tr:last-child td { border-bottom: 0; }
+.users-data-table tbody tr:hover td { background: rgba(255,255,255,.018); }
+.users-data-table tbody td:first-child strong { color: #f0f1f2; font-size: 11px; }
+.users-data-table .users-username {
+  color: #e7a080;
+  font-weight: 700;
+}
+.users-data-table .status {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 9px;
+  border-radius: 20px;
+  font-size: 9px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.users-action-stack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 320px;
+  max-width: 390px;
+}
+.users-action-stack form { display: inline-flex; margin: 0; }
+.users-action-stack .button,
+.users-action-stack .self-permission-note {
+  min-height: 30px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  font-size: 9px;
+  white-space: nowrap;
+}
+.users-action-stack .self-permission-note {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(255,255,255,.08);
+  color: var(--muted);
+}
+@media (min-width: 760px) {
+  .users-create-form { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 15px 13px; }
+  .users-branch-field { grid-column: 1 / 2; }
+  .users-create-submit { grid-column: 2 / 3; }
+}
+@media (min-width: 1250px) {
+  .users-create-form { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .users-branch-field { grid-column: auto; }
+  .users-create-submit { grid-column: auto; }
+}
+@media (max-width: 520px) {
+  .users-page-header { align-items: flex-start; }
+  .users-header-mark { width: 43px; height: 43px; border-radius: 12px; font-size: 10px; }
+  .users-create-card, .users-list-card { padding: 15px; }
+  .users-list-heading { align-items: flex-start; }
+  .users-list-count { margin-top: 4px; }
+}
