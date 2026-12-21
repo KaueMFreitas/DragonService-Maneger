@@ -525,7 +525,7 @@ def index():
     annual_trend_rows = [annual_totals[year] for year in sorted(annual_totals)]
     commission_summary_rows = sorted(
         filtered_sales,
-        key=lambda sale: ((sale.seller.display_name if sale.seller else "").lower(), sale.id),
+        key=lambda sale: ((sale.commission_recipient.display_name if sale.commission_recipient else "").lower(), sale.id),
     )
     commission_page = max(request.args.get("commission_page", 1, type=int) or 1, 1)
     commission_per_page = 10
