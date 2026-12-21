@@ -412,6 +412,10 @@ def index():
             Sale.commission_amount > 0,
             Sale.commission_user_id.isnot(None),
         ))
+        if selected_branch_id:
+            pending_query = pending_query.filter(
+                Sale.commission_recipient.has(User.primary_branch_id == selected_branch_id)
+            )
         if selected_seller_id:
             pending_query = pending_query.filter(Sale.commission_user_id == selected_seller_id)
         pending_by_employee = {}
