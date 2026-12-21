@@ -11,10 +11,10 @@ from flask import (
 from flask_login import login_required, current_user
 from sqlalchemy import and_, or_, func
 
-from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, SaleDiscount, Customer, Vehicle, Service, User, UserBranchAccess, OperationalNotification, OperationalJob, OperationalEvent, Branch, BranchServicePrice, SaleBranchAssignment
+from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, SaleDiscount, SaleDeliveryConfirmation, Customer, Vehicle, Service, User, UserBranchAccess, OperationalNotification, OperationalJob, OperationalEvent, Branch, BranchServicePrice, SaleBranchAssignment
 from services.financials import sale_amounts, refresh_sale_financial_state, start_new_payment_cycle
 from utils import money, admin_required
-from services.authorization import has_permission, is_platform_admin, permission_required, can_access_sale as user_can_access_sale, sale_scope_query, branch_scope_query, branch_ids_for_user, can_access_branch
+from services.authorization import has_permission, is_platform_admin, permission_required, can_access_sale as user_can_access_sale, sale_scope_query, branch_scope_query, branch_ids_for_user, can_access_branch, role_slug
 from services.settings import get_setting
 from services.pdf_generator import create_sale_pdf
 
@@ -36,6 +36,22 @@ def can_manage_order(order):
         has_permission("sales.manage_own")
         and current_user.id in {order.responsible_id, order.seller_id}
     )
+
+
+def can_confirm_delivery_order(order):
+    """Vendedor responsável ou administrador/gerente autorizado à filial confirma a entrega."""
+    if not user_can_access_sale(order):
+        return False
+
+    role = role_slug()
+    if role == "admin":
+        return True
+    if role == "gerencia":
+        branch_id = order.responsible_branch_id or order.origin_branch_id
+        return can_access_branch(branch_id)
+    if role == "vendedor":
+        return current_user.id == (order.responsible_id or order.seller_id)
+    return False
 
 
 def _user_linked_to_branch(user, branch_id):
@@ -1029,6 +1045,7 @@ def detail(sale_id):
     )
     return render_template(
         "sale_detail.html", sale=order, can_edit=can_manage_order(order),
+        can_confirm_delivery=can_confirm_delivery_order(order),
         can_cancel=can_manage_order(order) and has_permission("sales.cancel"),
         can_transfer=has_permission("sales.transfer"),
         can_review_reopen=can_review_reopen(), is_finalized=is_finalized,
@@ -1810,30 +1827,21 @@ def decide_sale_discount(discount_id):
 @login_required
 def confirm_delivery(sale_id):
     order = db.get_or_404(Sale, sale_id)
-    if not can_manage_order(order):
+    if not can_confirm_delivery_order(order):
         abort(403)
     if order.status != "sold":
         flash("Somente pedidos vendidos podem ter a entrega confirmada.", "warning")
     elif order.delivered:
         flash("A entrega deste veículo já foi confirmada.", "warning")
     else:
-        operational_job = OperationalJob.query.filter_by(sale_id=order.id).first()
-        if not operational_job or operational_job.status != "ready":
-            flash("A equipe operacional precisa liberar o veículo antes da confirmação comercial da entrega.", "warning")
-        else:
-            now = datetime.utcnow()
-            order.delivered = True
-            operational_job.status = "delivered"
-            operational_job.delivered_at = now
-            operational_job.updated_by_id = current_user.id
-            db.session.add(OperationalEvent(
-                job_id=operational_job.id,
-                actor_id=current_user.id,
-                event_type="delivered",
-                description="Entrega confirmada pelo responsável comercial no pedido.",
-            ))
-            db.session.commit()
-            flash("Entrega confirmada. A ficha operacional também foi finalizada; valores e comissão foram preservados.", "success")
+        db.session.add(SaleDeliveryConfirmation(
+            sale_id=order.id,
+            confirmed_by_id=current_user.id,
+            confirmed_at=datetime.utcnow(),
+        ))
+        order.delivered = True
+        db.session.commit()
+        flash("Entrega confirmada no pedido. Data, horário e responsável foram registrados; histórico financeiro e comissão foram preservados.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 
