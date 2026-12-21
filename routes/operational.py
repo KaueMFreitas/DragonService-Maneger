@@ -57,7 +57,7 @@ def operator_write_required():
 def index():
     guard()
     sales_query = branch_scope_query(Sale.query.filter_by(status="sold"))
-    if current_user.role == "vendedor":
+    if current_user.role == "vendedor" and not has_permission("sales.view_all"):
         sales_query = sales_query.filter(or_(
             Sale.seller_id == current_user.id,
             Sale.responsible_id == current_user.id,
