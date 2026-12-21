@@ -3147,3 +3147,354 @@ a.users-manage-option:hover {
   outline-offset: 3px;
   border-radius: 3px;
 }
+
+
+/* Ficha do pedido — hierarquia comercial, acompanhamento e ações administrativas. */
+.order-detail-page {
+  gap: clamp(13px,1.5vw,19px);
+  max-width: 1500px;
+  margin-inline: auto;
+}
+.order-detail-header {
+  padding: 7px 3px 18px;
+  gap: 18px;
+}
+.order-detail-header .eyebrow {
+  margin-bottom: 7px;
+  letter-spacing: 1.35px;
+}
+.order-detail-header h1 {
+  font-size: clamp(25px,2.5vw,34px);
+  letter-spacing: -.8px;
+}
+.order-detail-header .muted {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.order-detail-header .header-actions .button {
+  min-height: 38px;
+  padding-inline: 14px;
+  border-radius: 9px;
+}
+.order-detail-page .panel {
+  border-color: rgba(145,157,169,.22);
+  background: linear-gradient(145deg,rgba(31,36,41,.98),rgba(25,29,33,.98));
+  box-shadow: 0 5px 18px rgba(0,0,0,.10);
+}
+.order-detail-page .panel h2 {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -.15px;
+}
+.order-detail-top-grid {
+  grid-template-columns: minmax(0,1.08fr) minmax(310px,.92fr);
+  gap: 15px;
+}
+.order-detail-card {
+  padding: clamp(17px,2vw,23px)!important;
+}
+.order-detail-card .detail-grid {
+  gap: 17px 22px;
+}
+.order-detail-card .detail-grid small {
+  display: block;
+  margin-bottom: 5px;
+  color: #929ca5;
+  font-size: 10px;
+  letter-spacing: .15px;
+}
+.order-detail-card .detail-grid strong {
+  font-size: 11px;
+  line-height: 1.5;
+}
+.order-detail-card .summary-lines {
+  gap: 9px;
+}
+.order-detail-card .summary-lines > div {
+  font-size: 11px;
+}
+.order-detail-card .summary-lines .summary-total {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255,255,255,.10);
+}
+.order-detail-card .summary-lines .summary-total strong {
+  color: var(--orange-light);
+  font-size: clamp(19px,2vw,24px);
+  letter-spacing: -.5px;
+}
+.order-detail-card .commission-note {
+  margin-top: 13px;
+  padding: 10px 12px;
+  border: 1px solid rgba(233,101,50,.16);
+  border-radius: 9px;
+  background: rgba(233,101,50,.055);
+  font-size: 10px;
+  line-height: 1.5;
+}
+.order-detail-services {
+  padding: 17px 20px!important;
+}
+.order-detail-services .section-heading {
+  margin-bottom: 10px;
+}
+.order-detail-services .data-table thead th {
+  padding-top: 10px;
+  padding-bottom: 10px;
+  color: #9ba4ad;
+  font-size: 9px;
+  letter-spacing: .55px;
+}
+.order-detail-services .data-table tbody td {
+  padding-top: 12px;
+  padding-bottom: 12px;
+  font-size: 10px;
+}
+.order-detail-page .action-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px 20px;
+  border-color: rgba(76,190,145,.32);
+  background: linear-gradient(110deg,rgba(42,116,91,.13),rgba(25,29,33,.98) 62%);
+}
+.order-detail-page .action-panel h2 {
+  margin-bottom: 5px;
+}
+.order-detail-page .action-panel p {
+  margin: 0;
+  font-size: 11px;
+}
+.order-detail-page .action-panel form {
+  flex: 0 0 auto;
+}
+.order-detail-page .action-panel .button {
+  min-width: 145px;
+  min-height: 39px;
+}
+.order-detail-financial-grid {
+  grid-template-columns: minmax(0,.92fr) minmax(0,1.08fr);
+  align-items: stretch;
+  gap: 15px;
+}
+.order-detail-page .delivery-panel,
+.order-detail-page .order-detail-payment-card {
+  padding: clamp(17px,2vw,22px)!important;
+}
+.order-detail-page .delivery-panel {
+  border-color: rgba(76,190,145,.24);
+  background: linear-gradient(150deg,rgba(35,65,57,.30),rgba(25,29,33,.98) 48%);
+}
+.order-detail-page .delivery-panel .section-heading {
+  align-items: center;
+}
+.order-detail-page .delivery-panel .section-heading h2 {
+  font-size: 16px;
+}
+.order-detail-page .delivery-summary-grid > div {
+  min-height: 76px;
+  border-color: rgba(255,255,255,.09);
+  border-radius: 10px;
+  background: rgba(9,14,16,.23);
+}
+.order-detail-page .delivery-summary-grid strong {
+  font-size: 13px;
+}
+.order-detail-page .delivery-date-form {
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+.order-detail-page .delivery-date-form .button {
+  min-height: 41px;
+}
+.order-detail-page .delivery-panel > form.section-gap .button {
+  min-height: 42px;
+  border-radius: 9px;
+}
+.order-detail-payment-card h2 {
+  margin-bottom: 7px!important;
+  font-size: 16px!important;
+}
+.order-detail-payment-card > .field-help {
+  margin: 0 0 10px;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.order-detail-payment-card > p {
+  margin: 0 0 11px;
+}
+.order-detail-payment-card .summary-lines {
+  gap: 0;
+  padding: 5px 13px;
+  border-color: rgba(255,255,255,.09);
+  background: rgba(8,12,15,.22);
+}
+.order-detail-payment-card .summary-lines > div {
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(255,255,255,.055);
+  font-size: 10px;
+}
+.order-detail-payment-card .summary-lines > div:last-child {
+  border-bottom: 0;
+}
+.order-detail-payment-card .summary-lines .summary-total {
+  align-items: center;
+  margin-top: 3px;
+  padding: 13px 0 10px;
+}
+.order-detail-payment-card .summary-lines .summary-total span {
+  color: #e7e9eb;
+  font-weight: 750;
+}
+.order-detail-payment-card .summary-lines .summary-total strong {
+  color: var(--orange-light);
+  font-size: 21px;
+}
+.order-detail-payment-card .combined-payment-form {
+  gap: 11px;
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 11px;
+  background: rgba(255,255,255,.025);
+}
+.order-detail-payment-card .combined-payment-form h3 {
+  margin: 0;
+  font-size: 13px;
+}
+.order-detail-payment-card .combined-payment-form > .field-help {
+  margin: -5px 0 0;
+  font-size: 10px;
+}
+.order-detail-payment-card .payment-entry-row {
+  align-items: end;
+  gap: 9px;
+}
+.order-detail-payment-card .combined-payment-form > button {
+  min-height: 38px;
+  border-radius: 8px;
+}
+.order-detail-page .discount-management-panel,
+.order-detail-page .branch-transfer-panel,
+.order-detail-page .transfer-owner-panel,
+.order-detail-page .branch-transfer-inbox-link {
+  padding: 17px 20px;
+}
+.order-detail-page .discount-management-panel .section-heading,
+.order-detail-page .branch-transfer-panel .section-heading,
+.order-detail-page .transfer-owner-panel .section-heading {
+  margin-bottom: 12px;
+}
+.order-detail-page .discount-management-panel .muted,
+.order-detail-page .branch-transfer-panel .muted,
+.order-detail-page .transfer-owner-panel .muted {
+  max-width: 780px;
+  margin: 4px 0 0;
+  font-size: 10px;
+  line-height: 1.55;
+}
+.order-detail-page .branch-transfer-panel form,
+.order-detail-page .transfer-owner-panel form {
+  max-width: 900px;
+}
+.order-detail-page .branch-transfer-panel textarea {
+  min-height: 74px;
+}
+.order-detail-page .transfer-owner-form {
+  display: grid;
+  grid-template-columns: minmax(220px,360px) auto;
+  align-items: end;
+  gap: 10px;
+}
+.order-detail-page .transfer-owner-submit {
+  min-height: 40px;
+}
+.order-detail-page .branch-transfer-inbox-link {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+.order-detail-page .branch-transfer-inbox-link .button {
+  min-height: 36px;
+}
+.order-detail-page .details-box {
+  border-color: rgba(145,157,169,.22);
+}
+.order-detail-page .order-bottom-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  border-top: 1px solid rgba(255,255,255,.09);
+}
+.order-detail-page .order-bottom-controls .button {
+  min-height: 36px;
+  padding-inline: 13px;
+  border-radius: 8px;
+}
+.order-state-created .order-detail-services {
+  margin-bottom: 0;
+}
+.order-state-created .action-panel {
+  margin-top: 1px;
+}
+.order-state-cancelled .cancellation-panel {
+  border-color: rgba(220,85,85,.3);
+}
+.order-detail-page .order-notes {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: rgba(255,255,255,.035);
+  font-size: 11px;
+}
+.order-detail-page .order-notes p {
+  margin: 5px 0 0;
+  color: #b7bec5;
+  line-height: 1.55;
+}
+@media (max-width: 900px) {
+  .order-detail-top-grid,
+  .order-detail-financial-grid {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .order-detail-page .action-panel {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .order-detail-page .action-panel form,
+  .order-detail-page .action-panel .button {
+    width: 100%;
+  }
+}
+@media (max-width: 600px) {
+  .order-detail-header {
+    gap: 12px;
+  }
+  .order-detail-header .header-actions {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  .order-detail-header .header-actions .button:last-child {
+    grid-column: 1 / -1;
+  }
+  .order-detail-card .detail-grid {
+    grid-template-columns: minmax(0,1fr);
+    gap: 12px;
+  }
+  .order-detail-page .delivery-date-form,
+  .order-detail-page .transfer-owner-form {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .order-detail-page .delivery-date-form .button,
+  .order-detail-page .transfer-owner-submit {
+    width: 100%;
+  }
+  .order-detail-page .discount-management-panel,
+  .order-detail-page .branch-transfer-panel,
+  .order-detail-page .transfer-owner-panel {
+    padding: 15px!important;
+  }
+}
