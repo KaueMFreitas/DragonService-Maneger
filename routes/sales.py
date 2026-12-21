@@ -162,7 +162,8 @@ def _ensure_etr_commission_notification(order):
     """Sincroniza lembretes ETR com a situação financeira atual do pedido."""
     eligible = (
         order.customer_type == "ETR"
-        and order.status in ("sold", "cancelled")
+        and order.status == "sold"
+        and order.delivered
         and order.payment_confirmed
         and not order.commission_paid
         and money(order.commission_amount) > 0
@@ -1850,9 +1851,23 @@ def confirm_delivery(sale_id):
             confirmed_by_id=current_user.id,
             confirmed_at=datetime.utcnow(),
         ))
+        previous_commission = money(order.commission_amount)
         order.delivered = True
+        refresh_sale_financial_state(order)
+        if money(order.commission_amount) != previous_commission:
+            db.session.add(SaleCommissionHistory(
+                sale_id=order.id,
+                created_by_id=current_user.id,
+                reason="Comissão adquirida após confirmação da entrega e do pagamento integral.",
+                commission_rate=money(order.commission_rate),
+                previous_total=money(order.total),
+                new_total=money(order.total),
+                previous_amount=previous_commission,
+                new_amount=money(order.commission_amount),
+            ))
+        _ensure_etr_commission_notification(order)
         db.session.commit()
-        flash("Entrega confirmada no pedido. Data, horário e responsável foram registrados; histórico financeiro e comissão foram preservados.", "success")
+        flash("Entrega confirmada. A comissão foi definida conforme o responsável pelo pedido no momento da conclusão, se houver direito.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 
