@@ -1,12 +1,12 @@
 import re
 import uuid
 from flask import Blueprint, render_template, request, redirect, url_for, flash
-from flask_login import login_required
+from flask_login import login_required, current_user
 from sqlalchemy import and_, or_, func
 from sqlalchemy.exc import IntegrityError
 from models import db, Customer, Vehicle, Sale, Branch
 from utils import normalize_document, normalize_identifier
-from services.authorization import permission_required, can_access_branch, branch_scope_query
+from services.authorization import permission_required, can_access_branch, branch_scope_query, sale_scope_query
 
 bp = Blueprint("customers", __name__, url_prefix="/clientes")
 
@@ -185,12 +185,17 @@ def new_customer():
 @permission_required("customers.view")
 def detail(customer_id):
     customer = db.get_or_404(Customer, customer_id)
+    customer_sales = (
+        sale_scope_query(Sale.query.filter(Sale.customer_id == customer.id), current_user)
+        .order_by(Sale.purchase_date.desc(), Sale.created_at.desc(), Sale.id.desc())
+        .all()
+    )
     last_sale = (
-        branch_scope_query(Sale.query.filter(
+        sale_scope_query(Sale.query.filter(
             Sale.customer_id == customer.id,
             Sale.status != "cancelled",
             or_(Sale.status == "sold", Sale.sold_at.isnot(None)),
-        ))
+        ), current_user)
         .order_by(func.coalesce(Sale.sold_at, Sale.created_at).desc(), Sale.created_at.desc(), Sale.id.desc())
         .first()
     )
@@ -202,6 +207,7 @@ def detail(customer_id):
     return render_template(
         "customer_detail.html",
         customer=customer,
+        customer_sales=customer_sales,
         last_seller_sale=last_sale,
         last_seller_name=last_seller_name,
         last_seller_date=last_seller_date,
