@@ -30,7 +30,8 @@ class Stage74WorkflowRuleTests(unittest.TestCase):
 
     def test_approved_branch_transfer_keeps_requester_as_order_responsible(self):
         order = SimpleNamespace(
-            id=55, responsible_branch_id=2, origin_branch_id=1, responsible_id=20
+            id=55, customer_id=7, responsible_branch_id=2,
+            origin_branch_id=1, responsible_id=20
         )
         item = SimpleNamespace(
             sale=order, destination_branch_id=3, requested_by_id=10,
@@ -47,6 +48,8 @@ class Stage74WorkflowRuleTests(unittest.TestCase):
             operational_job.query.filter_by.return_value.first.return_value = None
             _apply_branch_transfer(item, actor, "approved")
 
+        self.assertEqual(order.customer_id, 7)
+        self.assertEqual(order.origin_branch_id, 1)
         self.assertEqual(order.responsible_branch_id, 3)
         self.assertEqual(order.responsible_id, 10)
         self.assertEqual(item.new_responsible_id, 10)
