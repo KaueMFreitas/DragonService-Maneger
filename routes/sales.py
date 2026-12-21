@@ -278,10 +278,28 @@ def _initial_form_context(order=None, form_data=None):
             defaults[key] = form_data.get(key, "")
 
     vehicles = customer.vehicles if customer else []
+    show_branch_selector = bool(order is None and is_platform_admin())
+    available_branches = (
+        Branch.query.filter_by(is_active=True).order_by(Branch.name.asc(), Branch.id.asc()).all()
+        if show_branch_selector else []
+    )
+    selected_branch_id = None
+    if show_branch_selector:
+        raw_branch_id = form_data.get("branch_id")
+        try:
+            selected_branch_id = int(raw_branch_id) if raw_branch_id else None
+        except (TypeError, ValueError):
+            selected_branch_id = None
+        if selected_branch_id not in {branch.id for branch in available_branches}:
+            selected_branch_id = None
+
     return render_template(
         "sale_form.html", order=order, form_data=defaults,
         initial_customer=customer, initial_vehicle=vehicle,
         initial_vehicles=vehicles, initial_items=initial_items,
+        show_branch_selector=show_branch_selector,
+        available_branches=available_branches,
+        selected_branch_id=selected_branch_id,
     )
 
 
@@ -436,12 +454,23 @@ def _save_order_from_form(order=None, commit=True):
     delivery_date = parse_date(request.form.get("delivery_date"))
     lines, subtotal, discounts_total, global_discount, total, used_ids = _read_order_lines(request.form, order)
     if order is None:
-        branch = current_user.primary_branch
-        if not branch or not branch.is_active:
-            active_branches = Branch.query.filter_by(is_active=True).order_by(Branch.id).all()
-            branch = active_branches[0] if len(active_branches) == 1 else None
-        if not branch:
-            raise ValueError("Não foi possível identificar a filial deste pedido. Verifique a filial principal do funcionário.")
+        if is_platform_admin():
+            try:
+                selected_branch_id = int(request.form.get("branch_id", "0"))
+            except (TypeError, ValueError):
+                selected_branch_id = 0
+            branch = db.session.get(Branch, selected_branch_id) if selected_branch_id else None
+            if not branch or not branch.is_active:
+                raise ValueError("Selecione uma filial ativa para o pedido.")
+        else:
+            branch = current_user.primary_branch
+            if not branch or not branch.is_active:
+                active_branches = Branch.query.filter_by(is_active=True).order_by(Branch.id).all()
+                branch = active_branches[0] if len(active_branches) == 1 else None
+            if not branch:
+                raise ValueError("Não foi possível identificar a filial deste pedido. Verifique a filial principal do funcionário.")
+        if not can_access_branch(branch.id):
+            raise ValueError("Você não tem acesso à filial selecionada.")
         order = Sale(
             customer_id=customer.id, vehicle_id=vehicle.id,
             seller_id=current_user.id, responsible_id=current_user.id,
