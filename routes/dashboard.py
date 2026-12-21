@@ -123,6 +123,7 @@ def index():
         Sale.query.filter(
             Sale.status.in_(("sold", "cancelled")),
             Sale.commission_amount > 0,
+            Sale.commission_user_id.isnot(None),
             Sale.commission_paid.is_(False),
         )
     )
