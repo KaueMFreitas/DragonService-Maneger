@@ -531,7 +531,11 @@ def migrate_commission_schema():
         if "operational_notification" in tables else set()
     )
     needs_migration = (
-        ("sale" in tables and "commission_earned_at" not in sale_columns)
+        ("sale" in tables and (
+            "commission_earned_at" not in sale_columns
+            or "commission_user_id" not in sale_columns
+            or "commission_finalized_at" not in sale_columns
+        ))
         or ("operational_notification" in tables and "resolved_at" not in notification_columns)
     )
     if needs_migration and db.engine.dialect.name == "sqlite":
@@ -560,6 +564,26 @@ def migrate_commission_schema():
                     SET commission_earned_at = COALESCE(paid_at, sold_at, created_at)
                     WHERE commission_amount > 0 AND commission_earned_at IS NULL
                 """))
+            if "commission_user_id" not in sale_columns:
+                connection.execute(text(
+                    "ALTER TABLE sale ADD COLUMN commission_user_id INTEGER REFERENCES user(id) ON DELETE SET NULL"
+                ))
+            if "commission_finalized_at" not in sale_columns:
+                connection.execute(text(
+                    "ALTER TABLE sale ADD COLUMN commission_finalized_at DATETIME"
+                ))
+            # Preserva integralmente as comissões já registradas antes desta regra.
+            # A atribuição histórica continua vinculada ao vendedor que o sistema
+            # registrava como titular da comissão; novos pedidos usam o responsável.
+            connection.execute(text("""
+                UPDATE sale
+                SET commission_user_id = seller_id,
+                    commission_finalized_at = COALESCE(
+                        commission_earned_at, paid_confirmed_at, paid_at, sold_at, created_at
+                    )
+                WHERE (commission_amount > 0 OR commission_paid = 1)
+                  AND commission_user_id IS NULL
+            """))
         if "operational_notification" in tables:
             notification_columns = {column["name"] for column in inspector.get_columns("operational_notification")}
             if "resolved_at" not in notification_columns:
