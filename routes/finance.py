@@ -860,8 +860,12 @@ def mark_commissions_paid():
             ).update({"resolved_at": timestamp}, synchronize_session=False)
 
     db.session.commit()
+    recipient_name = (
+        orders[0].commission_recipient.display_name
+        if orders[0].commission_recipient else "colaborador"
+    )
     flash(
-        f"Quitação integral registrada para {orders[0].commission_recipient.display_name if orders[0].commission_recipient else "colaborador"}. "
+        f"Quitação integral registrada para {recipient_name}. "
         f"{len(orders)} comissão(ões), total de R$ {total:.2f}.",
         "success",
     )
