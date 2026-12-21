@@ -1785,18 +1785,23 @@ def confirm_delivery(sale_id):
     elif order.delivered:
         flash("A entrega deste veículo já foi confirmada.", "warning")
     else:
-        now = datetime.utcnow()
-        order.delivered = True
-        from services.operational import ensure_operational_job, record_event
-        operational_job = ensure_operational_job(order, current_user.id)
-        if operational_job:
+        operational_job = OperationalJob.query.filter_by(sale_id=order.id).first()
+        if not operational_job or operational_job.status != "ready":
+            flash("A equipe operacional precisa liberar o veículo antes da confirmação comercial da entrega.", "warning")
+        else:
+            now = datetime.utcnow()
+            order.delivered = True
             operational_job.status = "delivered"
             operational_job.delivered_at = now
             operational_job.updated_by_id = current_user.id
-            record_event(operational_job, current_user.id, "delivered",
-                "Entrega confirmada pelo responsável comercial no pedido.")
-        db.session.commit()
-        flash("Entrega confirmada. A ficha operacional também foi finalizada; valores e comissão foram preservados.", "success")
+            db.session.add(OperationalEvent(
+                job_id=operational_job.id,
+                actor_id=current_user.id,
+                event_type="delivered",
+                description="Entrega confirmada pelo responsável comercial no pedido.",
+            ))
+            db.session.commit()
+            flash("Entrega confirmada. A ficha operacional também foi finalizada; valores e comissão foram preservados.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 
