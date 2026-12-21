@@ -1,29 +1,88 @@
 {% extends "base.html" %}
 {% block title %}Usuários | DragonServiceManeger{% endblock %}
 {% block content %}
-<header class="page-header"><p class="eyebrow">ADMINISTRAÇÃO</p><h1>Usuários</h1><p class="muted">Dados pessoais dos funcionários, perfis e permissões. Esta página é visível somente para administradores.</p></header>
-<section class="panel"><h2>Criar usuário</h2><p class="muted">Nome completo é obrigatório. Telefone, e-mail e CPF são opcionais. A senha inicial é 123456 e deverá ser trocada no primeiro acesso.</p><form method="POST" class="user-create-form user-create-grid">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="create">
-  <div class="field"><label>Nome completo *</label><input name="full_name" required maxlength="160"></div>
-  <div class="field"><label>Usuário de acesso *</label><input name="username" required maxlength="80" placeholder="Ex.: joao.silva"></div>
-  <div class="field"><label>Telefone <span class="optional-tag">(opcional)</span></label><input name="phone" type="tel"></div>
-  <div class="field"><label>E-mail <span class="optional-tag">(opcional)</span></label><input name="email" type="email"></div>
-  <div class="field"><label>CPF <span class="optional-tag">(opcional)</span></label><input name="cpf" inputmode="numeric"></div>
-  <div class="field"><label>Cargo *</label><select name="role">{% for role in roles %}<option value="{{ role.slug }}">{{ role.name }}</option>{% endfor %}</select></div>
-  <div class="field"><label>Filial principal <span class="optional-tag">(obrigatória para Gerência, Vendedores e demais cargos)</span></label><select name="primary_branch_id"><option value="">Selecione a filial</option>{% for branch in branches %}<option value="{{ branch.id }}">{{ branch.name }} ({{ branch.code }})</option>{% endfor %}</select></div>
-  <button class="button button-primary" type="submit">Criar usuário</button>
-</form></section>
-<section class="panel section-gap"><h2>Contas cadastradas</h2><div class="table-wrap"><table class="data-table"><thead><tr><th>Nome completo</th><th>Usuário</th><th>Telefone</th><th>E-mail</th><th>CPF</th><th>Perfil</th><th>Situação</th><th>Gerenciar</th></tr></thead><tbody>
-{% for user in users %}<tr>
-<td><strong>{{ user.display_name }}</strong>{% if user.id == current_user.id %}<small class="table-sub">Você</small>{% endif %}</td>
-<td>{{ user.username }}</td><td>{{ user.phone or '—' }}</td><td>{{ user.email or '—' }}</td><td>{{ user.cpf or '—' }}</td>
-<td>
-{{ user.access_role.name if user.access_role else user.role }}
-</td>
-<td><span class="status {{ 'status-active' if user.active else 'status-pending' }}">{{ 'Inativo (setor removido)' if user.is_operational else ('Ativo' if user.active else 'Desativado') }}</span></td>
-<td><div class="action-stack"><a class="button button-small button-secondary" href="{{ url_for('admin.edit_user', user_id=user.id) }}">Editar dados</a><a class="button button-small button-secondary" href="{{ url_for('admin.user_branches', user_id=user.id) }}">Filiais</a>{% if user.id != current_user.id %}<a class="button button-small button-secondary" href="{{ url_for('admin.user_permissions', user_id=user.id) }}">Gerenciar permissões</a>{% else %}<span class="self-permission-note" title="Por segurança, não é permitido alterar as próprias permissões.">Suas permissões</span>{% endif %}
-<form method="POST"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reset_password"><input type="hidden" name="user_id" value="{{ user.id }}"><button class="button button-small button-secondary" type="submit" onclick="return confirm('Redefinir a senha temporária deste usuário?')">Resetar senha</button></form>
-{% if user.id != current_user.id and not user.is_operational %}<form method="POST"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="toggle_active"><input type="hidden" name="user_id" value="{{ user.id }}"><button class="button button-small button-quiet" type="submit">{{ 'Desativar' if user.active else 'Reativar' }}</button></form>{% endif %}</div></td>
-</tr>{% else %}<tr><td colspan="8" class="empty-cell">Nenhum usuário cadastrado.</td></tr>{% endfor %}
-</tbody></table></div></section>
+<header class="page-header users-page-header">
+  <div>
+    <p class="eyebrow">ADMINISTRAÇÃO</p>
+    <h1>Usuários</h1>
+    <p class="muted">Gerencie os dados, os perfis de acesso e as permissões da equipe.</p>
+  </div>
+  <span class="users-header-mark" aria-hidden="true">DSM</span>
+</header>
+
+<section class="panel users-create-card">
+  <div class="users-section-heading">
+    <div class="users-section-icon" aria-hidden="true">+</div>
+    <div>
+      <p class="eyebrow">NOVO ACESSO</p>
+      <h2>Criar usuário</h2>
+      <p class="muted">Preencha os dados para cadastrar um novo integrante.</p>
+    </div>
+  </div>
+  <div class="users-password-note">
+    <span class="users-note-symbol" aria-hidden="true">i</span>
+    <span>Nome completo é obrigatório. Telefone, e-mail e CPF são opcionais. A senha inicial é <strong>123456</strong> e deverá ser trocada no primeiro acesso.</span>
+  </div>
+  <form method="POST" class="user-create-form user-create-grid users-create-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="create">
+    <div class="field"><label>Nome completo *</label><input name="full_name" required maxlength="160" autocomplete="name"></div>
+    <div class="field"><label>Usuário de acesso *</label><input name="username" required maxlength="80" placeholder="Ex.: joao.silva" autocomplete="username"></div>
+    <div class="field"><label>Telefone <span class="optional-tag">(opcional)</span></label><input name="phone" type="tel" autocomplete="tel"></div>
+    <div class="field"><label>E-mail <span class="optional-tag">(opcional)</span></label><input name="email" type="email" autocomplete="email"></div>
+    <div class="field"><label>CPF <span class="optional-tag">(opcional)</span></label><input name="cpf" inputmode="numeric"></div>
+    <div class="field"><label>Cargo *</label><select name="role">{% for role in roles %}<option value="{{ role.slug }}">{{ role.name }}</option>{% endfor %}</select></div>
+    <div class="field users-branch-field"><label>Filial principal <span class="optional-tag">(obrigatória para Gerência, Vendedores e demais cargos)</span></label><select name="primary_branch_id"><option value="">Selecione a filial</option>{% for branch in branches %}<option value="{{ branch.id }}">{{ branch.name }} ({{ branch.code }})</option>{% endfor %}</select></div>
+    <div class="users-create-submit"><button class="button button-primary" type="submit">Criar usuário</button></div>
+  </form>
+</section>
+
+<section class="panel section-gap users-list-card">
+  <div class="users-list-heading">
+    <div class="users-section-heading">
+      <div class="users-section-icon users-list-icon" aria-hidden="true"><span>≡</span></div>
+      <div>
+        <p class="eyebrow">ACESSOS DO SISTEMA</p>
+        <h2>Contas cadastradas</h2>
+        <p class="muted">Consulte e gerencie os usuários cadastrados.</p>
+      </div>
+    </div>
+    <span class="users-list-count">{{ users|length }} conta(s)</span>
+  </div>
+  <div class="table-wrap users-table-wrap">
+    <table class="data-table users-data-table">
+      <thead><tr><th>Nome completo</th><th>Usuário</th><th>Telefone</th><th>E-mail</th><th>CPF</th><th>Perfil</th><th>Situação</th><th>Gerenciar</th></tr></thead>
+      <tbody>
+      {% for user in users %}
+      <tr>
+        <td><strong>{{ user.display_name }}</strong>{% if user.id == current_user.id %}<small class="table-sub">Você</small>{% endif %}</td>
+        <td><span class="users-username">{{ user.username }}</span></td>
+        <td>{{ user.phone or '—' }}</td>
+        <td>{{ user.email or '—' }}</td>
+        <td>{{ user.cpf or '—' }}</td>
+        <td>{{ user.access_role.name if user.access_role else user.role }}</td>
+        <td><span class="status {{ 'status-active' if user.active else 'status-pending' }}">{{ 'Inativo (setor removido)' if user.is_operational else ('Ativo' if user.active else 'Desativado') }}</span></td>
+        <td>
+          <div class="action-stack users-action-stack">
+            <a class="button button-small button-secondary" href="{{ url_for('admin.edit_user', user_id=user.id) }}">Editar dados</a>
+            <a class="button button-small button-secondary" href="{{ url_for('admin.user_branches', user_id=user.id) }}">Filiais</a>
+            {% if user.id != current_user.id %}
+            <a class="button button-small button-secondary" href="{{ url_for('admin.user_permissions', user_id=user.id) }}">Gerenciar permissões</a>
+            {% else %}
+            <span class="self-permission-note" title="Por segurança, não é permitido alterar as próprias permissões.">Suas permissões</span>
+            {% endif %}
+            <form method="POST"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reset_password"><input type="hidden" name="user_id" value="{{ user.id }}"><button class="button button-small button-secondary" type="submit" onclick="return confirm('Redefinir a senha temporária deste usuário?')">Resetar senha</button></form>
+            {% if user.id != current_user.id and not user.is_operational %}
+            <form method="POST"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="toggle_active"><input type="hidden" name="user_id" value="{{ user.id }}"><button class="button button-small button-quiet" type="submit">{{ 'Desativar' if user.active else 'Reativar' }}</button></form>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="empty-cell">Nenhum usuário cadastrado.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
 {% endblock %}
