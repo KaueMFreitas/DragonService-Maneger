@@ -42,6 +42,10 @@ class Sale(db.Model):
     paid_confirmed_at = db.Column(db.DateTime, nullable=True, index=True)
     commission_rate = db.Column(db.Numeric(6, 2), nullable=False, default=0)
     commission_amount = db.Column(db.Numeric(12, 2), nullable=False, default=0)
+    # Destinatário e momento de aquisição são separados do criador original (seller_id).
+    # A conclusão é congelada mesmo quando o responsável final não é vendedor.
+    commission_user_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True, index=True)
+    commission_finalized_at = db.Column(db.DateTime, nullable=True, index=True)
     commission_paid = db.Column(db.Boolean, nullable=False, default=False)
     commission_paid_at = db.Column(db.DateTime, nullable=True)
     commission_earned_at = db.Column(db.DateTime, nullable=True, index=True)
@@ -52,6 +56,7 @@ class Sale(db.Model):
     vehicle = db.relationship("Vehicle", back_populates="sales")
     seller = db.relationship("User", back_populates="sales", foreign_keys=[seller_id])
     responsible = db.relationship("User", foreign_keys=[responsible_id])
+    commission_recipient = db.relationship("User", foreign_keys=[commission_user_id])
     origin_branch = db.relationship("Branch", foreign_keys=[origin_branch_id])
     responsible_branch = db.relationship("Branch", foreign_keys=[responsible_branch_id])
     branch_assignments = db.relationship(
