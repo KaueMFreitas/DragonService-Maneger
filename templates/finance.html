@@ -100,7 +100,7 @@
     <thead><tr><th>Colaborador</th><th>Pedido</th><th>Data de aquisição</th><th>Data do pagamento</th><th>Comissão</th><th>Situação</th></tr></thead>
     <tbody>
     {% for order in commission_summary_rows %}
-      <tr><td>{{ order.seller.display_name if order.seller else '—' }}</td><td><a class="table-action" href="{{ url_for('sales.detail', sale_id=order.id) }}">#{{ order.id }}</a></td><td>{{ (order.commission_earned_at or order.sold_at or order.created_at)|datetime_br }}</td><td>{{ order.commission_paid_at|datetime_br if order.commission_paid else '—' }}</td><td><strong>{{ order.commission_amount|brl }}</strong></td><td>{% if order.commission_paid %}<span class="status status-active">Paga</span>{% else %}<span class="status status-pending">Pendente</span>{% endif %}</td></tr>
+      <tr><td>{{ order.commission_recipient.display_name if order.commission_recipient else '—' }}</td><td><a class="table-action" href="{{ url_for('sales.detail', sale_id=order.id) }}">#{{ order.id }}</a></td><td>{{ (order.commission_earned_at or order.sold_at or order.created_at)|datetime_br }}</td><td>{{ order.commission_paid_at|datetime_br if order.commission_paid else '—' }}</td><td><strong>{{ order.commission_amount|brl }}</strong></td><td>{% if order.commission_paid %}<span class="status status-active">Paga</span>{% else %}<span class="status status-pending">Pendente</span>{% endif %}</td></tr>
     {% else %}<tr><td colspan="6" class="empty-cell">Nenhuma comissão encontrada no período selecionado.</td></tr>{% endfor %}
     </tbody>
   </table></div>
@@ -197,7 +197,7 @@
       <div class="etr-reminder-actions">
         {% if notification.sale_id %}
         <a class="button button-secondary button-small" href="{{ url_for('sales.detail', sale_id=notification.sale_id) }}">Ver pedido</a>
-        {% if etr_order %}<a class="button button-primary button-small" href="{{ url_for('finance.index', seller_id=etr_order.seller_id) }}">Ver comissões do colaborador</a>{% endif %}
+        {% if etr_order %}<a class="button button-primary button-small" href="{{ url_for('finance.index', seller_id=etr_order.commission_user_id) }}">Ver comissões do colaborador</a>{% endif %}
         {% endif %}
       </div>
     </article>
