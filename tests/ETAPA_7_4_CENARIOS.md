@@ -63,6 +63,7 @@ Executar somente no banco de testes. Não utilizar o banco de produção.
 3. Saldo a receber na filial atualmente responsável.
 4. Comparar painel financeiro, dashboard e exportações com filtros de filial/vendedor/período.
 5. Usuário sem permissão de exportação recebe HTTP 403.
+6. Transferir um vendedor da filial A para B com comissões pagas e pendentes: todo o histórico, totais acumulados e quitações devem aparecer no financeiro da filial B; deixar de aparecer no escopo financeiro da filial A; a filial de origem de cada venda e dos itens de quitação permanece preservada, sem duplicar ou apagar registros.
 
 ## 7.4.8 — Permissões e isolamento entre filiais
 1. Gerente A não abre pedido ou movimento financeiro da filial B por URL direta.
