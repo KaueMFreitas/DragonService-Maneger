@@ -8,12 +8,12 @@
 <header class="page-header page-header-wrap finance-header">
   <div>
     <p class="eyebrow">CONTROLE FINANCEIRO</p><h1>Financeiro</h1>
-    <p class="muted">Indicadores conforme a filial de origem das vendas e a filial responsável por cada movimentação financeira.</p>
+    <p class="muted">Indicadores conforme a origem das vendas, a filial de cada movimentação e a filial atual do vendedor para suas comissões.</p>
   </div>
   {% if has_permission('reports.view_all') %}<div class="header-actions"><a class="button button-primary" href="{{ url_for('admin.export_sales') }}">Relatório de vendas</a><a class="button button-secondary" href="{{ url_for('finance.export_financial_report', start_date=start_date, end_date=end_date, branch_id=selected_branch_id, seller_id=selected_seller_id) }}">Relatório financeiro</a></div>{% endif %}
 </header>
 <section class="panel finance-global-filters">
-  <div class="section-heading"><div><p class="eyebrow">FILTROS GERAIS</p><h2>Visão do Financeiro</h2><p class="muted">Filial, vendedor e período são aplicados a todos os indicadores, gráficos, recebimentos, estornos, comparativos e comissões.</p></div></div>
+  <div class="section-heading"><div><p class="eyebrow">FILTROS GERAIS</p><h2>Visão do Financeiro</h2><p class="muted">Os filtros respeitam a regra de cada indicador: origem da venda, filial do movimento ou filial atual do titular da comissão.</p></div></div>
   <form method="GET" class="form-grid compact-form finance-global-filter-form" id="finance-global-filter-form">
     <div class="field"><label for="finance-branch">Filial</label><select id="finance-branch" name="branch_id">
       <option value="">Todas as filiais</option>
@@ -276,7 +276,7 @@
     <input type="hidden" name="start_date" value="{{ start_date }}">
     <input type="hidden" name="end_date" value="{{ end_date }}">
     {% if not selected_branch_id %}
-    <div class="field"><label for="history-branch">Filial de origem da comissão</label><select id="history-branch" name="history_branch_id">
+    <div class="field"><label for="history-branch">Filial atual do colaborador</label><select id="history-branch" name="history_branch_id">
       <option value="">Todas as filiais</option>
       {% for branch in history_branch_options %}
       <option value="{{ branch.id }}" {% if history_branch_id == branch.id %}selected{% endif %}>{{ branch.name }}</option>
