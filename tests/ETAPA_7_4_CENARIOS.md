@@ -39,10 +39,15 @@ Executar somente no banco de testes. Não utilizar o banco de produção.
 5. Estornar parcialmente e conferir filial do pagamento original.
 
 ## 7.4.5 — Cálculo e quitação de comissões
-1. Conferir comissão após pagamento integral e taxa da categoria.
-2. Transferir pedido e conferir comissão na filial de origem e vendedor original.
-3. Quitar comissões pendentes e conferir total/itens/filial de origem.
-4. Repetir quitação; não deve duplicar itens nem alterar histórico.
+1. Confirmar pagamento integral antes da entrega: não deve adquirir comissão até a entrega.
+2. Confirmar entrega antes do pagamento integral: não deve adquirir comissão até a quitação.
+3. Quando pagamento e entrega estiverem confirmados, conferir comissão do vendedor responsável naquele momento e a taxa da categoria.
+4. Criar pedido como Administrador/Gerente e transferir para vendedor antes da conclusão: a comissão deve ser do vendedor; se permanecer com Administrador/Gerente até a conclusão, não deve gerar comissão.
+5. Transferir o pedido depois da aquisição: o destinatário e o valor da comissão não podem mudar.
+6. Conferir que o criador original continua preservado em seller_id, independentemente do titular da comissão.
+7. Atualizar o sistema com pedidos antigos que já possuem comissão pendente ou quitada: valores, destinatário histórico, quitações e auditoria devem ser preservados.
+8. Quitar comissões pendentes e conferir total/itens/filial de origem.
+9. Repetir quitação; não deve duplicar itens nem alterar histórico.
 
 ## 7.4.6 — Metas mensais e progresso
 1. Confirmar que somente vendedores entram na apuração.
