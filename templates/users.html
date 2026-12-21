@@ -51,38 +51,69 @@
   </div>
   <div class="table-wrap users-table-wrap">
     <table class="data-table users-data-table">
-      <thead><tr><th>Nome completo</th><th>Usuário</th><th>Telefone</th><th>E-mail</th><th>CPF</th><th>Perfil</th><th>Situação</th><th>Gerenciar</th></tr></thead>
+      <thead><tr><th>Colaborador</th><th>Usuário</th><th>Perfil</th><th>Situação</th><th class="users-manage-column">Gerenciar</th></tr></thead>
       <tbody>
       {% for user in users %}
-      <tr>
-        <td><strong>{{ user.display_name }}</strong>{% if user.id == current_user.id %}<small class="table-sub">Você</small>{% endif %}</td>
+      <tr class="users-data-row">
+        <td>
+          <strong>{{ user.display_name }}</strong>
+          {% if user.id == current_user.id %}<small class="table-sub">Sua conta</small>{% endif %}
+          <small class="users-mobile-contact">{{ user.phone or 'Telefone não informado' }} · {{ user.email or 'E-mail não informado' }}</small>
+        </td>
         <td><span class="users-username">{{ user.username }}</span></td>
-        <td>{{ user.phone or '—' }}</td>
-        <td>{{ user.email or '—' }}</td>
-        <td>{{ user.cpf or '—' }}</td>
         <td>{{ user.access_role.name if user.access_role else user.role }}</td>
         <td><span class="status {{ 'status-active' if user.active else 'status-pending' }}">{{ 'Inativo (setor removido)' if user.is_operational else ('Ativo' if user.active else 'Desativado') }}</span></td>
-        <td>
-          <div class="action-stack users-action-stack">
-            <a class="button button-small button-secondary" href="{{ url_for('admin.edit_user', user_id=user.id) }}">Editar dados</a>
-            <a class="button button-small button-secondary" href="{{ url_for('admin.user_branches', user_id=user.id) }}">Filiais</a>
-            {% if user.id != current_user.id %}
-            <a class="button button-small button-secondary" href="{{ url_for('admin.user_permissions', user_id=user.id) }}">Gerenciar permissões</a>
-            {% else %}
-            <span class="self-permission-note" title="Por segurança, não é permitido alterar as próprias permissões.">Suas permissões</span>
-            {% endif %}
-            <form method="POST"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reset_password"><input type="hidden" name="user_id" value="{{ user.id }}"><button class="button button-small button-secondary" type="submit" onclick="return confirm('Redefinir a senha temporária deste usuário?')">Resetar senha</button></form>
-            {% if user.id != current_user.id and not user.is_operational %}
-            <form method="POST"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="toggle_active"><input type="hidden" name="user_id" value="{{ user.id }}"><button class="button button-small button-quiet" type="submit">{{ 'Desativar' if user.active else 'Reativar' }}</button></form>
-            {% endif %}
-          </div>
-        </td>
+        <td class="users-manage-cell"><button class="button button-small button-secondary users-open-manage" type="button" data-open-dialog="manage-user-{{ user.id }}">Gerenciar <span aria-hidden="true">↗</span></button></td>
       </tr>
       {% else %}
-      <tr><td colspan="8" class="empty-cell">Nenhum usuário cadastrado.</td></tr>
+      <tr><td colspan="5" class="empty-cell">Nenhum usuário cadastrado.</td></tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
+  {% for user in users %}
+  <dialog class="users-manage-dialog" id="manage-user-{{ user.id }}" aria-labelledby="manage-user-title-{{ user.id }}">
+    <div class="users-dialog-header">
+      <div>
+        <p class="eyebrow">GERENCIAR COLABORADOR</p>
+        <h2 id="manage-user-title-{{ user.id }}">{{ user.display_name }}</h2>
+        <p class="muted">{{ user.access_role.name if user.access_role else user.role }} · {{ user.username }}</p>
+      </div>
+      <button class="users-dialog-close" type="button" data-close-dialog aria-label="Fechar">×</button>
+    </div>
+    <div class="users-dialog-status">
+      <span class="status {{ 'status-active' if user.active else 'status-pending' }}">{{ 'Inativo (setor removido)' if user.is_operational else ('Ativo' if user.active else 'Desativado') }}</span>
+      <span>{{ user.phone or 'Telefone não informado' }}</span>
+      <span>{{ user.email or 'E-mail não informado' }}</span>
+    </div>
+    <div class="users-manage-grid">
+      <a class="users-manage-option" href="{{ url_for('admin.edit_user', user_id=user.id) }}">
+        <span class="users-option-icon">♙</span><span><strong>Dados pessoais</strong><small>Nome, usuário, telefone, e-mail, CPF e cargo.</small></span><span class="users-option-arrow">›</span>
+      </a>
+      <a class="users-manage-option" href="{{ url_for('admin.user_branches', user_id=user.id) }}">
+        <span class="users-option-icon">▦</span><span><strong>Filiais</strong><small>Filial principal, vínculos e histórico de alterações.</small></span><span class="users-option-arrow">›</span>
+      </a>
+      {% if user.id != current_user.id %}
+      <a class="users-manage-option" href="{{ url_for('admin.user_permissions', user_id=user.id) }}">
+        <span class="users-option-icon">◇</span><span><strong>Permissões</strong><small>Personalize os acessos individuais deste colaborador.</small></span><span class="users-option-arrow">›</span>
+      </a>
+      {% else %}
+      <div class="users-manage-option is-disabled" aria-disabled="true">
+        <span class="users-option-icon">◇</span><span><strong>Permissões</strong><small>Por segurança, não é permitido alterar as próprias permissões.</small></span><span class="users-option-lock">Bloqueado</span>
+      </div>
+      {% endif %}
+      <form class="users-manage-option users-manage-action" method="POST" onsubmit="return confirm('Redefinir a senha temporária deste usuário?')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reset_password"><input type="hidden" name="user_id" value="{{ user.id }}">
+        <span class="users-option-icon">⌑</span><span><strong>Redefinir senha</strong><small>Gera uma nova senha temporária para o acesso.</small></span><button class="button button-small button-secondary" type="submit">Redefinir</button>
+      </form>
+      {% if user.id != current_user.id and not user.is_operational %}
+      <form class="users-manage-option users-manage-action" method="POST" onsubmit="return confirm('{{ 'Desativar' if user.active else 'Reativar' }} a conta deste colaborador?')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="toggle_active"><input type="hidden" name="user_id" value="{{ user.id }}">
+        <span class="users-option-icon">{{ '⊘' if user.active else '✓' }}</span><span><strong>{{ 'Desativar conta' if user.active else 'Reativar conta' }}</strong><small>{{ 'O colaborador perderá acesso ao sistema.' if user.active else 'O colaborador poderá voltar a acessar o sistema.' }}</small></span><button class="button button-small {{ 'button-quiet' if user.active else 'button-primary' }}" type="submit">{{ 'Desativar' if user.active else 'Reativar' }}</button>
+      </form>
+      {% endif %}
+    </div>
+  </dialog>
+  {% endfor %}
 </section>
 {% endblock %}
