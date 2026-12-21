@@ -343,6 +343,7 @@ def index():
     commission_query = branch_origin_scope_query(Sale.query.filter(
         Sale.status.in_(("sold", "cancelled")),
         Sale.commission_amount > 0,
+        Sale.commission_user_id.isnot(None),
     ))
     if selected_branch_id:
         commission_query = commission_query.filter(Sale.origin_branch_id == selected_branch_id)
@@ -377,6 +378,7 @@ def index():
             Sale.status.in_(("sold", "cancelled")),
             Sale.commission_paid.is_(False),
             Sale.commission_amount > 0,
+            Sale.commission_user_id.isnot(None),
         ))
         if selected_seller_id:
             pending_query = pending_query.filter(Sale.commission_user_id == selected_seller_id)
