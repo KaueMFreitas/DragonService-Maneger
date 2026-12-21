@@ -159,41 +159,7 @@
 </div>
 {% endif %}
 
-{% if sale.status == 'sold' and (can_apply_discount or pending_discount or financial.credit_remaining > 0) %}
-<section id="discount-management-panel" class="panel section-gap discount-management-panel">
-  <div class="section-heading"><div><p class="eyebrow">AJUSTE FINANCEIRO</p><h2>Descontos</h2><p class="muted">O limite sem aprovação é o saldo devedor atual: {{ financial.balance|brl }}. Descontos acima desse valor dependem da Gerência/Administração vinculada à filial responsável.</p></div></div>
-  {% if pending_discount %}
-    <div class="discount-pending-notice">
-      <strong>Desconto aguardando autorização</strong>
-      <p>{{ pending_discount.amount|brl }} solicitado por {{ pending_discount.requested_by.display_name if pending_discount.requested_by else 'Colaborador' }} em {{ pending_discount.requested_at|datetime_br }}.</p>
-      {% if can_review_discount %}
-      <div class="discount-decision-actions">
-        <form method="POST" action="{{ url_for('sales.decide_sale_discount', discount_id=pending_discount.id) }}" class="form-stack compact-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="decision" value="approve">
-          <label>Observação da aprovação (opcional)</label><input name="decision_note" maxlength="500">
-          <button class="button button-primary" type="submit">Aprovar e aplicar desconto</button>
-        </form>
-        <form method="POST" action="{{ url_for('sales.decide_sale_discount', discount_id=pending_discount.id) }}" class="form-stack compact-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="decision" value="reject">
-          <label>Motivo da recusa (opcional)</label><input name="decision_note" maxlength="500">
-          <button class="button button-danger" type="submit">Recusar desconto</button>
-        </form>
-      </div>
-      {% endif %}
-    </div>
-  {% elif can_apply_discount %}
-    <form method="POST" action="{{ url_for('sales.request_sale_discount', sale_id=sale.id) }}" class="form-stack compact-form discount-request-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <div class="field"><label>Valor do desconto (R$)</label><input type="number" name="discount_amount" min="0.01" max="{{ sale.total }}" step="0.01" required></div>
-      <div class="field"><label>Motivo do desconto</label><input name="discount_reason" minlength="5" maxlength="500" required></div>
-      <button class="button button-secondary" type="submit">Registrar desconto</button>
-    </form>
-  {% endif %}
-  {% if financial.credit_remaining > 0 %}
-    <p class="field-help">Crédito excedente do cliente: <strong>{{ financial.credit_remaining|brl }}</strong>. Nenhum estorno será feito automaticamente; a devolução poderá ser registrada posteriormente por alguém com permissão financeira, vinculada ao pagamento original.</p>
-  {% endif %}
-</section>
-{% endif %}
+
 
 {% if (current_user.is_admin and sale.commission_history) or ((has_permission('finance.view_all') or has_permission('sales.payments.manage')) and (sale.payments or sale.refunds)) or sale.reopen_requests or discount_history %}
 <details id="history-section" class="details-box section-gap">
@@ -341,13 +307,98 @@
 </details>
 {% endif %}
 
-{% if has_permission('sales.branch_transfer.approve') %}
-<section class="panel section-gap branch-transfer-inbox-link">
-  <a class="button button-secondary" href="{{ url_for('sales.branch_transfer_requests') }}">Ver transferências aguardando autorização</a>
+
+
+
+
+
+
+
+
+
+
+{% if can_cancel and sale.status != 'cancelled' and not sale.delivered and (sale.payment_status != 'paid' or current_user.is_admin) %}
+<section id="cancel-section" class="panel section-gap cancellation-panel"><h2>Cancelar pedido</h2><p class="muted">O pedido será marcado como cancelado e sairá dos indicadores de vendas ativas. Informe o motivo e o valor que deverá ser devolvido. O padrão é não registrar estorno; você pode informar um valor parcial ou total.</p>
+  <form method="POST" action="{{ url_for('sales.cancel_sale', sale_id=sale.id) }}" class="form-stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="cancel_reason">Motivo do cancelamento *</label>
+    <textarea id="cancel_reason" name="cancel_reason" rows="3" minlength="5" required placeholder="Explique por que o cliente cancelou ou alterou a contratação"></textarea>
+    {% if has_permission('sales.payments.manage') %}
+    <label>Estorno a registrar agora (R$)</label>
+    <input type="number" name="refund_amount" min="0" max="{{ financial.lifetime_net_received }}" step="0.01" value="0.00">
+    <label>Pagamento original do estorno (quando houver)</label>
+    <select name="refund_payment_id"><option value="">Selecione o pagamento</option>{% for payment in sale.payments if payment.status != 'cancelled' %}<option value="{{ payment.id }}">{{ payment.branch.name if payment.branch else 'Filial não identificada' }} · {{ payment.amount|brl }} · {{ payment.method or '—' }} · {{ (payment.paid_at or payment.created_at)|datetime_br }}</option>{% endfor %}</select>
+    <label>Motivo do estorno (quando houver)</label>
+    <input type="text" name="refund_reason" maxlength="500" placeholder="Motivo da devolução">
+    {% else %}
+    <p class="field-help">O cancelamento do pedido não registra devolução. O estorno deve ser realizado por um colaborador com permissão para gerenciar pagamentos.</p>
+    {% endif %}
+    <p class="field-help">Valor líquido total disponível para estorno (todos os meses): {{ financial.lifetime_net_received|brl }}. Uma comissão já adquirida não será apagada pelo cancelamento.</p>
+    <button class="button button-danger" type="submit" onclick="return confirm('Deseja realmente cancelar este pedido?')">Cancelar pedido</button>
+  </form>
 </section>
 {% endif %}
 
-{% if can_request_branch_transfer and sale.status != 'cancelled' %}
+{% set has_management_actions = (sale.status == 'sold' and (can_apply_discount or pending_discount or financial.credit_remaining > 0)) or has_permission('sales.branch_transfer.approve') or (can_request_branch_transfer and sale.status != 'cancelled') or can_transfer or ((sale.responsible_id or sale.seller_id) != current_user.id and not current_user.is_operational) or responsibility_history %}
+{% if has_management_actions %}
+<section class="order-management-launcher section-gap">
+  <div><p class="eyebrow">ADMINISTRAÇÃO</p><h2>Gerenciar ações</h2><p class="muted">Ajustes financeiros, movimentação entre filiais e responsável pelo pedido.</p></div>
+  <button type="button" class="button button-secondary" data-open-dialog="order-management-dialog">Gerenciar ações <span aria-hidden="true">↗</span></button>
+</section>
+<dialog id="order-management-dialog" class="order-management-dialog">
+  <div class="order-management-dialog-header">
+    <div><p class="eyebrow">ADMINISTRAÇÃO DO PEDIDO #{{ sale.id }}</p><h2>Gerenciar ações</h2><p class="muted">Escolha uma área para consultar ou realizar alterações.</p></div>
+    <button type="button" class="dialog-close" data-close-dialog aria-label="Fechar">×</button>
+  </div>
+  <div class="order-management-dialog-content">
+    {% if sale.status == 'sold' and (can_apply_discount or pending_discount or financial.credit_remaining > 0) %}
+    <details class="order-management-group">
+      <summary><span class="order-management-icon">R$</span><span><strong>Ajustes financeiros</strong><small>Descontos e créditos disponíveis</small></span><span class="order-management-chevron">›</span></summary>
+      <div class="order-management-group-content">{% if sale.status == 'sold' and (can_apply_discount or pending_discount or financial.credit_remaining > 0) %}
+<section id="discount-management-panel" class="panel section-gap discount-management-panel">
+  <div class="section-heading"><div><p class="eyebrow">AJUSTE FINANCEIRO</p><h2>Descontos</h2><p class="muted">O limite sem aprovação é o saldo devedor atual: {{ financial.balance|brl }}. Descontos acima desse valor dependem da Gerência/Administração vinculada à filial responsável.</p></div></div>
+  {% if pending_discount %}
+    <div class="discount-pending-notice">
+      <strong>Desconto aguardando autorização</strong>
+      <p>{{ pending_discount.amount|brl }} solicitado por {{ pending_discount.requested_by.display_name if pending_discount.requested_by else 'Colaborador' }} em {{ pending_discount.requested_at|datetime_br }}.</p>
+      {% if can_review_discount %}
+      <div class="discount-decision-actions">
+        <form method="POST" action="{{ url_for('sales.decide_sale_discount', discount_id=pending_discount.id) }}" class="form-stack compact-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="decision" value="approve">
+          <label>Observação da aprovação (opcional)</label><input name="decision_note" maxlength="500">
+          <button class="button button-primary" type="submit">Aprovar e aplicar desconto</button>
+        </form>
+        <form method="POST" action="{{ url_for('sales.decide_sale_discount', discount_id=pending_discount.id) }}" class="form-stack compact-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="decision" value="reject">
+          <label>Motivo da recusa (opcional)</label><input name="decision_note" maxlength="500">
+          <button class="button button-danger" type="submit">Recusar desconto</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+  {% elif can_apply_discount %}
+    <form method="POST" action="{{ url_for('sales.request_sale_discount', sale_id=sale.id) }}" class="form-stack compact-form discount-request-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field"><label>Valor do desconto (R$)</label><input type="number" name="discount_amount" min="0.01" max="{{ sale.total }}" step="0.01" required></div>
+      <div class="field"><label>Motivo do desconto</label><input name="discount_reason" minlength="5" maxlength="500" required></div>
+      <button class="button button-secondary" type="submit">Registrar desconto</button>
+    </form>
+  {% endif %}
+  {% if financial.credit_remaining > 0 %}
+    <p class="field-help">Crédito excedente do cliente: <strong>{{ financial.credit_remaining|brl }}</strong>. Nenhum estorno será feito automaticamente; a devolução poderá ser registrada posteriormente por alguém com permissão financeira, vinculada ao pagamento original.</p>
+  {% endif %}
+</section>
+{% endif %}</div>
+    </details>
+    {% endif %}
+    {% if has_permission('sales.branch_transfer.approve') or (can_request_branch_transfer and sale.status != 'cancelled') %}
+    <details class="order-management-group">
+      <summary><span class="order-management-icon">⇄</span><span><strong>Transferência entre filiais</strong><small>Solicitar transferência ou analisar pendências</small></span><span class="order-management-chevron">›</span></summary>
+      <div class="order-management-group-content">{% if has_permission('sales.branch_transfer.approve') %}
+<section class="panel section-gap branch-transfer-inbox-link">
+  <a class="button button-secondary" href="{{ url_for('sales.branch_transfer_requests') }}">Ver transferências aguardando autorização</a>
+</section>
+{% endif %}{% if can_request_branch_transfer and sale.status != 'cancelled' %}
 <section class="panel section-gap branch-transfer-panel">
   <div class="section-heading"><div><p class="eyebrow">MOVIMENTAÇÃO ENTRE FILIAIS</p><h2>Transferir pedido para outra filial</h2><p class="muted">A filial responsável só muda após a autorização. Quando aprovada, você passa a ser o responsável pelo pedido.</p></div></div>
   {% if pending_branch_transfer %}
@@ -368,9 +419,13 @@
     </form>
   {% endif %}
 </section>
-{% endif %}
-
-{% if can_transfer %}
+{% endif %}</div>
+    </details>
+    {% endif %}
+    {% if can_transfer or ((sale.responsible_id or sale.seller_id) != current_user.id and not current_user.is_operational) or responsibility_history %}
+    <details class="order-management-group">
+      <summary><span class="order-management-icon">♙</span><span><strong>Responsável pelo pedido</strong><small>Alterar ou solicitar responsabilidade</small></span><span class="order-management-chevron">›</span></summary>
+      <div class="order-management-group-content">{% if can_transfer %}
 <section class="panel section-gap transfer-owner-panel">
   <div class="section-heading"><div><p class="eyebrow">ADMINISTRAÇÃO DO PEDIDO</p><h2>Alterar responsável pelo acompanhamento</h2><p class="muted">Altera somente o funcionário responsável; não muda a filial responsável nem a atribuição financeira do pedido.</p></div></div>
   <form method="POST" action="{{ url_for('sales.transfer_sale', sale_id=sale.id) }}" class="transfer-owner-form">
@@ -403,9 +458,7 @@
     </details>
   {% endif %}
 </section>
-{% endif %}
-
-{% if responsibility_history %}
+{% endif %}{% if responsibility_history %}
 <section id="responsibility-history" class="panel section-gap history-group">
   <div class="section-heading"><div><p class="eyebrow">AUDITORIA</p><h2>Histórico de responsabilidade</h2></div></div>
   <div class="table-wrap"><table class="data-table">
@@ -435,31 +488,14 @@
     {% endfor %}</tbody>
   </table></div>
 </section>
-{% endif %}
-
-
-
-{% if can_cancel and sale.status != 'cancelled' and not sale.delivered and (sale.payment_status != 'paid' or current_user.is_admin) %}
-<section id="cancel-section" class="panel section-gap cancellation-panel"><h2>Cancelar pedido</h2><p class="muted">O pedido será marcado como cancelado e sairá dos indicadores de vendas ativas. Informe o motivo e o valor que deverá ser devolvido. O padrão é não registrar estorno; você pode informar um valor parcial ou total.</p>
-  <form method="POST" action="{{ url_for('sales.cancel_sale', sale_id=sale.id) }}" class="form-stack">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label for="cancel_reason">Motivo do cancelamento *</label>
-    <textarea id="cancel_reason" name="cancel_reason" rows="3" minlength="5" required placeholder="Explique por que o cliente cancelou ou alterou a contratação"></textarea>
-    {% if has_permission('sales.payments.manage') %}
-    <label>Estorno a registrar agora (R$)</label>
-    <input type="number" name="refund_amount" min="0" max="{{ financial.lifetime_net_received }}" step="0.01" value="0.00">
-    <label>Pagamento original do estorno (quando houver)</label>
-    <select name="refund_payment_id"><option value="">Selecione o pagamento</option>{% for payment in sale.payments if payment.status != 'cancelled' %}<option value="{{ payment.id }}">{{ payment.branch.name if payment.branch else 'Filial não identificada' }} · {{ payment.amount|brl }} · {{ payment.method or '—' }} · {{ (payment.paid_at or payment.created_at)|datetime_br }}</option>{% endfor %}</select>
-    <label>Motivo do estorno (quando houver)</label>
-    <input type="text" name="refund_reason" maxlength="500" placeholder="Motivo da devolução">
-    {% else %}
-    <p class="field-help">O cancelamento do pedido não registra devolução. O estorno deve ser realizado por um colaborador com permissão para gerenciar pagamentos.</p>
+{% endif %}</div>
+    </details>
     {% endif %}
-    <p class="field-help">Valor líquido total disponível para estorno (todos os meses): {{ financial.lifetime_net_received|brl }}. Uma comissão já adquirida não será apagada pelo cancelamento.</p>
-    <button class="button button-danger" type="submit" onclick="return confirm('Deseja realmente cancelar este pedido?')">Cancelar pedido</button>
-  </form>
-</section>
+  </div>
+  <div class="order-management-dialog-footer"><button type="button" class="button button-secondary" data-close-dialog>Fechar</button></div>
+</dialog>
 {% endif %}
+
 <div class="order-bottom-controls section-gap">
 {% if can_cancel and sale.status != 'cancelled' and not sale.delivered and (sale.payment_status != 'paid' or current_user.is_admin) %}
 <button type="button" class="button button-danger" data-order-panel="cancel-section">Cancelar pedido</button>
@@ -508,7 +544,7 @@ document.addEventListener("DOMContentLoaded", function () {
       if (dialog) dialog.close();
     });
   });
-  document.querySelectorAll(".reopen-reason-dialog").forEach(function (dialog) {
+  document.querySelectorAll("dialog").forEach(function (dialog) {
     dialog.addEventListener("click", function (event) {
       if (event.target === dialog) dialog.close();
     });
