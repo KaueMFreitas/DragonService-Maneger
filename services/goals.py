@@ -47,8 +47,6 @@ def sync_monthly_goals(users, today=None):
     cycle_start, cycle_end = get_cycle_period(today)
     users = [user for user in users if getattr(user, "role", None) == "vendedor"]
     user_ids = [user.id for user in users]
-    if not user_ids:
-        return [], cycle_start, cycle_end
 
     now = datetime.utcnow()
     # Fecha todos os registros anteriores, inclusive de colaboradores inativos.
@@ -59,6 +57,10 @@ def sync_monthly_goals(users, today=None):
     for previous in previous_records:
         previous.is_closed = True
         previous.closed_at = now
+
+    if not user_ids:
+        db.session.commit()
+        return [], cycle_start, cycle_end
 
     start_utc = _utc_boundary(cycle_start)
     end_utc = _utc_boundary(cycle_end + timedelta(days=1))

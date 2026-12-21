@@ -4,7 +4,10 @@ from sqlalchemy import or_
 from flask import Blueprint, render_template, request, redirect, url_for, flash, abort
 from flask_login import login_required, current_user
 from models import db, Sale, User, OperationalJob, OperationalTask, OperationalNotification
-from services.operational import ensure_operational_job, record_event, notify_user
+from services.operational import (
+    ensure_operational_job, record_event, notify_user,
+    user_can_access_operational_sale,
+)
 from services.settings import get_cycle_period
 from services.authorization import branch_scope_query, can_access_branch
 
@@ -19,7 +22,7 @@ def get_job(sale_id):
     sale = db.get_or_404(Sale, sale_id)
     if sale.status != "sold":
         abort(404)
-    if current_user.role == "vendedor" and sale.seller_id != current_user.id:
+    if not user_can_access_operational_sale(current_user, sale):
         abort(403)
     job = ensure_operational_job(sale, current_user.id)
     return sale, job
@@ -74,9 +77,13 @@ def index():
     ready_query = branch_scope_query(OperationalJob.query.join(Sale).filter(
         Sale.status == "sold", OperationalJob.status == "ready"))
     if current_user.role == "vendedor":
-        query = query.filter(Sale.seller_id == current_user.id)
-        pending_query = pending_query.filter(Sale.seller_id == current_user.id)
-        ready_query = ready_query.filter(Sale.seller_id == current_user.id)
+        seller_scope = or_(
+            Sale.seller_id == current_user.id,
+            Sale.responsible_id == current_user.id,
+        )
+        query = query.filter(seller_scope)
+        pending_query = pending_query.filter(seller_scope)
+        ready_query = ready_query.filter(seller_scope)
     if current_user.is_operational and not current_user.is_admin:
         query = query.filter(or_(OperationalJob.responsible_id == current_user.id, OperationalJob.responsible_id.is_(None)))
         pending_query = pending_query.filter(or_(OperationalJob.responsible_id == current_user.id, OperationalJob.responsible_id.is_(None)))
@@ -90,7 +97,10 @@ def index():
         OperationalJob.query.join(Sale).filter(Sale.status == "sold")
     )
     if current_user.role == "vendedor":
-        metric_query = metric_query.filter(Sale.seller_id == current_user.id)
+        metric_query = metric_query.filter(or_(
+            Sale.seller_id == current_user.id,
+            Sale.responsible_id == current_user.id,
+        ))
     if current_user.is_operational and not current_user.is_admin:
         metric_query = metric_query.filter(or_(OperationalJob.responsible_id == current_user.id, OperationalJob.responsible_id.is_(None)))
     cycle_start, cycle_end = get_cycle_period()

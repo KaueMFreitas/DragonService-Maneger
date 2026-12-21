@@ -11,7 +11,7 @@ from flask import (
 from flask_login import login_required, current_user
 from sqlalchemy import and_, or_, func
 
-from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, SaleDiscount, Customer, Vehicle, Service, User, UserBranchAccess, OperationalNotification, Branch, BranchServicePrice, SaleBranchAssignment
+from models import db, Sale, SaleItem, SalePayment, SaleRefund, SaleReopenRequest, SaleCommissionHistory, SaleResponsibilityRequest, SaleDiscount, Customer, Vehicle, Service, User, UserBranchAccess, OperationalNotification, OperationalJob, OperationalEvent, Branch, BranchServicePrice, SaleBranchAssignment
 from services.financials import sale_amounts, refresh_sale_financial_state, start_new_payment_cycle
 from utils import money, admin_required
 from services.authorization import has_permission, is_platform_admin, permission_required, can_access_sale as user_can_access_sale, sale_scope_query, branch_scope_query, branch_ids_for_user, can_access_branch
@@ -115,6 +115,16 @@ def _apply_branch_transfer(item, actor, final_status):
     destination_id = item.destination_branch_id
     order.responsible_branch_id = destination_id
     order.responsible_id = item.requested_by_id
+    # Libera a atribuição operacional da filial anterior para nova distribuição.
+    operational_job = OperationalJob.query.filter_by(sale_id=order.id).first()
+    if operational_job:
+        operational_job.responsible_id = None
+        operational_job.updated_by_id = actor.id
+        db.session.add(OperationalEvent(
+            job_id=operational_job.id, actor_id=actor.id,
+            event_type="branch_transfer",
+            description=f"Pedido transferido da filial #{previous_branch_id or 'não identificada'} para a filial #{destination_id}. A responsabilidade operacional foi liberada para nova atribuição.",
+        ))
     item.previous_branch_id = previous_branch_id
     item.new_responsible_id = item.requested_by_id
     item.reviewed_by_id = actor.id
@@ -979,10 +989,10 @@ def detail(sale_id):
         entry for entry in responsibility_requests
         if entry.status == "pending" and not entry.destination_branch_id
     ), None)
-    available_transfer_branches = [
-        branch for branch in Branch.query.filter_by(is_active=True).order_by(Branch.name).all()
-        if can_access_branch(branch.id)
-    ]
+    available_transfer_branches = (
+        Branch.query.filter_by(is_active=True).order_by(Branch.name).all()
+        if has_permission("sales.branch_transfer.request") else []
+    )
     return render_template(
         "sale_detail.html", sale=order, can_edit=can_manage_order(order),
         can_cancel=can_manage_order(order) and has_permission("sales.cancel"),
@@ -1090,13 +1100,15 @@ def cancel_sale(sale_id):
         flash("Este pedido já está cancelado.", "warning")
     elif order.delivered:
         flash("Um pedido já entregue não pode ser cancelado por esta tela.", "danger")
-    elif order.payment_status == "paid" and not current_user.is_admin:
+    elif order.payment_status == "paid" and not is_platform_admin(current_user):
         flash("Este pedido já possui pagamento integral. Somente o administrador pode cancelá-lo.", "danger")
     elif len(reason) < 5:
         flash("Informe um motivo de cancelamento com pelo menos 5 caracteres.", "danger")
     else:
         refund_amount = money(request.form.get("refund_amount", "0"))
-        if refund_amount > 0 and not has_permission("sales.payments.manage"):
+        if refund_amount > 0 and not (
+            has_permission("sales.refund") or has_permission("sales.payments.manage")
+        ):
             abort(403)
         refund_reason = request.form.get("refund_reason", "").strip() or reason
         refund_payment = db.session.get(SalePayment, request.form.get("refund_payment_id", type=int)) if refund_amount > 0 else None
@@ -1106,6 +1118,7 @@ def cancel_sale(sale_id):
         elif refund_amount > 0 and (
             not refund_payment or refund_payment.sale_id != order.id
             or refund_payment.status == "cancelled"
+            or not can_access_branch(refund_payment.branch_id)
         ):
             flash("Selecione o pagamento original que será estornado.", "danger")
         elif refund_amount > 0 and len(refund_reason) < 5:
@@ -1142,16 +1155,21 @@ def cancel_sale(sale_id):
 def branch_transfer_requests():
     if not has_permission("sales.branch_transfer.approve"):
         abort(403)
-    linked_branch_ids = set()
-    if current_user.primary_branch_id:
-        linked_branch_ids.add(current_user.primary_branch_id)
-    linked_branch_ids.update(access.branch_id for access in (current_user.branch_accesses or []))
-    requests_list = []
-    if linked_branch_ids:
-        requests_list = SaleResponsibilityRequest.query.filter(
-            SaleResponsibilityRequest.status == "pending",
-            SaleResponsibilityRequest.destination_branch_id.in_(linked_branch_ids),
-        ).order_by(SaleResponsibilityRequest.requested_at.desc()).all()
+    linked_branch_ids = branch_ids_for_user()
+    transfer_query = SaleResponsibilityRequest.query.filter(
+        SaleResponsibilityRequest.status == "pending",
+        SaleResponsibilityRequest.destination_branch_id.isnot(None),
+    )
+    if linked_branch_ids is not None:
+        if linked_branch_ids:
+            transfer_query = transfer_query.filter(
+                SaleResponsibilityRequest.destination_branch_id.in_(linked_branch_ids)
+            )
+        else:
+            transfer_query = transfer_query.filter(SaleResponsibilityRequest.id == -1)
+    requests_list = transfer_query.order_by(
+        SaleResponsibilityRequest.requested_at.desc()
+    ).all()
     return render_template("branch_transfer_requests.html", transfer_requests=requests_list)
 
 
@@ -1175,8 +1193,6 @@ def request_branch_transfer(sale_id):
         flash("Selecione uma filial de destino ativa.", "danger")
     elif destination.id == current_branch_id:
         flash("O pedido já pertence à filial selecionada.", "info")
-    elif not can_access_branch(destination.id):
-        abort(403)
     elif pending:
         flash("Este pedido já possui uma transferência aguardando autorização.", "warning")
     elif pending_discount:
@@ -1245,7 +1261,12 @@ def decide_branch_transfer(request_id):
         order = item.sale
         current_branch_id = order.responsible_branch_id or order.origin_branch_id
         item.decision_note = note
-        if decision == "approve" and current_branch_id == item.previous_branch_id:
+        if (
+            decision == "approve"
+            and item.destination_branch
+            and item.destination_branch.is_active
+            and current_branch_id == item.previous_branch_id
+        ):
             _apply_branch_transfer(item, current_user, "approved")
             db.session.add(OperationalNotification(
                 recipient_id=item.requested_by_id,
@@ -1259,7 +1280,10 @@ def decide_branch_transfer(request_id):
             item.status = "rejected"
             item.reviewed_by_id = current_user.id
             item.reviewed_at = datetime.utcnow()
-            item.decision_note = note or "A filial responsável mudou antes da análise."
+            if not item.destination_branch or not item.destination_branch.is_active:
+                item.decision_note = note or "A filial de destino foi desativada antes da análise."
+            else:
+                item.decision_note = note or "A filial responsável mudou antes da análise."
             db.session.add(OperationalNotification(
                 recipient_id=item.requested_by_id, sale_id=order.id,
                 title="Transferência não aplicada",
@@ -1509,6 +1533,8 @@ def cancel_payment(sale_id, payment_id):
         abort(403)
     if payment.sale_id != order.id:
         abort(404)
+    if not can_access_branch(payment.branch_id):
+        abort(403)
     reason = request.form.get("cancel_reason", "").strip()
     if payment.status == "cancelled":
         flash("Este lançamento já está cancelado.", "info")
@@ -1541,7 +1567,9 @@ def cancel_payment(sale_id, payment_id):
 @login_required
 def refund_sale(sale_id):
     order = db.get_or_404(Sale, sale_id)
-    if not has_permission("sales.payments.manage") or not user_can_access_sale(order):
+    if not (
+        has_permission("sales.refund") or has_permission("sales.payments.manage")
+    ) or not user_can_access_sale(order):
         abort(403)
     if order.status not in ("sold", "cancelled"):
         flash("Somente pedidos vendidos ou cancelados podem receber estornos.", "warning")
@@ -1552,6 +1580,8 @@ def refund_sale(sale_id):
     reason = request.form.get("refund_reason", "").strip()
     if not payment or payment.sale_id != order.id or payment.status == "cancelled":
         flash("Selecione um pagamento ativo deste pedido.", "danger")
+    elif not can_access_branch(payment.branch_id):
+        abort(403)
     else:
         already_refunded = sum(
             (money(item.amount) for item in SaleRefund.query.filter_by(payment_id=payment.id).all()),
@@ -1753,9 +1783,18 @@ def confirm_delivery(sale_id):
     elif order.delivered:
         flash("A entrega deste veículo já foi confirmada.", "warning")
     else:
+        now = datetime.utcnow()
         order.delivered = True
+        from services.operational import ensure_operational_job, record_event
+        operational_job = ensure_operational_job(order, current_user.id)
+        if operational_job:
+            operational_job.status = "delivered"
+            operational_job.delivered_at = now
+            operational_job.updated_by_id = current_user.id
+            record_event(operational_job, current_user.id, "delivered",
+                "Entrega confirmada pelo responsável comercial no pedido.")
         db.session.commit()
-        flash("Entrega confirmada. Os valores e a comissão do pedido foram preservados.", "success")
+        flash("Entrega confirmada. A ficha operacional também foi finalizada; valores e comissão foram preservados.", "success")
     return redirect(url_for("sales.detail", sale_id=order.id))
 
 

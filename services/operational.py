@@ -2,6 +2,17 @@
 from datetime import datetime
 from models import db, OperationalJob, OperationalTask, OperationalEvent, OperationalNotification
 
+
+def user_can_access_operational_sale(user, sale):
+    """Vendedor original ou responsável atual pode acompanhar a ficha do pedido."""
+    if getattr(user, "role", None) == "vendedor":
+        return getattr(user, "id", None) in {
+            getattr(sale, "seller_id", None),
+            getattr(sale, "responsible_id", None),
+        }
+    return True
+
+
 def ensure_operational_job(sale, actor_id=None):
     if sale.status != "sold":
         return None

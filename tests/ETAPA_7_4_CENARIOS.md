@@ -1,0 +1,82 @@
+# Etapa 7.4 — Cenários integrados dos fluxos
+
+Executar somente no banco de testes. Não utilizar o banco de produção.
+
+## Preparação
+- Atualizar `feature/v3.0-multi-filial`.
+- Confirmar `DATA_DIR` apontando para `DragonServiceManager-Testes`.
+- Preparar duas filiais ativas (A e B), com preços de serviços.
+- Preparar Administrador, Gerente A, Gerente B, Vendedor A e Vendedor B.
+- Gerente A deve estar vinculado somente à A; Gerente B somente à B.
+
+## 7.4.1 — Cadastro de clientes e funcionários por filial
+1. Cadastrar cliente/veículo com vendedor A e reutilizar o cadastro centralizado em pedido autorizado.
+2. Confirmar que pesquisa/listagem por filial não revela histórico de vendas de outra filial.
+3. Criar vendedor e gerente escolhendo filial principal; conferir vínculo e histórico.
+4. Tentar criar funcionário não administrador sem filial principal; deve ser recusado.
+5. Alterar gerente para Administrador e conferir remoção auditada dos vínculos. Alterar Administrador para Gerente e conferir que não tem acesso até receber vínculos.
+
+## 7.4.2 — Criar, editar e concluir pedidos
+1. Criar pedido em A e confirmar origem/responsabilidade A.
+2. Adicionar serviço disponível e tentar serviço indisponível na filial.
+3. Editar pedido em aberto e conferir preservação de preços históricos.
+4. Confirmar venda, pagamento parcial, quitação e entrega.
+5. Tentar abrir/editar pedido fora do escopo; deve retornar HTTP 403.
+
+## 7.4.3 — Transferir pedidos entre filiais
+1. Solicitar transferência A → B por usuário autorizado em A sem vínculo em B.
+2. Confirmar que Administrador global vê a fila e Gerente B vê somente solicitações para B.
+3. Aprovar transferência; responsável/filial atual mudam para B, origem continua A.
+4. Conferir que pagamentos anteriores permanecem na filial de recebimento e comissão na origem.
+5. Conferir liberação da atribuição operacional para nova equipe em B.
+6. Rejeitar outra transferência e confirmar que pedido/responsável não mudam.
+
+## 7.4.4 — Recebimentos, pagamentos e estornos
+1. Registrar recebimento e conferir `sale_payment.branch_id`.
+2. Transferir pedido e registrar novo recebimento; cada um permanece em sua filial.
+3. Cancelar lançamento incorreto com motivo, sem apagar registro.
+4. Tentar cancelar/estornar recebimento fora do escopo; HTTP 403.
+5. Estornar parcialmente e conferir filial do pagamento original.
+
+## 7.4.5 — Cálculo e quitação de comissões
+1. Conferir comissão após pagamento integral e taxa da categoria.
+2. Transferir pedido e conferir comissão na filial de origem e vendedor original.
+3. Quitar comissões pendentes e conferir total/itens/filial de origem.
+4. Repetir quitação; não deve duplicar itens nem alterar histórico.
+
+## 7.4.6 — Metas mensais e progresso
+1. Confirmar que somente vendedores entram na apuração.
+2. Pedido parcialmente pago não entra no progresso.
+3. Pedido totalmente pago entra com valor líquido de descontos.
+4. Alterar meta individual e voltar à universal no ciclo atual.
+5. Gerência não pode ver vendedores com vendas quitadas fora de seu escopo.
+6. Ciclo anterior deve fechar mesmo sem vendedores ativos.
+
+## 7.4.7 — Relatórios financeiros e indicadores
+1. Faturamento/comissão na filial de origem.
+2. Recebimentos na filial do movimento; estornos na filial do pagamento original.
+3. Saldo a receber na filial atualmente responsável.
+4. Comparar painel financeiro, dashboard e exportações com filtros de filial/vendedor/período.
+5. Usuário sem permissão de exportação recebe HTTP 403.
+
+## 7.4.8 — Permissões e isolamento entre filiais
+1. Gerente A não abre pedido ou movimento financeiro da filial B por URL direta.
+2. Gerente A não consulta/decide transferências destinadas a B.
+3. Vendedor sem vínculo não abre pedido de outra filial.
+4. Administrador global mantém acesso autorizado a todas as filiais.
+5. Exceção individual não amplia escopo de filiais da Gerência.
+
+## 7.4.9 — Fluxos ponta a ponta com perfis diferentes
+1. Vendedor A cria pedido e Gerente A acompanha.
+2. Pedido é transferido para B; Gerente B aprova e responsável de B assume.
+3. Operacional conclui tarefas; responsável comercial confirma entrega.
+4. Financeiro registra/estorna movimentos e quita comissão; validar histórico.
+5. Gerências A/B, vendedor e Administrador conferem somente informações permitidas.
+
+## Critérios de aprovação
+- Os nove fluxos funcionam em conjunto sem erros inesperados.
+- Valores, pagamentos, estornos, comissões e históricos permanecem consistentes.
+- Origem, filial responsável e filial de cada movimento respeitam regras próprias.
+- Nenhum usuário ultrapassa permissões ou escopo de filial.
+- Dashboard, financeiro e relatórios são consistentes com as regras de atribuição.
+- Confirmação comercial de entrega atualiza também a ficha operacional.

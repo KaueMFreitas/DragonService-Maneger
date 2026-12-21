@@ -26,6 +26,11 @@ def _current_month_key():
     return (now.year, now.month)
 
 
+def sale_responsible_branch_id(sale):
+    """Filial que responde atualmente pelo saldo; origem é apenas fallback legado."""
+    return getattr(sale, "responsible_branch_id", None) or getattr(sale, "origin_branch_id", None)
+
+
 def sale_amounts(sale):
     """Calcula saldo e crédito usando o mês-calendário das movimentações.
 

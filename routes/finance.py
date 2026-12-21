@@ -10,12 +10,14 @@ from models import (
     db, Sale, SalePayment, SaleRefund, SaleItem, User, Branch,
     CommissionPayment, CommissionPaymentItem, OperationalNotification, MonthlyGoalRecord,
 )
-from services.financials import sale_amounts, build_monthly_chart_data
+from services.financials import (
+    sale_amounts, build_monthly_chart_data, sale_responsible_branch_id,
+)
 from utils import money, admin_required
 from services.authorization import (
     has_permission, permission_required, report_export_required,
-    branch_origin_scope_query, branch_movement_scope_query, branch_ids_for_user,
-    goal_seller_scope_query,
+    branch_origin_scope_query, branch_movement_scope_query, branch_scope_query,
+    branch_ids_for_user, goal_seller_scope_query,
 )
 from services.settings import get_cycle_period
 from services.goals import sync_monthly_goals
@@ -220,6 +222,30 @@ def index():
         sale_date = _local_date(sale.sold_at) if sale.sold_at else sale.purchase_date
         return bool(sale_date and period_start <= sale_date < period_until)
 
+    # O faturamento continua na filial de origem. Já o saldo a receber acompanha
+    # a filial atualmente responsável pelo pedido, inclusive após transferência.
+    receivable_query = branch_scope_query(Sale.query.filter(Sale.status == "sold"))
+    if selected_branch_id:
+        receivable_query = receivable_query.filter(
+            (Sale.responsible_branch_id == selected_branch_id)
+            | (
+                Sale.responsible_branch_id.is_(None)
+                & (Sale.origin_branch_id == selected_branch_id)
+            )
+        )
+    if selected_seller_id:
+        receivable_query = receivable_query.filter(Sale.seller_id == selected_seller_id)
+    if not has_permission("finance.view_all"):
+        receivable_query = receivable_query.filter(Sale.seller_id == current_user.id)
+    receivable_sales = [
+        sale for sale in receivable_query.order_by(Sale.purchase_date.desc(), Sale.id.desc()).all()
+        if sale_in_period(sale)
+    ]
+    total_receivable = sum(
+        (sale_amounts(sale)["balance"] for sale in receivable_sales),
+        Decimal("0.00"),
+    )
+
     sales_query = apply_sale_branch(Sale.query.filter(Sale.status == "sold"))
     period_sales = [sale for sale in sales_query.order_by(Sale.purchase_date.desc(), Sale.id.desc()).all() if sale_in_period(sale)]
     sale_ids = [sale.id for sale in period_sales]
@@ -228,11 +254,6 @@ def index():
     total_sold = sum((money(sale.total) for sale in period_sales), Decimal("0.00"))
     sold_count = len(period_sales)
     average_ticket = money(total_sold / sold_count) if sold_count else Decimal("0.00")
-    total_receivable = sum(
-        (sale_financials[sale.id]["balance"] for sale in period_sales),
-        Decimal("0.00"),
-    )
-
     payment_query = branch_movement_scope_query(SalePayment.query.join(Sale).filter(
         SalePayment.status != "cancelled",
         SalePayment.paid_at >= period_start_dt,
@@ -282,7 +303,11 @@ def index():
             if row is not None:
                 row["gross"] += money(sale.total)
                 row["orders"] += 1
-                row["receivable"] += sale_financials[sale.id]["balance"]
+        for sale in receivable_sales:
+            responsible_branch_id = sale_responsible_branch_id(sale)
+            row = branch_totals.get(responsible_branch_id)
+            if row is not None:
+                row["receivable"] += sale_amounts(sale)["balance"]
         for payment in period_payments:
             row = branch_totals.get(payment.branch_id)
             if row is not None:

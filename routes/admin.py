@@ -103,6 +103,19 @@ def set_primary_branch_with_history(target, branch_id, actor_id):
     target.primary_branch_id = branch_id
 
 
+def clear_user_branch_accesses(target, actor_id):
+    """Remove vínculos adicionais quando a conta passa a ser Administrador global."""
+    for access in list(target.branch_accesses):
+        branch_name = access.branch.name if access.branch else f"#{access.branch_id}"
+        db.session.add(UserBranchAccessHistory(
+            user_id=target.id, branch_id=access.branch_id,
+            action="access_removed",
+            details=f"Acesso adicional removido porque o colaborador passou a Administrador global ({branch_name}).",
+            changed_by_id=actor_id,
+        ))
+        db.session.delete(access)
+
+
 @bp.route("/usuarios", methods=["GET", "POST"])
 @admin_required
 def users():
@@ -128,14 +141,20 @@ def users():
             elif cpf and User.query.filter_by(cpf=cpf).first():
                 flash("Esse CPF já está vinculado a outro usuário.", "danger")
             else:
-                santos = Branch.query.filter_by(code="SANTOS", is_active=True).first() or Branch.query.filter_by(is_active=True).order_by(Branch.id).first() or Branch.query.filter_by(is_active=True).order_by(Branch.id).first()
-                if role not in ("admin", "gerencia") and not santos:
-                    flash("Não há filial ativa cadastrada. Não foi possível criar o funcionário.", "danger")
-                    return redirect(url_for("admin.users"))
+                primary_branch = None
+                raw_branch_id = request.form.get("primary_branch_id", "").strip()
+                if role != "admin":
+                    primary_branch = (
+                        db.session.get(Branch, int(raw_branch_id))
+                        if raw_branch_id.isdigit() else None
+                    )
+                    if not primary_branch or not primary_branch.is_active:
+                        flash("Selecione uma filial principal ativa para este funcionário. Gerência também precisa ter filiais vinculadas.", "danger")
+                        return redirect(url_for("admin.users"))
                 user = User(
                     username=username, full_name=full_name, phone=phone,
                     email=email, cpf=cpf, role=role, role_id=role_record.id, must_change_password=True,
-                    primary_branch_id=santos.id if role not in ("admin", "gerencia") else None,
+                    primary_branch_id=primary_branch.id if primary_branch else None,
                 )
                 # Senha inicial definida no requisito atual; troca obrigatória no primeiro acesso.
                 user.set_password("123456")
@@ -178,11 +197,9 @@ def users():
                     action="user.role.change", subject=target.username,
                     before_value=previous_role, after_value=role,
                 ))
-                if role in ("admin", "gerencia"):
+                if role == "admin":
                     set_primary_branch_with_history(target, None, current_user.id)
-                elif target.primary_branch_id is None:
-                    santos = Branch.query.filter_by(code="SANTOS", is_active=True).first()
-                    set_primary_branch_with_history(target, santos.id if santos else None, current_user.id)
+                    clear_user_branch_accesses(target, current_user.id)
                 try:
                     db.session.commit()
                     flash("Permissão atualizada.", "success")
@@ -219,7 +236,8 @@ def users():
     return render_template(
         "users.html",
         users=User.query.order_by(User.full_name, User.username).all(),
-        roles=Role.query.filter_by(is_active=True).order_by(Role.is_system.desc(), Role.name).all()
+        roles=Role.query.filter_by(is_active=True).order_by(Role.is_system.desc(), Role.name).all(),
+        branches=Branch.query.filter_by(is_active=True).order_by(Branch.name).all(),
     )
 
 
@@ -266,11 +284,9 @@ def edit_user(user_id):
                     action="user.role.change", subject=target.username,
                     before_value=previous_role, after_value=role,
                 ))
-            if role in ("admin", "gerencia"):
-                target.primary_branch_id = None
-            elif target.primary_branch_id is None:
-                santos = Branch.query.filter_by(code="SANTOS", is_active=True).first()
-                target.primary_branch_id = santos.id if santos else None
+            if role == "admin":
+                set_primary_branch_with_history(target, None, current_user.id)
+                clear_user_branch_accesses(target, current_user.id)
             target.active = request.form.get("active") == "on" and not target.is_operational
             if target.id == current_user.id:
                 target.active = True
@@ -371,11 +387,11 @@ def user_branches(user_id):
         raw_primary = request.form.get("primary_branch_id", "").strip()
         primary_id = int(raw_primary) if raw_primary.isdigit() else None
         active = {item.id: item for item in Branch.query.filter_by(is_active=True).all()}
-        if target.role in ("admin", "gerencia"):
+        if target.role == "admin":
             primary_id = None
             selected.clear()
         elif primary_id not in active:
-            flash("Selecione uma filial principal ativa para este colaborador.", "danger")
+            flash("Selecione uma filial principal ativa para este colaborador. Gerência também possui escopo restrito às filiais vinculadas.", "danger")
             return redirect(url_for("admin.user_branches", user_id=target.id))
         if any(branch_id not in active for branch_id in selected):
             flash("Um dos vínculos selecionados aponta para uma filial inativa ou inválida.", "danger")
