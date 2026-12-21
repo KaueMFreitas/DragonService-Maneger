@@ -53,6 +53,57 @@ class BranchAuthorizationTests(TestCase):
         self.assertIsNone(authorization.branch_ids_for_user(user))
         self.assertTrue(authorization.can_access_branch(999, user))
 
+    @patch.object(authorization, "branch_ids_for_user", return_value={1})
+    @patch.object(authorization, "has_permission")
+    def test_seller_can_access_order_responsible_for_outside_own_branch(
+        self, permission, _branch_scope
+    ):
+        permission.side_effect = lambda code, user=None: code == "sales.view_own"
+        user = make_user("vendedor", primary_branch_id=1)
+        sale = SimpleNamespace(
+            responsible_branch_id=2,
+            origin_branch_id=2,
+            responsible_id=user.id,
+            seller_id=99,
+        )
+
+        self.assertTrue(authorization.can_access_sale(sale, user))
+
+    @patch.object(authorization, "branch_ids_for_user", return_value={1})
+    @patch.object(authorization, "has_permission")
+    def test_manager_cannot_access_order_outside_scope_even_if_responsible(
+        self, permission, _branch_scope
+    ):
+        permission.side_effect = lambda code, user=None: code == "sales.view_own"
+        user = make_user("gerencia", primary_branch_id=1)
+        sale = SimpleNamespace(
+            responsible_branch_id=2,
+            origin_branch_id=2,
+            responsible_id=user.id,
+            seller_id=99,
+        )
+
+        self.assertFalse(authorization.can_access_sale(sale, user))
+
+    @patch.object(authorization, "branch_ids_for_user", return_value={1})
+    @patch.object(authorization, "has_permission")
+    def test_seller_order_query_includes_only_their_responsible_orders_outside_scope(
+        self, permission, _branch_scope
+    ):
+        from unittest.mock import MagicMock
+
+        permission.side_effect = lambda code, user=None: code == "sales.view_own"
+        user = make_user("vendedor", primary_branch_id=1)
+        query = MagicMock()
+        query.filter.return_value = query
+
+        authorization.sale_scope_query(query, user)
+
+        branch_filter = query.filter.call_args[0][0]
+        sql = str(branch_filter)
+        self.assertIn("sales.responsible_id", sql)
+        self.assertIn(" OR ", sql)
+
     @patch.object(authorization, "has_permission", return_value=False)
     def test_manager_without_branch_links_has_empty_scope(self, _permission):
         user = make_user("gerencia")
