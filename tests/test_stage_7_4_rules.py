@@ -10,6 +10,7 @@ from services.authorization import (
 )
 from services.operational import user_can_access_operational_sale
 from services.financials import sale_responsible_branch_id, refresh_sale_financial_state
+from routes.sales import _apply_branch_transfer
 
 class Stage74WorkflowRuleTests(unittest.TestCase):
     def setUp(self):
@@ -26,6 +27,33 @@ class Stage74WorkflowRuleTests(unittest.TestCase):
         self.assertEqual(sale_responsible_branch_id(self.sale),2)
     def test_receivable_uses_origin_as_legacy_fallback(self):
         self.assertEqual(sale_responsible_branch_id(SimpleNamespace(responsible_branch_id=None,origin_branch_id=1)),1)
+
+    def test_approved_branch_transfer_keeps_requester_as_order_responsible(self):
+        order = SimpleNamespace(
+            id=55, responsible_branch_id=2, origin_branch_id=1, responsible_id=20
+        )
+        item = SimpleNamespace(
+            sale=order, destination_branch_id=3, requested_by_id=10,
+            previous_branch_id=2, new_responsible_id=None,
+            reviewed_by_id=None, reviewed_at=None, status="pending",
+            reason="Solicitação do vendedor para sua filial",
+        )
+        actor = SimpleNamespace(id=30)
+        assignment = SimpleNamespace()
+
+        with patch("routes.sales.OperationalJob") as operational_job, \\
+             patch("routes.sales.SaleBranchAssignment", return_value=assignment) as assignment_model, \\
+             patch("routes.sales.db.session.add") as add:
+            operational_job.query.filter_by.return_value.first.return_value = None
+            _apply_branch_transfer(item, actor, "approved")
+
+        self.assertEqual(order.responsible_branch_id, 3)
+        self.assertEqual(order.responsible_id, 10)
+        self.assertEqual(item.new_responsible_id, 10)
+        self.assertEqual(item.reviewed_by_id, 30)
+        self.assertEqual(item.status, "approved")
+        self.assertEqual(assignment_model.call_args.kwargs["assigned_by_id"], 30)
+        add.assert_called_once_with(assignment)
 
     def _commission_sale(self, role="vendedor", delivered=False, creator_role="vendedor", paid_amount="100.00"):
         now = datetime.utcnow()
