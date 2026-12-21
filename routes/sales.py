@@ -352,7 +352,18 @@ def _read_order_lines(form, order=None):
         raise ValueError("As linhas de serviços estão incompletas. Confira o pedido.")
 
     existing_items = {item.id: item for item in order.items} if order else {}
-    order_branch = _service_branch_for_order(order)
+    if order is not None:
+        order_branch = _service_branch_for_order(order)
+    elif is_platform_admin():
+        try:
+            selected_branch_id = int(form.get("branch_id", "0"))
+        except (TypeError, ValueError):
+            selected_branch_id = 0
+        order_branch = db.session.get(Branch, selected_branch_id) if selected_branch_id else None
+        if not order_branch or not order_branch.is_active or not can_access_branch(order_branch.id):
+            order_branch = None
+    else:
+        order_branch = _service_branch_for_order()
     new_lines = []
     used_existing_ids = set()
     subtotal = Decimal("0.00")
