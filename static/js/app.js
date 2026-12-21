@@ -35,6 +35,18 @@
   const customerApi = window.DSM_CUSTOMER_API;
   const vehicleApi = window.DSM_VEHICLE_API;
   const serviceApi = window.DSM_SERVICE_API;
+  const serviceBranchSelect = document.getElementById("order-branch-id");
+
+  function serviceSearchUrl(term) {
+    const url = new URL(serviceApi, window.location.origin);
+    const branchId = serviceBranchSelect
+      ? serviceBranchSelect.value
+      : window.DSM_SERVICE_BRANCH_ID;
+    if (branchId) url.searchParams.set("branch_id", branchId);
+    else url.searchParams.delete("branch_id");
+    url.searchParams.set("q", term);
+    return url.toString();
+  }
   // Atualização centralizada das notificações: novos tipos são exibidos
   // automaticamente desde que sejam gravados em OperationalNotification.
   const liveNotifications = document.getElementById("dsm-live-notifications");
@@ -271,7 +283,7 @@
         if (term.length < 2) { clearResults(results); recalculate(); return; }
         timer = setTimeout(async function () {
           try {
-            const response = await fetch(serviceApi + "?q=" + encodeURIComponent(term));
+            const response = await fetch(serviceSearchUrl(term));
             const services = await response.json();
             showResults(results, services, function (service) {
               if (String(hiddenId.value || "") !== String(service.id)) {
@@ -326,6 +338,12 @@
     }
 
     addRowButton.addEventListener("click", function () { addRow(null); });
+    if (serviceBranchSelect) {
+      serviceBranchSelect.addEventListener("change", function () {
+        serviceRows.innerHTML = "";
+        addRow(null);
+      });
+    }
     if (globalDiscountInput) {
       globalDiscountInput.addEventListener("input", recalculate);
       globalDiscountInput.addEventListener("change", recalculate);
