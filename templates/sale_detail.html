@@ -105,12 +105,21 @@
     <div class="field"><label>Dia previsto para entrega</label><input type="date" name="delivery_date" value="{{ sale.delivery_date.isoformat() if sale.delivery_date else today.isoformat() }}"></div>
     <button class="button button-secondary" type="submit">Salvar previsão</button>
   </form>
+  {% endif %}
+  {% if can_confirm_delivery and not sale.delivered %}
   <form method="POST" action="{{ url_for('sales.confirm_delivery', sale_id=sale.id) }}" class="section-gap">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button class="button button-primary" type="submit" onclick="return confirm('Confirmar que o veículo foi entregue ao cliente?')">Confirmar entrega realizada</button>
   </form>
+  {% endif %}
+  {% if sale.delivery_confirmations %}
+  <div class="field-help">
+    {% for confirmation in sale.delivery_confirmations %}
+    <p>Entrega confirmada em {{ confirmation.confirmed_at|datetime_br }} · Responsável: {{ confirmation.confirmed_by.display_name if confirmation.confirmed_by else 'Usuário não disponível' }}.</p>
+    {% endfor %}
+  </div>
   {% elif sale.delivered %}
-  <p class="field-help">Entrega real confirmada. O histórico financeiro e a comissão permanecem preservados.</p>
+  <p class="field-help">Entrega confirmada anteriormente. O registro de data e responsável não está disponível para esta confirmação antiga.</p>
   {% endif %}
 </section>
 <div class="order-detail-payment-grid">
